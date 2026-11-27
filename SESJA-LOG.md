@@ -8975,3 +8975,9 @@ nadrzędną, ale tam, gdzie karty nie było, dopisywał do sum pracę z GPS / ra
 - Brutto = **szacunek jak dla zlecenia** (netto = 72,23% brutto) — user kazał liczyć na szacunku; prawdziwe brutto z rachunków podmieni księgowa.
 - Fakt z kart: pojedyncze tygodnie >40 h (Kolabu 60:50 i 47:11; Lukashuchuk 42:41, 42:27, 55:42), średnie tygodniowe <40 h. Gotowości nie rozpisano na tygodnie ani dni.
 - ⚠️ **PDF z rana jest nieaktualny** (wariant bez limitu, brutto jak dla etatu). Ostatnia wersja xlsx nie została przeliczona w Excelu (AppleScript przestał otwierać plik) — formuły sprawdzone niezależnym rachunkiem, plik ma `fullCalcOnLoad`.
+
+## 2026-11-27 cd.2 — Raport dla księgowej: bez limitu 40 h (decyzja usera)
+
+- User: 40 h/tydz. nie stosujemy — czas pracy kierowców rozliczany wg tachografu. Excel przebudowany: gotowość = brutto ÷ 31,40 − karta, **bez ucinania**; godziny × stawka = całe brutto. Zamiast „ponad limit" kolumna „średnio godzin na tydzień" (31,9–42,8 h).
+- Oświadczenie o powierzeniu pracy (Lukashchuk, MUP Kielce, od 28.11.2026): zlecenie, 40 h/tydz., **najniższa** stawka 31,40 zł, **najniższe** miesięczne 4 806 zł brutto. Dotyczy okresu po IX–X; wcześniejszego oświadczenia nie widziałem.
+- Zgłoszone userowi, nierozstrzygnięte: Kolabu IX szacunkowe brutto ~4 292 zł < 4 806 zł; gotowość nie ma pokrycia w karcie; brutto to nadal szacunek. PDF nieaktualny. Xlsx nieprzeliczony w Excelu (formuły sprawdzone rachunkiem).
