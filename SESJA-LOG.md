@@ -8981,3 +8981,10 @@ nadrzędną, ale tam, gdzie karty nie było, dopisywał do sum pracę z GPS / ra
 - User: 40 h/tydz. nie stosujemy — czas pracy kierowców rozliczany wg tachografu. Excel przebudowany: gotowość = brutto ÷ 31,40 − karta, **bez ucinania**; godziny × stawka = całe brutto. Zamiast „ponad limit" kolumna „średnio godzin na tydzień" (31,9–42,8 h).
 - Oświadczenie o powierzeniu pracy (Lukashchuk, MUP Kielce, od 28.11.2026): zlecenie, 40 h/tydz., **najniższa** stawka 31,40 zł, **najniższe** miesięczne 4 806 zł brutto. Dotyczy okresu po IX–X; wcześniejszego oświadczenia nie widziałem.
 - Zgłoszone userowi, nierozstrzygnięte: Kolabu IX szacunkowe brutto ~4 292 zł < 4 806 zł; gotowość nie ma pokrycia w karcie; brutto to nadal szacunek. PDF nieaktualny. Xlsx nieprzeliczony w Excelu (formuły sprawdzone rachunkiem).
+
+## 2026-11-27 cd.3 — Raport dla księgowej: prawdziwe brutto z rachunków odwraca wynik
+
+- User dał 5 rachunków do zleceń. Brutto: Omelianiuk X 4 176,92; Kolabu IX 3 439,56 / X 4 791,21; Lukashchuk IX 4 668,13 / X 4 914,29 (netto zgodne z mailem księgowej). Moje szacunki brutto były za wysokie o 15–25% (rachunki mają kwotę zmniejszającą podatek).
+- **W 3 z 5 miesięcy rachunek jest NIŻSZY niż godziny z karty × 31,40 zł**: Kolabu IX −71,48 zł (30,76 zł/h), Lukashchuk IX −151,25 zł (30,41 zł/h), X −150,01 zł (30,47 zł/h). Tu nie ma czego dopełniać gotowością — jest niedopłata do stawki minimalnej. Gotowość zostaje tylko: Omelianiuk X 50:41, Kolabu X 8:49.
+- Excel (root + `~/Downloads`) przeliczony na brutto z rachunków, kolumna „Różnica: rachunek − godziny × stawka". Xlsx nieotwierany w Excelu; PDF z rana nieaktualny.
+- Otwarte u usera/księgowej: jak wyrównać 3 miesiące (korekta rachunku / dopłata); miesięczne minimum 4 806 zł z oświadczenia — spełnia tylko Lukashchuk X.
