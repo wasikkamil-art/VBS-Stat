@@ -8988,3 +8988,10 @@ nadrzędną, ale tam, gdzie karty nie było, dopisywał do sum pracę z GPS / ra
 - **W 3 z 5 miesięcy rachunek jest NIŻSZY niż godziny z karty × 31,40 zł**: Kolabu IX −71,48 zł (30,76 zł/h), Lukashchuk IX −151,25 zł (30,41 zł/h), X −150,01 zł (30,47 zł/h). Tu nie ma czego dopełniać gotowością — jest niedopłata do stawki minimalnej. Gotowość zostaje tylko: Omelianiuk X 50:41, Kolabu X 8:49.
 - Excel (root + `~/Downloads`) przeliczony na brutto z rachunków, kolumna „Różnica: rachunek − godziny × stawka". Xlsx nieotwierany w Excelu; PDF z rana nieaktualny.
 - Otwarte u usera/księgowej: jak wyrównać 3 miesiące (korekta rachunku / dopłata); miesięczne minimum 4 806 zł z oświadczenia — spełnia tylko Lukashchuk X.
+
+## 2026-11-27 cd.4 — ⚠️ KOREKTA wpisu cd.3: źle odczytałem brutto z rachunków
+
+- **Wpis cd.3 jest błędny w kluczowym punkcie.** Poz. 3 „BRUTTO" na rachunku to kwota PO składkach społecznych zleceniobiorcy. Prawdziwe brutto = poz. 3 + poz. 2 (składki = 11,26% tej sumy; Kolabu IX wychodzi równo 3 876,00). Wniosek o „niedopłacie do stawki minimalnej w 3 miesiącach" był fałszywy.
+- Prawdziwe brutto: Omelianiuk X 4 706,92; Kolabu IX 3 876,00 / X 5 399,16; Lukashchuk IX 5 260,46 / X 5 537,86. **We wszystkich 5 miesiącach rachunek jest WYŻSZY niż godziny z karty × 31,40 zł** (+365 do +2 122 zł brutto).
+- Gotowość po korekcie: Omelianiuk X 67:34; Kolabu IX 11:37 / X 28:11; Lukashchuk IX 14:03 / X 15:05. Łącznie godzin max 176:22 (Lukashchuk X).
+- Excel poprawiony (root + `~/Downloads`). Lekcja: na rachunku do zlecenia sprawdź, czy „brutto" jest przed czy po składkach — policz składki ÷ (poz. 3 + poz. 2).
