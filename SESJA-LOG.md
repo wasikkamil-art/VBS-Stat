@@ -8958,3 +8958,12 @@ nadrzędną, ale tam, gdzie karty nie było, dopisywał do sum pracę z GPS / ra
 **Zrobione**: w wierszu „Serwis” funkcja `kosztDoArkusza` nie dodaje faktury do ryczałtu, tylko zapisuje `=MIN(<to, co stało>;-(<faktura>+<faktura>…))` — koszt miesiąca to większa z kwot: ryczałt albo suma faktur. Ryczałt zostaje nietknięty jako pierwszy argument (także proporcjonalny, np. `-150*4/18`). Notatka komórki podaje każdą fakturę i sumę faktur. Pozostałe wiersze — dopisywanie jak dotąd.
 
 **Sprawdzone**: logika na liczbach (150 → 44,93 → +60 → +80,50 = 185,43; ryczałt proporcjonalny; pusta komórka) i próba na sucho na arkuszu (`M53`, `M95`). **Prawdziwego zapisu nadal nie było**; formuła z `;` i przecinkiem zakłada polskie ustawienia arkusza — przy złym wyniku funkcja przywraca poprzednią treść i zgłasza błąd.
+
+## 2026-11-27 — Raport czasu pracy dla księgowej za IX–X 2026 (PDF, bez zmian w kodzie)
+
+- Księgowa podała wypłaty netto (Omelianiuk X 3700; Kolabu IX 3100 / X 4200; Lukashuchuk IX 4100 / X 4300). User przyjął stawkę **31,40 zł brutto/h** i kazał różnicę między wypłatą a godzinami z karty przypisać do **gotowości do pracy**.
+- Wynik: `Raport_czas_pracy_kierowcy_IX-X_2026.pdf` w roocie (niecommitowany, jak inne PDF-y). Strona 1 = zestawienie, 6 stron = ewidencja dzienna z kart (DDD).
+- Godziny z karty / gotowość z rozliczenia: Omelianiuk X 82:20 / 75:07; Kolabu IX 111:49 / 17:36, X 143:46 / 37:02; Lukashuchuk IX 153:29 / 22:39, X 161:17 / 24:11. Omelianiuk IX — brak pracy (karta od 16.09, 1–15.09 bez odczytu).
+- **Gotowość jest tylko sumą miesięczną i jest w raporcie opisana jako „z rozliczenia, nie z karty"** — celowo nie rozpisana na dni ani godziny (nie zmyślamy rekordu). Netto→brutto szacunkowe (UoP, 13,71% / 9% / KUP 250 / ulga 300, bez PPK) — do weryfikacji przez księgową.
+- Generator: skrypt w scratchpadzie sesji (`raport_ksiegowa.mjs`, Playwright → PDF, dane ze zrzutu `podglad/czaspracy/dane.json` z 25.11). Nie ma go w repo.
+- Otwarte: Iwansky — ostatni zapis karty 22.09 10:43, a raport ww / GPS przypisują mu jazdę 9.10 i 12.10, po końcu przypisania (6.10). Czeka na usera.
