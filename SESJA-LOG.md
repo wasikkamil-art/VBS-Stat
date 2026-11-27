@@ -8995,3 +8995,9 @@ nadrzędną, ale tam, gdzie karty nie było, dopisywał do sum pracę z GPS / ra
 - Prawdziwe brutto: Omelianiuk X 4 706,92; Kolabu IX 3 876,00 / X 5 399,16; Lukashchuk IX 5 260,46 / X 5 537,86. **We wszystkich 5 miesiącach rachunek jest WYŻSZY niż godziny z karty × 31,40 zł** (+365 do +2 122 zł brutto).
 - Gotowość po korekcie: Omelianiuk X 67:34; Kolabu IX 11:37 / X 28:11; Lukashchuk IX 14:03 / X 15:05. Łącznie godzin max 176:22 (Lukashchuk X).
 - Excel poprawiony (root + `~/Downloads`). Lekcja: na rachunku do zlecenia sprawdź, czy „brutto" jest przed czy po składkach — policz składki ÷ (poz. 3 + poz. 2).
+
+## 2026-11-27 cd.5 — Drugi Excel: stawka za godzinę z karty, bez gotowości
+
+- Księgowa potwierdziła brutto (identyczne z korektą cd.4). Na prośbę usera nowy plik `Stawka_godzinowa_kierowcy_IX-X_2026.xlsx` (root + `~/Downloads`): same godziny z kart, brutto ze składkami, składki zleceniobiorcy (poz. 2 rachunku), netto z przelewu, brutto/h i netto/h, różnica do 31,40 zł.
+- Wyniki brutto/h · netto/h: Omelianiuk X 57,17 · 44,94; Kolabu IX 34,66 · 27,72, X 37,55 · 29,21; Lukashchuk IX 34,27 · 26,71, X 34,34 · 26,66. Wszyscy powyżej 31,40 zł brutto.
+- Plik z gotowością (`Raport_czas_pracy_kierowcy_IX-X_2026.xlsx`) zostaje obok — user wybiera, który idzie do księgowej. Oba nieotwierane w Excelu.
