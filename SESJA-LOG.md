@@ -8967,3 +8967,11 @@ nadrzędną, ale tam, gdzie karty nie było, dopisywał do sum pracę z GPS / ra
 - **Gotowość jest tylko sumą miesięczną i jest w raporcie opisana jako „z rozliczenia, nie z karty"** — celowo nie rozpisana na dni ani godziny (nie zmyślamy rekordu). Netto→brutto szacunkowe (UoP, 13,71% / 9% / KUP 250 / ulga 300, bez PPK) — do weryfikacji przez księgową.
 - Generator: skrypt w scratchpadzie sesji (`raport_ksiegowa.mjs`, Playwright → PDF, dane ze zrzutu `podglad/czaspracy/dane.json` z 25.11). Nie ma go w repo.
 - Otwarte: Iwansky — ostatni zapis karty 22.09 10:43, a raport ww / GPS przypisują mu jazdę 9.10 i 12.10, po końcu przypisania (6.10). Czeka na usera.
+
+## 2026-11-27 cd. — Raport dla księgowej: umowy zlecenia, limit 176 h, Excel
+
+- Umowa Kolabu (i wg usera wszystkich trzech) to **umowa zlecenie** — nie etat. User przekazał dwie zasady: kontrolerka „praca max 40 h tygodniowo także na zleceniu", księgowa „stawka z przelewu = 31,40 zł". Znaczenie obu (sztywno/średnio; dokładnie/nie mniej) **niepotwierdzone u źródła**.
+- `Raport_czas_pracy_kierowcy_IX-X_2026.xlsx` (root + kopia w `~/Downloads`): gotowość = brutto ÷ 31,40 − karta, **ucięta do limitu 176 h/mc**; reszta jako „brutto ponad limit godzin" (Kolabu X 288 zł, Lukashuchuk IX 150 zł, X 426 zł) — do decyzji księgowej. Stawka i limit w komórkach C4/C5.
+- Brutto = **szacunek jak dla zlecenia** (netto = 72,23% brutto) — user kazał liczyć na szacunku; prawdziwe brutto z rachunków podmieni księgowa.
+- Fakt z kart: pojedyncze tygodnie >40 h (Kolabu 60:50 i 47:11; Lukashuchuk 42:41, 42:27, 55:42), średnie tygodniowe <40 h. Gotowości nie rozpisano na tygodnie ani dni.
+- ⚠️ **PDF z rana jest nieaktualny** (wariant bez limitu, brutto jak dla etatu). Ostatnia wersja xlsx nie została przeliczona w Excelu (AppleScript przestał otwierać plik) — formuły sprawdzone niezależnym rachunkiem, plik ma `fullCalcOnLoad`.
