@@ -9189,3 +9189,10 @@ Plan całości (6 etapów) uzgodniony z userem tego dnia; zrobiony **tylko etap 
 - Dziennik: 15:05 wpis `rozpoznanie-ai-wiele` dla dwóch plików HEIC — czyli na produkcji konwersja HEIC → JPG przeszła, zapytanie doszło do AI, a pliki tymczasowe zniknęły (w Storage 0 `tmp_*`): poprawka HEIC i reguła kasowania **potwierdzone na żywo**. Niczego nie zapisano (user zamknął okno albo nie zatwierdził); odpowiedzi AI nie widzę — nie jest nigdzie zapisywana.
 - Te dwa zdjęcia (karta kwalifikacji kierowcy Lukashchuka, przód i tył) wgrano na kartę **Tepera** — okno powinno było pokazać ostrzeżenie o innym nazwisku.
 - Prompt: przy „kod 95” dopisane, że karta kwalifikacji kierowcy wygląda jak prawo jazdy, ale nim nie jest, oraz że numer karty to pole 5b (5a to numer prawa jazdy). Commit bez pusha.
+
+## 2026-11-30 cd.24 — Nazwa dokumentu: „Karta kwalifikacji kierowcy (kod 95)” zamiast „Kod 95”
+
+- Pierwszy prawdziwy odczyt potwierdzony przez usera: dwa zdjęcia z iPhone'a (przód i tył karty kwalifikacji) AI rozpoznało jako kod 95 — czyli poprawnie co do rodzaju. User: nazwa w panelu ma być jak w tytule dokumentu.
+- Zmiana samej ETYKIETY rodzaju `kod95` (identyfikator i dane bez zmian): `src/utils/kierowcy.js`, pozycja we wzorcu listy przyjęcia, kopia nazw w `functions/lib/terminyFloty.js`. Funkcja `terminyFlotyMail` wdrożona ponownie, żeby mail używał tej samej nazwy.
+- Uwaga merytoryczna przekazana userowi: „karta kwalifikacji kierowcy” (kod 95) i „karta kierowcy” (do tachografu) to dwa różne dokumenty i w panelu zostają dwiema osobnymi pozycjami. Ten sam termin zasila też wpis 95 z prawa jazdy u kierowców, którzy osobnej karty nie mają (np. Omelianiuk).
+- Testy, lint, build zielone. Commit bez pusha. Nadal nie wiem, czy AI połączyło obie strony w jeden dokument i jaką datę podało — user tego nie napisał.

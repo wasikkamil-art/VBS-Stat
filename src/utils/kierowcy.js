@@ -17,7 +17,7 @@ export const BEZTERMINOWO = "bezterminowo";
 // `cudzoziemiec: true` = wymagany tylko, gdy kartoteka ma zaznaczone „cudzoziemiec".
 export const DOKUMENTY_KIEROWCY = [
   { id: "prawoJazdy", label: "Prawo jazdy", grupa: "Uprawnienia" },
-  { id: "kod95", label: "Kod 95 (kwalifikacja zawodowa)", grupa: "Uprawnienia" },
+  { id: "kod95", label: "Karta kwalifikacji kierowcy (kod 95)", grupa: "Uprawnienia" },
   { id: "kartaKierowcy", label: "Karta kierowcy (tachograf)", grupa: "Uprawnienia" },
   { id: "badania", label: "Badania lekarskie", grupa: "Badania" },
   { id: "psychotesty", label: "Psychotesty", grupa: "Badania" },

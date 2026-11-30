@@ -20,7 +20,7 @@ const P = (grupa, nazwa, c = false) => ({ grupa, nazwa, cudzoziemiec: c });
 
 export const WZORZEC_PRZYJECIA = [
   P("Dokumenty kierowcy", "Prawo jazdy — skan w kartotece, termin wpisany"),
-  P("Dokumenty kierowcy", "Kod 95 (kwalifikacja zawodowa) — termin wpisany"),
+  P("Dokumenty kierowcy", "Karta kwalifikacji kierowcy (kod 95) — skan, termin wpisany"),
   P("Dokumenty kierowcy", "Karta kierowcy do tachografu — skan, numer i termin w kartotece"),
   P("Dokumenty kierowcy", "Orzeczenie lekarskie — skan, termin wpisany"),
   P("Dokumenty kierowcy", "Orzeczenie psychologiczne — skan, termin wpisany"),
