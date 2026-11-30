@@ -9011,3 +9011,10 @@ nadrzędną, ale tam, gdzie karty nie było, dopisywał do sum pracę z GPS / ra
 - Nazwa kolumny: „Gotowość do świadczenia usług" (nie „do pracy").
 - Skrypt: scratchpad `zestawienie_druk.mjs` (dane z `dane_xlsx.json`, zrzut z 25.11).
 - **Niezweryfikowane / otwarte**: wydruku na papierze nie widziałem (sprawdzone tylko obrazki stron); gotowość nadal nie ma pokrycia w karcie i nie jest rozpisana na dni; stary `Raport_czas_pracy_kierowcy_IX-X_2026.pdf` jest nieaktualny (szacunek jak dla etatu) — nie wysyłać.
+
+## 2026-11-30 cd. — Umowy kierowców: data zawarcia u Omelianiuka
+
+- Folder `~/Desktop/Umowy/Kierowcy` (poza repo): po dwie umowy zlecenia na kierowcę (dotychczasowa + „od 23.11.2026"), docx + pdf.
+- User: „do poprawy tylko daty zawarcia, sprawdź". Porównanie z rachunkami: Kolabau (01.01.2026) i Lukashchuk (01.01.2026) zgodne; **Omelianiuk miał 11.02.2026, a rachunek powołuje umowę UZ/2026/5 z 01.04.2026** (11.02 to data z szablonu umowy spedytora). Poprawione 3 miejsca (nagłówek, „zawarta w dniu", początek okresu) → 01.04.2026; PDF odtworzony z Worda (4 strony jak wcześniej).
+- Umów „od 23.11.2026" nie ruszałem. Kopia oryginału tylko w scratchpadzie sesji.
+- **Zgłoszone userowi, niezmienione**: dotychczasowe umowy Omelianiuka i Lukashchuka kończą się 31.12.2026, a nowe startują 23.11.2026 (zachodzą na siebie; u Kolabau koniec 20.11); oświadczenie o powierzeniu pracy Lukashchuka jest na okres od 28.11.2026, nowa umowa od 23.11.2026.
