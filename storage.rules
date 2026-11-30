@@ -66,9 +66,12 @@ service firebase.storage {
     }
     // Skany dokumentów kierowców: `kierowcyDocs/{kierowcaId}/{id}.{ext}` — dokumenty tożsamości
     // i orzeczenia, więc WYŁĄCZNIE admin (decyzja usera 2026-11-30); dyspozytor nie czyta.
+    // Kasowanie osobno: przy `delete` nie ma `request.resource`, więc warunek z `maxMB` odmawiał i pliki
+    // tymczasowe (kopie do odczytu przez AI) oraz pliki usuwanych skanów zostawały w Storage (30.11.2026).
     match /kierowcyDocs/{allPaths=**} {
-      allow read:  if isAdmin();
-      allow write: if isAdmin() && maxMB(25);
+      allow read:           if isAdmin();
+      allow create, update: if isAdmin() && maxMB(25);
+      allow delete:         if isAdmin();
     }
     match /sprawy/{allPaths=**} {
       allow read:  if canEdit();

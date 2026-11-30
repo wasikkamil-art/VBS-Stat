@@ -14,7 +14,7 @@ import { logLoginEvent } from "./utils/loginLog";
 // safeHref — sanityzacja URL (wydzielone 2026-04-29 #5c krok 6, 10 użyć)
 import { safeHref } from "./utils/safeHref";
 import { licznikiZadan, noweZadanie, przygotujEdycje, wpisHistorii, czyPowiadamiac } from "./utils/zadaniaAuta";
-import { naJpgJesliHeic } from "./utils/heicNaJpg";
+import { naJpgJesliHeic, czyHeic } from "./utils/heicNaJpg";
 import { zmniejszPdf, czyPdf, fmtMB, LIMIT_PLIKU } from "./utils/zmniejszPdf";
 import { PROMPT_DOWOD, promptDokumentu, promptRozpoznania, pojazdZDokumentu } from "./utils/dowodRejestracyjny";
 import { rozpoznajPlik } from "./utils/podzielSkan";
@@ -2620,6 +2620,8 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
   // po odczycie jest kasowany. Wynik tylko wypełnia okno — do bazy idzie dopiero zatwierdzenie admina.
   const odczytajPlikKierowcy = async (k, oryginal, prompt, maxTokens, akcja) => {
     const plik = await przygotujPlikPojazdu(oryginal);
+    // Model nie przyjmuje HEIC — gdy konwersja się nie udała, mówimy to wprost zamiast wysyłać plik na pewną odmowę.
+    if (czyHeic(plik)) throw new Error("to zdjęcie HEIC z iPhone'a i nie udało się go przerobić na JPG — wyślij je jako JPG albo zrób zrzut ekranu");
     const ext = (plik.name.split(".").pop() || "pdf").toLowerCase().replace(/[^a-z0-9]/g, "");
     const r = storageRef(storage, `kierowcyDocs/${k.id}/tmp_${uid()}.${ext}`);
     await uploadBytes(r, plik, { contentType: plik.type || undefined });
