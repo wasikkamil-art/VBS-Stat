@@ -12,10 +12,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { KOLOR, fmtData, POLE, Znaczek, Ikona, I } from "./czesciKarty";
 import {
-  BEZTERMINOWO, DOKUMENTY_KIEROWCY, RODZAJE_SKANOW, DOKUMENT, GRUPY_DOKUMENTOW, RODZAJ_INNE, STATUSY, STATUS,
+  BEZTERMINOWO, RODZAJE_SKANOW, DOKUMENT, GRUPY_DOKUMENTOW, RODZAJ_INNE, STATUSY, STATUS,
   KRAJE, nazwaKierowcy, pustyKierowca, bladKierowcy, autoKierowcy, terminyKierowcy, terminyWszystkich, licznikiTerminow,
 } from "../utils/kierowcy";
-import { RODZAJE_BEZ_AI, czyCzytaAI, propozycjaZOdczytu, zapisZOdczytu } from "../utils/odczytKierowcy";
+import { RODZAJ_UMOWA, czyCzytaAI, propozycjaZOdczytu, zapisZOdczytu, rodzajZRozpoznania, umowaZRozpoznania, opisNowegoSkanu } from "../utils/odczytKierowcy";
 import {
   KIND_UMOWA, RODZAJE_UMOW, pustaUmowa, bladUmowy, nazwaUmowy, okresUmowy, stanUmowy, dniDoKonca,
   umowyZDokumentow, biezacaUmowa, ostrzezeniaUmow, umowaZOdczytu,
@@ -243,56 +243,6 @@ function EdycjaSkanu({ d, onZapisz, onAnuluj, onOryginal }) {
   );
 }
 
-/** Wgrywanie skanu: rodzaj + termin ważności + plik. Termin z pilnowanego dokumentu trafia do kartoteki. */
-function WgrajSkan({ onDodaj, czytaAI }) {
-  const [kind, setKind] = useState(DOKUMENTY_KIEROWCY[0].id);
-  const [expiryDate, setExpiryDate] = useState("");
-  const [number, setNumber] = useState("");
-  const [wgrywam, setWgrywam] = useState(false);
-  const plikRef = useRef(null);
-  const maTermin = kind !== RODZAJ_INNE.id;
-  const wybrano = async (e) => {
-    const pliki = [...(e.target.files || [])];
-    e.target.value = "";
-    if (!pliki.length) return;
-    setWgrywam(true);
-    try {
-      const wgrane = await onDodaj(pliki, { kind, label: DOKUMENT[kind]?.label || "", expiryDate: maTermin ? expiryDate : "", number: number.trim() });
-      if (wgrane?.length) { setExpiryDate(""); setNumber(""); }
-    } finally { setWgrywam(false); }
-  };
-  return (
-    <div className="rounded-xl border border-gray-200 bg-gray-50 p-3">
-      <div className="grid sm:grid-cols-6 gap-2 items-end">
-        <label className="text-xs text-gray-600 sm:col-span-3">Rodzaj dokumentu
-          <select value={kind} onChange={e => setKind(e.target.value)} className={POLE} style={BIALE}>
-            {GRUPY_DOKUMENTOW.map(g => <optgroup key={g} label={g}>{RODZAJE_SKANOW.filter(r => r.grupa === g).map(r => <option key={r.id} value={r.id}>{r.label}</option>)}</optgroup>)}
-          </select>
-        </label>
-        <label className="text-xs text-gray-600 sm:col-span-1">Ważny do
-          <input type="date" value={expiryDate} disabled={!maTermin} onChange={e => setExpiryDate(e.target.value)} className={POLE} style={BIALE} />
-        </label>
-        <label className="text-xs text-gray-600 sm:col-span-2">Numer (opcjonalnie)
-          <input type="text" value={number} onChange={e => setNumber(e.target.value)} className={POLE} style={BIALE} autoComplete="off" />
-        </label>
-      </div>
-      <div className="flex flex-wrap items-center gap-3 mt-3">
-        <input ref={plikRef} type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,application/pdf,image/*" onChange={wybrano} className="sr-only" aria-label="Wybierz pliki skanu" />
-        <button type="button" disabled={wgrywam} onClick={() => plikRef.current?.click()} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold text-white disabled:opacity-60" style={CIEMNY}>
-          <Ikona d={I.wgraj} /> {wgrywam ? "Wgrywam…" : "Wgraj skan"}
-        </button>
-        <p className="flex-1 min-w-48 text-xs text-gray-500">
-          {!maTermin ? "„Inny dokument” nie ma pilnowanego terminu."
-            : !czytaAI ? "Data „Ważny do” ustawi termin tego dokumentu w kartotece."
-            : RODZAJE_BEZ_AI.includes(kind) ? "Paszportu i dokumentu pobytowego aplikacja nie wysyła do odczytu — wpisz datę „Ważny do” ręcznie, ustawi termin w kartotece."
-            : "Datę możesz zostawić pustą — aplikacja odczyta ją ze skanu i pokaże do sprawdzenia. Zapisuje się dopiero po Twoim „Zapisz”."}
-          {" "}Skan dostaje znak wodny (logo VBS i data), czysty oryginał zostaje w pamięci.
-        </p>
-      </div>
-    </div>
-  );
-}
-
 function ListaSkanow({ docs, onEdytuj, onUsun, onOryginal, onOtwarto, onOdczytaj, safeHref }) {
   const [edytowany, setEdytowany] = useState(null);
   const wGrupach = GRUPY_DOKUMENTOW
@@ -339,43 +289,15 @@ function ListaSkanow({ docs, onEdytuj, onUsun, onOryginal, onOtwarto, onOdczytaj
   );
 }
 
-/**
- * Odczyt AI ze skanu — do zatwierdzenia. `odczyt`: { doc, stan: "czytam" | "gotowe" | "blad", propozycja?, blad? }.
- * Nic nie zapisuje się samo: admin poprawia daty, zaznacza terminy i dopiero „Zapisz” idzie do bazy.
- */
-function OknoOdczytu({ odczyt, onZapisz, onPonow, onClose }) {
-  const { doc: d, stan, propozycja } = odczyt;
-  // Okno dostaje `key` ze stanu odczytu (patrz KartaKierowcy), więc każdy nowy odczyt zaczyna z czystym formularzem.
-  const [w, setW] = useState(() => (stan === "gotowe" ? { opis: { ...propozycja.opis }, terminy: propozycja.terminy.map(t => ({ ...t })), nrKarty: propozycja.nrKarty ? { ...propozycja.nrKarty } : null } : null));
-  const [zapis, setZapis] = useState(false);
-  useEffect(() => {
-    const klawisz = (e) => { if (e.key === "Escape") onClose(); };
-    window.addEventListener("keydown", klawisz);
-    return () => window.removeEventListener("keydown", klawisz);
-  }, [onClose]);
+// Formularz z propozycji odczytu: kopia do edycji (opis skanu, terminy z polami wyboru, numer karty).
+const wyborZPropozycji = (p) => ({ opis: { ...p.opis }, terminy: p.terminy.map(t => ({ ...t })), nrKarty: p.nrKarty ? { ...p.nrKarty } : null });
+
+/** Pola odczytu do sprawdzenia — wspólne dla ponownego odczytu skanu i dla nowo wgranego dokumentu. */
+function PolaOdczytu({ propozycja, w, setW }) {
   const opis = (pole) => (e) => setW(p => ({ ...p, opis: { ...p.opis, [pole]: e.target.value } }));
   const termin = (i, zmiana) => setW(p => ({ ...p, terminy: p.terminy.map((t, j) => (j === i ? { ...t, ...zmiana } : t)) }));
-  const zapisz = async (e) => {
-    e.preventDefault();
-    if (!w) return;
-    setZapis(true);
-    const ok = await onZapisz(d, zapisZOdczytu(w));
-    setZapis(false);
-    if (ok !== false) onClose();
-  };
-  const tytul = `Odczyt ze skanu: ${d.label}`;
   return (
-    <div className="fixed inset-0 z-40 flex items-end sm:items-center justify-center p-0 sm:p-4" style={{ background: "rgba(0,0,0,0.35)" }}>
-      <form onSubmit={zapisz} role="dialog" aria-modal="true" aria-label={tytul} className="w-full sm:max-w-2xl bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl flex flex-col" style={{ maxHeight: "92vh" }}>
-        <div className="flex items-center gap-3 px-5 py-4 border-b border-gray-100">
-          <h3 className="flex-1 text-base font-bold text-gray-900 min-w-0 truncate">{tytul}</h3>
-          <button type="button" onClick={onClose} aria-label="Zamknij" className="w-8 h-8 rounded-lg bg-gray-100 text-gray-600 text-sm">✕</button>
-        </div>
-        <div className="p-5 overflow-y-auto">
-          {stan === "czytam" && <p className="text-sm text-gray-600" role="status">Czytam dokument… to trwa kilkanaście sekund.</p>}
-          {stan === "blad" && <p role="alert" className="text-sm text-red-800 bg-red-50 border border-red-200 rounded-lg px-3 py-2">Nie udało się odczytać skanu: {odczyt.blad}. Spróbuj ponownie albo wpisz dane ręcznie (ołówek przy skanie, sekcja Terminy).</p>}
-          {stan === "gotowe" && w && (
-            <div className="space-y-4">
+    <div className="space-y-4">
               {propozycja.ostrzezenia.map((o, i) => <p key={i} role="alert" className="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">{o}</p>)}
               {propozycja.osoba && <p className="text-sm text-gray-700">Na dokumencie: <b className="text-gray-900">{propozycja.osoba}</b></p>}
               <fieldset>
@@ -427,7 +349,43 @@ function OknoOdczytu({ odczyt, onZapisz, onPonow, onClose }) {
               )}
               <p className="text-xs text-gray-500">Sprawdź daty ze skanem — odczyt bywa błędny przy pieczątkach i piśmie odręcznym. Do bazy idzie tylko to, co tu zatwierdzisz.</p>
             </div>
-          )}
+  );
+}
+
+/**
+ * Odczyt AI ze skanu — do zatwierdzenia. `odczyt`: { doc, stan: "czytam" | "gotowe" | "blad", propozycja?, blad? }.
+ * Nic nie zapisuje się samo: admin poprawia daty, zaznacza terminy i dopiero „Zapisz” idzie do bazy.
+ */
+function OknoOdczytu({ odczyt, onZapisz, onPonow, onClose }) {
+  const { doc: d, stan, propozycja } = odczyt;
+  // Okno dostaje `key` ze stanu odczytu (patrz KartaKierowcy), więc każdy nowy odczyt zaczyna z czystym formularzem.
+  const [w, setW] = useState(() => (stan === "gotowe" ? wyborZPropozycji(propozycja) : null));
+  const [zapis, setZapis] = useState(false);
+  useEffect(() => {
+    const klawisz = (e) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", klawisz);
+    return () => window.removeEventListener("keydown", klawisz);
+  }, [onClose]);
+  const zapisz = async (e) => {
+    e.preventDefault();
+    if (!w) return;
+    setZapis(true);
+    const ok = await onZapisz(d, zapisZOdczytu(w));
+    setZapis(false);
+    if (ok !== false) onClose();
+  };
+  const tytul = `Odczyt ze skanu: ${d.label}`;
+  return (
+    <div className="fixed inset-0 z-40 flex items-end sm:items-center justify-center p-0 sm:p-4" style={{ background: "rgba(0,0,0,0.35)" }}>
+      <form onSubmit={zapisz} role="dialog" aria-modal="true" aria-label={tytul} className="w-full sm:max-w-2xl bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl flex flex-col" style={{ maxHeight: "92vh" }}>
+        <div className="flex items-center gap-3 px-5 py-4 border-b border-gray-100">
+          <h3 className="flex-1 text-base font-bold text-gray-900 min-w-0 truncate">{tytul}</h3>
+          <button type="button" onClick={onClose} aria-label="Zamknij" className="w-8 h-8 rounded-lg bg-gray-100 text-gray-600 text-sm">✕</button>
+        </div>
+        <div className="p-5 overflow-y-auto">
+          {stan === "czytam" && <p className="text-sm text-gray-600" role="status">Czytam dokument… to trwa kilkanaście sekund.</p>}
+          {stan === "blad" && <p role="alert" className="text-sm text-red-800 bg-red-50 border border-red-200 rounded-lg px-3 py-2">Nie udało się odczytać skanu: {odczyt.blad}. Spróbuj ponownie albo wpisz dane ręcznie (ołówek przy skanie, sekcja Terminy).</p>}
+          {stan === "gotowe" && w && <PolaOdczytu propozycja={propozycja} w={w} setW={setW} />}
         </div>
         <div className="flex flex-wrap justify-end gap-2 px-5 py-4 border-t border-gray-100">
           {stan !== "czytam" && <button type="button" onClick={() => onPonow(d)} className="mr-auto px-3 py-1.5 rounded-lg text-sm font-medium text-gray-700 underline">Odczytaj ponownie</button>}
@@ -458,20 +416,11 @@ function Ostrzezenia({ lista }) {
  * Formularz umowy — nowa albo edycja. Plik jest opcjonalny (umowę można wpisać z samych dat).
  * Po wybraniu pliku AI może wypełnić pola; to tylko podpowiedź — do bazy idzie dopiero „Zapisz”.
  */
-function FormularzUmowy({ u, onZapisz, onAnuluj, onOdczytajPlik, start }) {
-  const [f, setF] = useState(() => ({ ...pustaUmowa(), ...(u ? { rodzajUmowy: u.rodzajUmowy, number: u.number || "", issueDate: u.issueDate || "", od: u.od || "", do: u.do || "", stawka: u.stawka === "" || u.stawka == null ? "" : String(u.stawka).replace(".", ","), notes: u.notes || "" } : {}) }));
-  // `start` = plik wybrany przyciskiem „Wgraj umowę” razem z trwającym już odczytem AI (obietnica).
-  const [plik, setPlik] = useState(start?.plik || null);
-  const [odczyt, setOdczyt] = useState(start?.odczyt ? { stan: "czytam" } : null); // { stan: "czytam" | "gotowe" | "blad", uwagi?, wykonawca?, blad? }
-  useEffect(() => {
-    if (!start?.odczyt) return undefined;
-    let aktualny = true;
-    start.odczyt.then(
-      (dane) => { if (!aktualny) return; const w = umowaZOdczytu(dane, pustaUmowa()); setF(w.pola); setOdczyt({ stan: "gotowe", uwagi: w.uwagi, wykonawca: w.wykonawca }); },
-      (e) => { console.error("odczyt umowy kierowcy", e); if (aktualny) setOdczyt({ stan: "blad", blad: e?.message || String(e) }); },
-    );
-    return () => { aktualny = false; };
-  }, [start]);
+function FormularzUmowy({ u, onZapisz, onAnuluj, onOdczytajPlik, poczatkowe, plikStaly }) {
+  // `poczatkowe` = pola już odczytane przez AI z pliku wgranego przyciskiem „Wgraj dokument”; `plikStaly` = ten plik.
+  const [f, setF] = useState(() => poczatkowe?.pola || ({ ...pustaUmowa(), ...(u ? { rodzajUmowy: u.rodzajUmowy, number: u.number || "", issueDate: u.issueDate || "", od: u.od || "", do: u.do || "", stawka: u.stawka === "" || u.stawka == null ? "" : String(u.stawka).replace(".", ","), notes: u.notes || "" } : {}) }));
+  const [plik, setPlik] = useState(plikStaly || null);
+  const [odczyt, setOdczyt] = useState(poczatkowe ? { stan: "gotowe", uwagi: poczatkowe.uwagi, wykonawca: poczatkowe.wykonawca } : null); // { stan: "czytam" | "gotowe" | "blad", uwagi?, wykonawca?, blad? }
   const [zapis, setZapis] = useState(false);
   const [blad, setBlad] = useState("");
   const ustaw = (pole) => (e) => setF(p => ({ ...p, [pole]: e.target.value }));
@@ -505,8 +454,8 @@ function FormularzUmowy({ u, onZapisz, onAnuluj, onOdczytajPlik, start }) {
   const czytam = odczyt?.stan === "czytam";
   return (
     <form onSubmit={zapisz} className="rounded-xl border border-gray-200 bg-gray-50 p-3 grid sm:grid-cols-6 gap-2">
-      {start?.plik && plik === start.plik
-        ? <p className="sm:col-span-6 text-sm text-gray-800">Plik: <b>{plik.name}</b></p>
+      {plikStaly
+        ? null
         : (
           <label className="text-xs text-gray-600 sm:col-span-6">Plik umowy (PDF lub zdjęcie) — opcjonalnie
             <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,.doc,.docx,application/pdf,image/*" onChange={wybrano} className="block w-full mt-1 text-sm text-gray-700" />
@@ -554,7 +503,7 @@ function FormularzUmowy({ u, onZapisz, onAnuluj, onOdczytajPlik, start }) {
       {blad && <p role="alert" className="sm:col-span-6 text-sm text-red-800 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{blad}</p>}
       <div className="sm:col-span-6 flex justify-end gap-2">
         <button type="button" onClick={onAnuluj} className="px-3 py-1.5 rounded-lg text-sm font-medium text-gray-700 bg-gray-200">Anuluj</button>
-        <button type="submit" disabled={zapis || czytam} className="px-4 py-1.5 rounded-lg text-sm font-semibold text-white disabled:opacity-60" style={CIEMNY}>{zapis ? "Zapisuję…" : u ? "Zapisz umowę" : "Dodaj umowę"}</button>
+        <button type="submit" disabled={zapis || czytam} className="px-4 py-1.5 rounded-lg text-sm font-semibold text-white disabled:opacity-60" style={CIEMNY}>{zapis ? "Zapisuję…" : u ? "Zapisz umowę" : plikStaly ? "Zapisz umowę z plikiem" : "Dodaj umowę"}</button>
       </div>
     </form>
   );
@@ -589,18 +538,6 @@ function WierszUmowy({ u, dzis, biezaca, onEdytuj, onUsun, onOtwarto, safeHref }
 /** Umowy kierowcy: ostrzeżenia, bieżąca umowa na górze, pozostałe niżej. Tylko admin. */
 function SekcjaUmow({ k, umowy, dzis, onZapiszUmowe, onUsun, onOdczytajPlik, onOryginal, onOtwarto, safeHref }) {
   const [edytowana, setEdytowana] = useState(null); // null | "nowa" | id umowy
-  const [start, setStart] = useState(null);         // plik z przycisku „Wgraj umowę” + trwający odczyt AI
-  const plikRef = useRef(null);
-  // Główna droga (user, 30.11.2026: „umowy też musimy przez AI wczytywać”): wybierasz plik, AI czyta,
-  // formularz otwiera się wypełniony. Odczyt startuje tu, w obsłudze kliknięcia.
-  const wgrano = (e) => {
-    const plik = e.target.files?.[0];
-    e.target.value = "";
-    if (!plik) return;
-    setStart({ plik, odczyt: onOdczytajPlik && PLIK_DO_ODCZYTU.test(plik.name) ? onOdczytajPlik(k, plik) : null });
-    setEdytowana("nowa");
-  };
-  const zamknij = () => { setEdytowana(null); setStart(null); };
   const biezaca = biezacaUmowa(umowy, dzis);
   const pozostale = umowy.filter(u => u.id !== biezaca?.id);
   const wiersz = (u, czyBiezaca) => (
@@ -616,13 +553,7 @@ function SekcjaUmow({ k, umowy, dzis, onZapiszUmowe, onUsun, onOdczytajPlik, onO
   );
   return (
     <Sekcja tytul="Umowy" licznik={umowy.length}
-      akcja={edytowana !== "nowa" && (
-        <span className="flex flex-wrap items-center gap-3">
-          <button type="button" onClick={() => { setStart(null); setEdytowana("nowa"); }} className="text-xs font-medium text-gray-700 underline underline-offset-2">Wpisz ręcznie</button>
-          <input ref={plikRef} type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,.doc,.docx,application/pdf,image/*" onChange={wgrano} className="sr-only" aria-label="Wybierz plik umowy" />
-          <button type="button" onClick={() => plikRef.current?.click()} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style={CIEMNY}><Ikona d={I.wgraj} /> Wgraj umowę</button>
-        </span>
-      )}>
+      akcja={edytowana !== "nowa" && <button type="button" onClick={() => setEdytowana("nowa")} className="text-xs font-medium text-gray-700 underline underline-offset-2">Wpisz umowę ręcznie</button>}>
       <Ostrzezenia lista={ostrzezeniaUmow(k, umowy, dzis)} />
       {biezaca && (
         <div className="mb-3">
@@ -638,10 +569,84 @@ function SekcjaUmow({ k, umowy, dzis, onZapiszUmowe, onUsun, onOdczytajPlik, onO
       )}
       {umowy.length === 0 && edytowana !== "nowa" && <p className="text-sm text-gray-500">Brak umów przy tym kierowcy.</p>}
       {edytowana === "nowa" && (
-        <FormularzUmowy key={start?.plik ? `${start.plik.name}-${start.plik.lastModified}` : "reczna"} u={null} start={start} onZapisz={(id, f, plik) => onZapiszUmowe(k, id, f, plik)} onAnuluj={zamknij} onOdczytajPlik={onOdczytajPlik ? (plik) => onOdczytajPlik(k, plik) : null} />
+        <FormularzUmowy u={null} onZapisz={(id, f, plik) => onZapiszUmowe(k, id, f, plik)} onAnuluj={() => setEdytowana(null)} onOdczytajPlik={onOdczytajPlik ? (plik) => onOdczytajPlik(k, plik) : null} />
       )}
-      <p className="text-xs text-gray-500 mt-2">„Wgraj umowę” — aplikacja odczyta z pliku rodzaj, daty i stawkę i pokaże je do sprawdzenia; zapisuje się dopiero po Twoim „Dodaj umowę”. Umowy widzi tylko administrator.</p>
+      <p className="text-xs text-gray-500 mt-2">Umowę z pliku wgrywasz przyciskiem „Wgraj dokument” u góry karty — aplikacja sama rozpozna, że to umowa. Umowy widzi tylko administrator.</p>
     </Sekcja>
+  );
+}
+
+const RODZAJE_NOWEGO = [...RODZAJE_SKANOW.filter(r => r.id !== RODZAJ_INNE.id), { id: RODZAJ_UMOWA, label: "Umowa (zlecenie / współpraca)", grupa: "Umowy" }, RODZAJ_INNE];
+const GRUPY_NOWEGO = [...new Set(RODZAJE_NOWEGO.map(r => r.grupa))];
+
+/** Nowy skan (nie umowa): pola odczytu do sprawdzenia + zapis. `key` = rodzaj, więc zmiana rodzaju przelicza propozycję. */
+function FormularzNowegoSkanu({ k, rodzaj, dane, plik, onZapisz, onAnuluj }) {
+  const propozycja = useMemo(() => propozycjaZOdczytu(k, { kind: rodzaj }, dane), [k, rodzaj, dane]);
+  const [w, setW] = useState(() => wyborZPropozycji(propozycja));
+  const [zapis, setZapis] = useState(false);
+  const zapisz = async (e) => {
+    e.preventDefault();
+    setZapis(true);
+    const ok = await onZapisz({ kind: rodzaj, label: opisNowegoSkanu(rodzaj, dane, plik.name), ...zapisZOdczytu(w) });
+    setZapis(false);
+    if (ok !== false) onAnuluj();
+  };
+  return (
+    <form onSubmit={zapisz}>
+      <PolaOdczytu propozycja={propozycja} w={w} setW={setW} />
+      <div className="flex justify-end gap-2 mt-4">
+        <button type="button" onClick={onAnuluj} className="px-3 py-1.5 rounded-lg text-sm font-medium text-gray-700 bg-gray-200">Nie zapisuj</button>
+        <button type="submit" disabled={zapis} className="px-4 py-1.5 rounded-lg text-sm font-semibold text-white disabled:opacity-60" style={CIEMNY}>{zapis ? "Zapisuję…" : "Zapisz dokument"}</button>
+      </div>
+    </form>
+  );
+}
+
+/**
+ * JEDNO MIEJSCE WGRYWANIA (user, 30.11.2026): wgrywasz dowolny plik, AI rozpoznaje, co to jest, i podpowiada,
+ * gdzie ma trafić — skan z terminem albo umowa. Rodzaj da się poprawić ręcznie. Plik zapisuje się dopiero po
+ * zatwierdzeniu; „Nie zapisuj” niczego nie zostawia. `pozycja`: { klucz, plik, stan: "czytam" | "gotowe" | "blad", dane?, blad? }.
+ */
+function OknoDokumentu({ k, pozycja, zostalo, onZapiszSkan, onZapiszUmowe, onClose }) {
+  const { plik, stan, dane } = pozycja;
+  const [rodzaj, setRodzaj] = useState(() => (stan === "gotowe" ? rodzajZRozpoznania(dane) : ""));
+  useEffect(() => {
+    const klawisz = (e) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", klawisz);
+    return () => window.removeEventListener("keydown", klawisz);
+  }, [onClose]);
+  const tytul = `Nowy dokument: ${plik.name}`;
+  return (
+    <div className="fixed inset-0 z-40 flex items-end sm:items-center justify-center p-0 sm:p-4" style={{ background: "rgba(0,0,0,0.35)" }}>
+      <div role="dialog" aria-modal="true" aria-label={tytul} className="w-full sm:max-w-2xl bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl flex flex-col" style={{ maxHeight: "92vh" }}>
+        <div className="flex items-center gap-3 px-5 py-4 border-b border-gray-100">
+          <h3 className="flex-1 text-base font-bold text-gray-900 min-w-0 truncate">{tytul}</h3>
+          {zostalo > 0 && <span className="text-xs text-gray-600 whitespace-nowrap">w kolejce jeszcze {zostalo}</span>}
+          <button type="button" onClick={onClose} aria-label="Zamknij bez zapisu" className="w-8 h-8 rounded-lg bg-gray-100 text-gray-600 text-sm">✕</button>
+        </div>
+        <div className="p-5 overflow-y-auto">
+          {stan === "czytam" && <p className="text-sm text-gray-600" role="status">Rozpoznaję dokument… to trwa kilkanaście sekund.</p>}
+          {stan === "blad" && <p role="alert" className="text-sm text-red-800 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-4">Nie udało się odczytać pliku: {pozycja.blad}. Wybierz rodzaj i wpisz dane ręcznie — plik i tak się zapisze.</p>}
+          {stan !== "czytam" && (
+            <>
+              <label className="block text-xs text-gray-600 mb-4">{stan === "gotowe" ? "Rozpoznano jako — popraw, jeśli to coś innego" : "Co to za dokument"}
+                <select value={rodzaj} onChange={e => setRodzaj(e.target.value)} className={POLE}>
+                  {!rodzaj && <option value="">— wybierz —</option>}
+                  {GRUPY_NOWEGO.map(g => <optgroup key={g} label={g}>{RODZAJE_NOWEGO.filter(r => r.grupa === g).map(r => <option key={r.id} value={r.id}>{r.label}</option>)}</optgroup>)}
+                </select>
+              </label>
+              {rodzaj === RODZAJ_UMOWA && (
+                <FormularzUmowy u={null} plikStaly={plik} poczatkowe={dane ? umowaZOdczytu(umowaZRozpoznania(dane)) : null}
+                  onZapisz={(id, f) => onZapiszUmowe(k, null, f, plik)} onAnuluj={onClose} />
+              )}
+              {rodzaj && rodzaj !== RODZAJ_UMOWA && (
+                <FormularzNowegoSkanu key={rodzaj} k={k} rodzaj={rodzaj} dane={dane || null} plik={plik} onZapisz={(wybor) => onZapiszSkan(k, plik, wybor)} onAnuluj={onClose} />
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -654,7 +659,7 @@ function Fakt({ etykieta, children }) {
   );
 }
 
-function KartaKierowcy({ k, docs, auto, dzis, pozostali, onZapiszKierowce, onUstawTermin, onDodajDokumenty, onEdytujDokument, onUsunDokument, onOryginal, onOtwarto, onOdczytaj, onZapiszOdczyt, onZapiszUmowe, onOdczytajUmowe, safeHref }) {
+function KartaKierowcy({ k, docs, auto, dzis, pozostali, onZapiszKierowce, onUstawTermin, onRozpoznaj, onZapiszNowySkan, onEdytujDokument, onUsunDokument, onOryginal, onOtwarto, onOdczytaj, onZapiszOdczyt, onZapiszUmowe, onOdczytajUmowe, safeHref }) {
   const [edycja, setEdycja] = useState(false);
   const [odczyt, setOdczyt] = useState(null);
   // Umowy leżą w tej samej kolekcji co skany (rodzaj `umowa`), ale mają własną sekcję.
@@ -671,20 +676,52 @@ function KartaKierowcy({ k, docs, auto, dzis, pozostali, onZapiszKierowce, onUst
       setOdczyt(o => (o?.doc.id === d.id ? { doc: d, stan: "blad", blad: e?.message || String(e) } : o));
     }
   };
-  // Po wgraniu jednego skanu bez wpisanej daty odczyt startuje sam — po to jest AI.
-  const dodaj = async (pliki, meta) => {
-    const wgrane = await onDodajDokumenty(k, pliki, meta);
-    if (onOdczytaj && wgrane?.length === 1 && !meta.expiryDate && czyCzytaAI(wgrane[0])) czytaj(wgrane[0]);
-    return wgrane;
+  // „Wgraj dokument”: kolejka plików, każdy po kolei idzie do rozpoznania i do okna zatwierdzania.
+  // Rozpoznawanie startuje w obsłudze kliknięcia (i przy przejściu do następnego pliku), nie w efekcie.
+  const [kolejka, setKolejka] = useState([]);
+  const plikRef = useRef(null);
+  const rozpoznaj = async (poz) => {
+    try {
+      const dane = await onRozpoznaj(k, poz.plik);
+      setKolejka(l => l.map(x => (x.klucz === poz.klucz ? { ...x, stan: "gotowe", dane } : x)));
+    } catch (e) {
+      console.error("rozpoznanie dokumentu kierowcy", e);
+      setKolejka(l => l.map(x => (x.klucz === poz.klucz ? { ...x, stan: "blad", blad: e?.message || String(e) } : x)));
+    }
+  };
+  const wybranoPliki = (e) => {
+    const nowe = [...(e.target.files || [])].map((plik, i) => ({ klucz: `${Date.now()}-${i}`, plik, stan: "czytam" }));
+    e.target.value = "";
+    if (!nowe.length) return;
+    const bylaPusta = kolejka.length === 0;
+    setKolejka(l => [...l, ...nowe]);
+    if (bylaPusta) rozpoznaj(nowe[0]);
+  };
+  const nastepnyPlik = () => {
+    const reszta = kolejka.slice(1);
+    setKolejka(reszta);
+    if (reszta[0]) rozpoznaj(reszta[0]);
   };
   const terminy = terminyKierowcy(k, dzis);
   return (
     <div className="bg-white rounded-2xl border border-gray-100 overflow-hidden">
+      {kolejka[0] && (
+        <OknoDokumentu key={`${kolejka[0].klucz}-${kolejka[0].stan}`} k={k} pozycja={kolejka[0]} zostalo={kolejka.length - 1}
+          onZapiszSkan={onZapiszNowySkan} onZapiszUmowe={onZapiszUmowe} onClose={nastepnyPlik} />
+      )}
       {odczyt && <OknoOdczytu key={`${odczyt.doc.id}-${odczyt.stan}`} odczyt={odczyt} onZapisz={(d, zapis) => onZapiszOdczyt(k, d, zapis)} onPonow={czytaj} onClose={() => setOdczyt(null)} />}
       <header className="px-5 py-4" style={{ background: KOLOR.granat, borderBottom: `4px solid ${KOLOR.zolty}` }}>
         <div className="flex flex-wrap items-center gap-3">
           <h2 className="flex-1 text-xl font-bold text-white">{nazwaKierowcy(k)}</h2>
           <ZnaczekStatusu status={k.status} />
+          {onRozpoznaj && (
+            <>
+              <input ref={plikRef} type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,application/pdf,image/*" onChange={wybranoPliki} className="sr-only" aria-label="Wybierz pliki dokumentów kierowcy" />
+              <button type="button" onClick={() => plikRef.current?.click()} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-semibold" style={{ background: KOLOR.zolty, color: "#1f2156" }}>
+                <Ikona d={I.wgraj} /> Wgraj dokument
+              </button>
+            </>
+          )}
           <button type="button" onClick={() => setEdycja(e => !e)} aria-expanded={edycja}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-semibold" style={{ background: "#fff", color: KOLOR.granat }}>
             <Ikona d={I.olowek} /> {edycja ? "Zamknij edycję" : "Edytuj dane"}
@@ -719,14 +756,13 @@ function KartaKierowcy({ k, docs, auto, dzis, pozostali, onZapiszKierowce, onUst
 
       <Sekcja tytul="Skany dokumentów" licznik={skany.length}>
         <ListaSkanow docs={skany} onEdytuj={onEdytujDokument} onUsun={onUsunDokument} onOryginal={onOryginal} onOtwarto={onOtwarto} onOdczytaj={onOdczytaj ? czytaj : null} safeHref={safeHref} />
-        <WgrajSkan onDodaj={dodaj} czytaAI={!!onOdczytaj} />
-        <p className="text-xs text-gray-500 mt-2">Skany widzi tylko administrator. Dyspozytorzy widzą samą listę terminów.</p>
+        <p className="text-xs text-gray-500 mt-2">Nowy dokument wgrywasz przyciskiem „Wgraj dokument” u góry karty — prawo jazdy, paszport, orzeczenie czy umowę. Aplikacja sama rozpozna, co to jest, odczyta daty i pokaże je do sprawdzenia; zapisuje się dopiero po Twoim zatwierdzeniu. Skany widzi tylko administrator.</p>
       </Sekcja>
     </div>
   );
 }
 
-export default function KierowcyPanel({ kierowcy = [], docs = [], vehicles = [], isAdmin = false, dzis, onZapiszKierowce, onUstawTermin, onDodajDokumenty, onEdytujDokument, onUsunDokument, onOryginal, onOtwarto, onOdczytaj, onZapiszOdczyt, onZapiszUmowe, onOdczytajUmowe, safeHref }) {
+export default function KierowcyPanel({ kierowcy = [], docs = [], vehicles = [], isAdmin = false, dzis, onZapiszKierowce, onUstawTermin, onRozpoznaj, onZapiszNowySkan, onEdytujDokument, onUsunDokument, onOryginal, onOtwarto, onOdczytaj, onZapiszOdczyt, onZapiszUmowe, onOdczytajUmowe, safeHref }) {
   const teraz = useMemo(() => dzis ?? new Date().setHours(0, 0, 0, 0), [dzis]);
   const [zakonczeni, setZakonczeni] = useState(false);
   const [szukaj, setSzukaj] = useState("");
@@ -825,7 +861,7 @@ export default function KierowcyPanel({ kierowcy = [], docs = [], vehicles = [],
         ) : aktywny ? (
           <KartaKierowcy key={aktywny.id} k={aktywny} docs={docsWg[aktywny.id] || []} auto={autoKierowcy(aktywny, vehicles)} dzis={teraz}
             pozostali={kierowcy.filter(x => x.id !== aktywny.id)}
-            onZapiszKierowce={onZapiszKierowce} onUstawTermin={onUstawTermin} onDodajDokumenty={onDodajDokumenty}
+            onZapiszKierowce={onZapiszKierowce} onUstawTermin={onUstawTermin} onRozpoznaj={onRozpoznaj} onZapiszNowySkan={onZapiszNowySkan}
             onEdytujDokument={onEdytujDokument} onUsunDokument={onUsunDokument} onOryginal={onOryginal} onOtwarto={onOtwarto}
             onOdczytaj={onOdczytaj} onZapiszOdczyt={onZapiszOdczyt} onZapiszUmowe={onZapiszUmowe} onOdczytajUmowe={onOdczytajUmowe} safeHref={safeHref} />
         ) : (

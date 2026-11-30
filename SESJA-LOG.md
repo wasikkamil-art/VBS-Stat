@@ -9095,3 +9095,13 @@ Plan całości (6 etapów) uzgodniony z userem tego dnia; zrobiony **tylko etap 
 
 - User po mailu próbnym: „Wdrażaj”. `firebase deploy --only functions:terminyFlotyMail` — udane (europe-west1).
 - ❌ Niesprawdzone: prawdziwy przebieg harmonogramu. Najbliższy mail: **czwartek 3.12.2026, 7:00** — pierwszy w nowym kształcie; blok „Kierowcy” pojawi się tylko, gdy jakiś termin kierowcy będzie po dacie albo w oknie 30 dni (dziś nie ma takiego). Commit `fb801e1` bez pusha (zmiana tylko w `functions/`, front bez zmian).
+
+## 2026-11-30 cd.11 — Panel kierowców: JEDNO miejsce wgrywania — „Wgraj dokument”, AI rozpoznaje rodzaj
+
+- User po pierwszych próbach na produkcji: chciał wgrać umowę, trafił w formularz skanu prawa jazdy i zamknął okno. Jego słowa: „zrobiłbym jak w panelu aut, gdzie jest tylko jedno miejsce na wgrywanie […] AI samo rozpoznaje co to jest i dopisuje tam gdzie należy, a teraz mamy różne miejsca do wgrywania i nie jest to intuicyjne”.
+- **Zmiana**: w nagłówku karty kierowcy jeden przycisk **„Wgraj dokument”** (wiele plików naraz, kolejka). AI jednym odczytem rozpoznaje rodzaj (9 pilnowanych dokumentów / umowa / inny) i czyta pola; okno pokazuje „Rozpoznano jako …” z możliwością poprawienia rodzaju oraz — zależnie od rodzaju — pola skanu z terminami do kartoteki albo formularz umowy. **Plik zapisuje się dopiero po zatwierdzeniu**; „Nie zapisuj” / ✕ / Esc nie zostawia niczego (rozpoznanie idzie na pliku tymczasowym, kasowanym po odczycie).
+- Usunięte: formularz „Rodzaj dokumentu + Ważny do + Wgraj skan” w sekcji Skany oraz przycisk „Wgraj umowę” w sekcji Umowy. Zostają: „Wpisz umowę ręcznie”, „Odczytaj dane” przy istniejącym skanie, ołówek i kosz.
+- Kod: `PROMPT_ROZPOZNANIA_KIEROWCY`, `rodzajZRozpoznania`, `umowaZRozpoznania`, `opisNowegoSkanu` w `src/utils/odczytKierowcy.js`; `OknoDokumentu`, `FormularzNowegoSkanu`, `PolaOdczytu` w `KierowcyPanel.jsx`; `App.jsx`: `rozpoznajPlikKierowcy`, `zapiszNowySkanKierowcy` (zamiast `addKierowcaDocs`), wspólny `odczytajPlikKierowcy`.
+- Sprawdzone: 4 skrypty z asercjami; atrapa z UDAWANYM rozpoznaniem — trzy pliki naraz (prawo jazdy → terminy prawa jazdy i kodu 95; umowa → formularz umowy; inny → bez terminu), ręczna zmiana rodzaju, „Nie zapisuj”, błąd AI → wybór ręczny, Esc; lint 0 błędów, build zielony.
+- ❌ Niesprawdzone: prawdziwe rozpoznanie przez AI (czy model trafia w rodzaj na prawdziwych skanach) i zapis po zatwierdzeniu na produkcji. Commit bez pusha.
+- W bazie został błędny wpis usera: skan „Prawo jazdy” przy Lukashchuku, który w rzeczywistości jest umową — do usunięcia przez usera koszem (nie ruszałem).

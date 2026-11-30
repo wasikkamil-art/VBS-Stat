@@ -103,7 +103,7 @@ function termin(k, pole, nowy, opis) {
 export function propozycjaZOdczytu(k, d, dane) {
   const o = dane || {};
   const ostrzezenia = [];
-  if (o.czyTenDokument === false) ostrzezenia.push(`To nie wygląda na dokument „${DOKUMENT[d.kind]?.label}”${tekst(o.coToJest) ? ` — AI rozpoznało: ${tekst(o.coToJest)}` : ""}. Sprawdź rodzaj skanu.`);
+  if (o.czyTenDokument === false && d.kind !== RODZAJ_INNE.id) ostrzezenia.push(`To nie wygląda na dokument „${DOKUMENT[d.kind]?.label}”${tekst(o.coToJest) ? ` — AI rozpoznało: ${tekst(o.coToJest)}` : ""}. Sprawdź rodzaj skanu.`);
   const osoba = `${tekst(o.imie)} ${tekst(o.nazwisko)}`.trim();
   if (czyTaOsoba(k, o) === false) ostrzezenia.push(`Na dokumencie jest „${osoba}”, a to kartoteka kierowcy „${`${k.imie || ""} ${k.nazwisko || ""}`.trim()}”. Sprawdź, czy skan trafił do właściwej osoby.`);
 
@@ -118,9 +118,10 @@ export function propozycjaZOdczytu(k, d, dane) {
     else if (bezterminowo) terminy.push(termin(k, "prawoJazdy", "bezterminowo", "dokument bezterminowy"));
     const k95 = data(o.kod95Do);
     if (k95) terminy.push(termin(k, "kod95", k95, "wpis 95 na prawie jazdy"));
-  } else if (wazny) terminy.push(termin(k, d.kind, wazny));
+  } else if (d.kind === RODZAJ_INNE.id) { /* „Inny dokument” nie ma pilnowanego terminu */ }
+  else if (wazny) terminy.push(termin(k, d.kind, wazny));
   else if (bezterminowo) terminy.push(termin(k, d.kind, "bezterminowo", "dokument bezterminowy"));
-  if (!terminy.length) ostrzezenia.push("Nie udało się odczytać terminu ważności — wpisz go ręcznie poniżej albo w sekcji Terminy.");
+  if (!terminy.length && d.kind !== RODZAJ_INNE.id) ostrzezenia.push("Nie udało się odczytać terminu ważności — wpisz go ręcznie poniżej albo w sekcji Terminy.");
 
   const numer = tekst(o.numer);
   let nrKarty = null;
@@ -151,4 +152,65 @@ export function zapisZOdczytu(wybor) {
     terminy,
     nrKarty: wybor.nrKarty?.zaznacz && tekst(wybor.nrKarty.nowy) ? tekst(wybor.nrKarty.nowy).toUpperCase() : "",
   };
+}
+
+// ── JEDNO MIEJSCE WGRYWANIA (user, 30.11.2026): „wgrywam co chcę, AI samo rozpoznaje co to jest i dopisuje
+// tam, gdzie należy” — jak w panelu aut. Jeden odczyt: rodzaj dokumentu + wszystkie pola naraz. ──
+export const RODZAJ_UMOWA = "umowa";
+
+export const PROMPT_ROZPOZNANIA_KIEROWCY = `To skan, zdjęcie lub PDF dokumentu dotyczącego kierowcy zawodowego w firmie transportowej.
+Najpierw rozpoznaj, CO to za dokument, potem przepisz z niego dane.
+Rodzaje (pole "rodzaj" — dokładnie jedna z wartości):
+- "prawoJazdy" — prawo jazdy
+- "kod95" — karta kwalifikacji kierowcy albo świadectwo kwalifikacji zawodowej (osobny dokument, nie prawo jazdy)
+- "kartaKierowcy" — karta kierowcy do tachografu
+- "badania" — orzeczenie lekarskie kierowcy
+- "psychotesty" — orzeczenie psychologiczne kierowcy
+- "paszport" — paszport
+- "pobyt" — karta pobytu, wiza albo decyzja o pobycie
+- "oswiadczenie" — oświadczenie o powierzeniu pracy cudzoziemcowi albo zezwolenie na pracę
+- "swiadectwo" — świadectwo kierowcy (driver attestation)
+- "umowa" — umowa między firmą a kierowcą (zlecenia, o współpracy / świadczenie usług, o pracę, aneks)
+- "inne" — cokolwiek innego
+Odpowiedz TYLKO w formacie JSON (bez markdown):
+{
+  "rodzaj": "...",
+  "coToJest": "krótki opis dokumentu po polsku, np. „prawo jazdy kat. C+E”, „umowa zlecenia”, „zaświadczenie o niekaralności”",
+  "imie": "imię osoby z dokumentu, alfabetem łacińskim, albo null",
+  "nazwisko": "nazwisko osoby z dokumentu, alfabetem łacińskim, albo null",
+  "numer": "numer dokumentu albo umowy, jeśli jest; inaczej null",
+  "dataWydania": "data wydania dokumentu / zawarcia umowy YYYY-MM-DD albo null",
+  "waznyDo": "data ważności dokumentu YYYY-MM-DD albo null (przy umowie zostaw null)",
+  "bezterminowo": true albo false,
+  "kategoriaDo": "tylko prawo jazdy: YYYY-MM-DD albo null",
+  "kod95Do": "tylko prawo jazdy: YYYY-MM-DD albo null",
+  "umowa": tylko gdy rodzaj="umowa", inaczej null: {
+    "rodzaj": "zlecenie" — umowa zlecenia; "faktura" — umowa o współpracy / świadczenie usług rozliczana fakturą (B2B); null — inny rodzaj (np. umowa o pracę),
+    "od": "pierwszy dzień obowiązywania YYYY-MM-DD albo null (gdy umowa mówi „od dnia zawarcia” — data zawarcia)",
+    "do": "ostatni dzień obowiązywania YYYY-MM-DD; null, gdy czas nieokreślony albo końca nie podano",
+    "stawkaGodzinowa": liczba — stawka brutto za godzinę w zł, jeśli umowa ją podaje, inaczej null
+  }
+}
+Wskazówki do poszczególnych rodzajów:
+${Object.values(WSKAZOWKI).join("\n")}
+Przepisuj DOKŁADNIE z dokumentu, daty w formacie YYYY-MM-DD. Czego nie widać albo nie da się pewnie odczytać — null. NIE wyliczaj terminów samodzielnie.`;
+
+/** Rodzaj z odpowiedzi AI: jeden z pilnowanych dokumentów, "umowa" albo "inne" (także gdy AI zwróci coś spoza listy). */
+export function rodzajZRozpoznania(dane) {
+  const r = tekst(dane?.rodzaj);
+  if (r === RODZAJ_UMOWA) return RODZAJ_UMOWA;
+  return DOKUMENT[r] ? r : RODZAJ_INNE.id;
+}
+
+/** Odpowiedź rozpoznania → kształt, którego oczekuje `umowaZOdczytu` (utils/umowyKierowcy). */
+export function umowaZRozpoznania(dane) {
+  const o = dane || {}, u = o.umowa || {};
+  return { czyUmowa: true, rodzaj: u.rodzaj ?? null, coToJest: o.coToJest ?? null, numer: o.numer ?? null, zawarta: o.dataWydania ?? null, od: u.od ?? null, do: u.do ?? null, stawkaGodzinowa: u.stawkaGodzinowa ?? null, wykonawca: `${tekst(o.imie)} ${tekst(o.nazwisko)}`.trim() || null };
+}
+
+/** Opis nowego skanu na liście: nazwa rodzaju, a przy „innym dokumencie” to, co rozpoznało AI, albo nazwa pliku. */
+export function opisNowegoSkanu(rodzaj, dane, nazwaPliku) {
+  if (rodzaj !== RODZAJ_INNE.id) return DOKUMENT[rodzaj]?.label || "Dokument";
+  const co = tekst(dane?.coToJest);
+  return co ? co.charAt(0).toUpperCase() + co.slice(1) : tekst(nazwaPliku).replace(/\.[^.]+$/, "") || RODZAJ_INNE.label;
 }

@@ -23,7 +23,7 @@ import { nbpRateInfo } from "./utils/nbp";
 import { pierwszaRataLeasingu } from "./utils/leasing";
 import { nalozZnakWodny, tekstZnaku, czyDaSieOznaczyc } from "./utils/znakWodny";
 import { BEZTERMINOWO, DOKUMENT, daneKierowcy, nazwaKierowcy, poprawnaData, terminZeSkanu } from "./utils/kierowcy";
-import { czyCzytaAI, promptKierowcy } from "./utils/odczytKierowcy";
+import { czyCzytaAI, promptKierowcy, PROMPT_ROZPOZNANIA_KIEROWCY } from "./utils/odczytKierowcy";
 import { KIND_UMOWA, PROMPT_UMOWA, daneUmowy, nazwaUmowy } from "./utils/umowyKierowcy";
 import { tekstowy, zmieszaj, alfaZSufiksu } from "./utils/kolorTekstu";
 // ZlecenieUploadBtn — przycisk uploadu PDF zlecenia (wydzielone 2026-04-29 #5c krok 6)
@@ -2447,34 +2447,34 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
     }
     return { id, pola: { fileUrl, storagePath, fileName: plik.name, fileType: plik.type || "", znakWodny, oryginalPath } };
   };
-  const addKierowcaDocs = async (k, pliki, meta) => {
-    const wgrane = [];
-    for (const [i, oryginal] of pliki.entries()) {
-      try {
-        const { id, pola } = await wgrajPlikKierowcy(k, oryginal);
-        const opis = meta.label || oryginal.name.replace(/\.[^.]+$/, "");
-        const wpis = {
-          kierowcaId: k.id, kind: DOKUMENT[meta.kind] ? meta.kind : "inne",
-          label: pliki.length > 1 ? `${opis} (${i + 1})` : opis,
-          expiryDate: meta.expiryDate || "", issueDate: "", number: meta.number || "", notes: "",
-          ...pola,
-          uploadedAt: new Date().toISOString(), uploadedBy: user?.email || "",
-        };
-        await setDoc(doc(db, "kierowcyDocs", id), wpis);
-        wgrane.push({ id, ...wpis });
-      } catch (e) {
-        console.error("addKierowcaDocs", e);
-        showToast(`⚠️ Nie wgrano „${oryginal.name}”: ${e?.message || e}`);
+  // Nowy skan z okna „Wgraj dokument”: plik idzie do Storage dopiero TERAZ, po zatwierdzeniu przez admina
+  // (rozpoznanie robi się na pliku tymczasowym). `wybor` = rodzaj, opis i zatwierdzone terminy z okna.
+  const zapiszNowySkanKierowcy = async (k, oryginal, wybor) => {
+    try {
+      const { id, pola } = await wgrajPlikKierowcy(k, oryginal);
+      const teraz = new Date().toISOString();
+      const kind = DOKUMENT[wybor.kind] ? wybor.kind : "inne";
+      await setDoc(doc(db, "kierowcyDocs", id), {
+        kierowcaId: k.id, kind, label: wybor.label || DOKUMENT[kind].label,
+        number: wybor.opis.number, issueDate: wybor.opis.issueDate, expiryDate: wybor.opis.expiryDate, notes: "",
+        ...pola, odczytAi: teraz, uploadedAt: teraz, uploadedBy: user?.email || "",
+      });
+      logAction("add", "kierowcyDocs", { id, kierowcaId: k.id, kierowca: nazwaKierowcy(k), kind, label: wybor.label });
+      const polaTerminow = Object.keys(wybor.terminy);
+      if (polaTerminow.length || wybor.nrKarty) {
+        const patch = { updatedAt: teraz, updatedBy: user?.email || "" };
+        for (const pole of polaTerminow) patch[`terminy.${pole}`] = wybor.terminy[pole];
+        if (wybor.nrKarty) patch.nrKarty = wybor.nrKarty;
+        await updateDoc(doc(db, "kierowcy", k.id), patch);
+        logAction("update", "kierowcy", { id: k.id, kierowca: nazwaKierowcy(k), action: "terminy-z-odczytu-ai", skan: id, terminy: wybor.terminy, ...(wybor.nrKarty ? { nrKarty: wybor.nrKarty } : {}) });
       }
+      showToast(`✅ Zapisano: ${wybor.label}${polaTerminow.length ? ` · terminów w kartotece: ${polaTerminow.length}` : ""}`);
+      return true;
+    } catch (e) {
+      console.error("zapiszNowySkanKierowcy", e);
+      showToast(`⚠️ Nie zapisano „${oryginal.name}”: ${e?.message || e}`);
+      return false;
     }
-    if (wgrane.length) {
-      logAction("add", "kierowcyDocs", { kierowcaId: k.id, kierowca: nazwaKierowcy(k), kind: meta.kind, count: wgrane.length });
-      let termin = false;
-      try { termin = await terminKierowcyZeSkanu(k.id, meta.kind, meta.expiryDate); }
-      catch (e) { console.error("addKierowcaDocs: termin", e); showToast(`⚠️ Skan wgrany, ale termin się nie zapisał: ${e?.message || e}`); }
-      showToast(`✅ Wgrano skanów: ${wgrane.length}${termin ? " · termin w kartotece zaktualizowany" : ""}`);
-    }
-    return wgrane;
   };
   const updateKierowcaDoc = async (d, zmiany) => {
     try {
@@ -2556,20 +2556,23 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
       return false;
     }
   };
-  // AI czyta plik umowy, ZANIM umowa zostanie zapisana: plik idzie na chwilę do Storage (AI czyta po adresie),
-  // po odczycie jest kasowany. Wynik tylko wypełnia formularz — do bazy idzie dopiero „Zapisz” admina.
-  const odczytajPlikUmowy = async (k, oryginal) => {
+  // AI czyta plik, ZANIM cokolwiek zostanie zapisane: plik idzie na chwilę do Storage (AI czyta po adresie),
+  // po odczycie jest kasowany. Wynik tylko wypełnia okno — do bazy idzie dopiero zatwierdzenie admina.
+  const odczytajPlikKierowcy = async (k, oryginal, prompt, maxTokens, akcja) => {
     const plik = await przygotujPlikPojazdu(oryginal);
     const ext = (plik.name.split(".").pop() || "pdf").toLowerCase().replace(/[^a-z0-9]/g, "");
     const r = storageRef(storage, `kierowcyDocs/${k.id}/tmp_${uid()}.${ext}`);
     await uploadBytes(r, plik, { contentType: plik.type || undefined });
     try {
-      logAction("read", "kierowcyDocs", { kierowcaId: k.id, kierowca: nazwaKierowcy(k), plik: oryginal.name, action: "odczyt-ai-umowy" });
-      return await zapytajODokument({ fileUrl: await getDownloadURL(r), fileType: plik.type, fileName: plik.name }, PROMPT_UMOWA, 600);
+      logAction("read", "kierowcyDocs", { kierowcaId: k.id, kierowca: nazwaKierowcy(k), plik: oryginal.name, action: akcja });
+      return await zapytajODokument({ fileUrl: await getDownloadURL(r), fileType: plik.type, fileName: plik.name }, prompt, maxTokens);
     } finally {
-      try { await deleteObject(r); } catch (e) { console.warn("kierowcyDocs: plik tymczasowy umowy został w Storage", e); }
+      try { await deleteObject(r); } catch (e) { console.warn("kierowcyDocs: plik tymczasowy został w Storage", e); }
     }
   };
+  const odczytajPlikUmowy = (k, oryginal) => odczytajPlikKierowcy(k, oryginal, PROMPT_UMOWA, 600, "odczyt-ai-umowy");
+  // Jedno miejsce wgrywania (user, 30.11.2026): AI rozpoznaje rodzaj dokumentu i czyta wszystkie pola naraz.
+  const rozpoznajPlikKierowcy = (k, oryginal) => odczytajPlikKierowcy(k, oryginal, PROMPT_ROZPOZNANIA_KIEROWCY, 1100, "rozpoznanie-ai");
   const pobierzOryginalKierowcy = async (d) => {
     if (!d.oryginalPath) return;
     const karta = window.open("", "_blank");
@@ -4975,7 +4978,8 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
                   <Suspense fallback={<div className="bg-white rounded-2xl border border-gray-100 p-8 text-center text-sm text-gray-500">Ładowanie kartoteki…</div>}>
                     <KierowcyPanel kierowcy={kierowcy} docs={kierowcyDocs} vehicles={vehicles} isAdmin safeHref={safeHref}
                       onZapiszKierowce={zapiszKierowce} onUstawTermin={ustawTerminKierowcy}
-                      onDodajDokumenty={addKierowcaDocs} onEdytujDokument={updateKierowcaDoc} onUsunDokument={deleteKierowcaDoc}
+                      onRozpoznaj={rozpoznajPlikKierowcy} onZapiszNowySkan={zapiszNowySkanKierowcy}
+                      onEdytujDokument={updateKierowcaDoc} onUsunDokument={deleteKierowcaDoc}
                       onOryginal={pobierzOryginalKierowcy} onOdczytaj={odczytajSkanKierowcy} onZapiszOdczyt={zapiszOdczytKierowcy}
                       onZapiszUmowe={zapiszUmoweKierowcy} onOdczytajUmowe={odczytajPlikUmowy}
                       onOtwarto={(d) => logAction("read", "kierowcyDocs", { id: d.id, kierowcaId: d.kierowcaId, label: d.label, action: "otwarcie" })} />
