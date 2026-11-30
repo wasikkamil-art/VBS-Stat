@@ -9018,3 +9018,10 @@ nadrzędną, ale tam, gdzie karty nie było, dopisywał do sum pracę z GPS / ra
 - User: „do poprawy tylko daty zawarcia, sprawdź". Porównanie z rachunkami: Kolabau (01.01.2026) i Lukashchuk (01.01.2026) zgodne; **Omelianiuk miał 11.02.2026, a rachunek powołuje umowę UZ/2026/5 z 01.04.2026** (11.02 to data z szablonu umowy spedytora). Poprawione 3 miejsca (nagłówek, „zawarta w dniu", początek okresu) → 01.04.2026; PDF odtworzony z Worda (4 strony jak wcześniej).
 - Umów „od 23.11.2026" nie ruszałem. Kopia oryginału tylko w scratchpadzie sesji.
 - **Zgłoszone userowi, niezmienione**: dotychczasowe umowy Omelianiuka i Lukashchuka kończą się 31.12.2026, a nowe startują 23.11.2026 (zachodzą na siebie; u Kolabau koniec 20.11); oświadczenie o powierzeniu pracy Lukashchuka jest na okres od 28.11.2026, nowa umowa od 23.11.2026.
+
+## 2026-11-30 cd.2 — Korekta: data umowy Mykoli poprawiona w ZESTAWIENIU, nie w umowie
+
+- Źle odczytałem prośbę z cd.: user chciał poprawić daty zawarcia umów **w zestawieniu wynagrodzeń** według plików z folderu `Umowy`, a nie same umowy.
+- Umowa Omelianiuka (docx + pdf) **przywrócona z kopii do stanu sprzed mojej zmiany** — znów 11.02.2026 w trzech miejscach.
+- Zestawienie (`Zestawienie_wynagrodzen_kierowcy_IX-X_2026.pdf`, repo root + Pobrane): Omelianiuk „UZ/2026/5 z 11.02.2026" na stronie zbiorczej i na stronie dziennej. Pozostali bez zmian (zgodni z umowami).
+- **Otwarte**: rachunek Omelianiuka za X powołuje umowę UZ/2026/5 „z dnia 01.04.2026" — rozjazd z umową (11.02.2026) zostaje po stronie rachunku/księgowej. Numerów UZ w plikach umów nie ma — w zestawieniu pochodzą z rachunków.
