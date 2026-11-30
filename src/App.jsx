@@ -24,6 +24,7 @@ import { pierwszaRataLeasingu } from "./utils/leasing";
 import { nalozZnakWodny, tekstZnaku, czyDaSieOznaczyc } from "./utils/znakWodny";
 import { BEZTERMINOWO, DOKUMENT, daneKierowcy, nazwaKierowcy, poprawnaData, terminZeSkanu } from "./utils/kierowcy";
 import { czyCzytaAI, promptKierowcy } from "./utils/odczytKierowcy";
+import { KIND_UMOWA, PROMPT_UMOWA, daneUmowy, nazwaUmowy } from "./utils/umowyKierowcy";
 import { tekstowy, zmieszaj, alfaZSufiksu } from "./utils/kolorTekstu";
 // ZlecenieUploadBtn — przycisk uploadu PDF zlecenia (wydzielone 2026-04-29 #5c krok 6)
 // Używane w 3 miejscach (FVTab, FrachtyTab, FrachtyModal). Nie lazy — używane stale.
@@ -2416,41 +2417,47 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
   };
   // Skany idą tą samą drogą co dokumenty aut: HEIC → JPG, ciężki PDF zmniejszony, kopia ze znakiem
   // wodnym na widoku i czysty oryginał obok. Ścieżka `kierowcyDocs/{kierowcaId}/…` — w Storage tylko admin.
+  // Jeden plik kierowcy do Storage: kopia ze znakiem wodnym na widoku + czysty oryginał obok.
+  // Zwraca pola pliku do wpisu w `kierowcyDocs`. Rzuca wyjątek, gdy wgranie się nie uda.
+  const wgrajPlikKierowcy = async (k, oryginal) => {
+    const czysty = await przygotujPlikPojazdu(oryginal);
+    let plik = czysty;
+    let znakWodny = "";
+    if (czyDaSieOznaczyc(plik)) {
+      try {
+        const oznaczony = await nalozZnakWodny(plik);
+        if (oznaczony.size > LIMIT_PLIKU) throw new Error(`po nałożeniu znaku plik ma ${fmtMB(oznaczony.size)}`);
+        plik = oznaczony; znakWodny = tekstZnaku();
+      } catch (e) {
+        console.error("kierowcyDocs: znak wodny", e);
+        showToast(`⚠️ „${oryginal.name}”: nie udało się nałożyć znaku wodnego (${e?.message || e}) — wgrywam bez znaku`);
+      }
+    }
+    const id = uid();
+    const ext = (plik.name.split(".").pop() || "bin").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const storagePath = `kierowcyDocs/${k.id}/${id}.${ext}`;
+    const r = storageRef(storage, storagePath);
+    await uploadBytes(r, plik, { contentType: plik.type || undefined });
+    const fileUrl = await getDownloadURL(r);
+    let oryginalPath = "";
+    if (znakWodny) {
+      const extO = (czysty.name.split(".").pop() || "bin").toLowerCase().replace(/[^a-z0-9]/g, "");
+      oryginalPath = `kierowcyDocs/${k.id}/${id}_oryginal.${extO}`;
+      await uploadBytes(storageRef(storage, oryginalPath), czysty, { contentType: czysty.type || undefined });
+    }
+    return { id, pola: { fileUrl, storagePath, fileName: plik.name, fileType: plik.type || "", znakWodny, oryginalPath } };
+  };
   const addKierowcaDocs = async (k, pliki, meta) => {
     const wgrane = [];
     for (const [i, oryginal] of pliki.entries()) {
       try {
-        const czysty = await przygotujPlikPojazdu(oryginal);
-        let plik = czysty;
-        let znakWodny = "";
-        if (czyDaSieOznaczyc(plik)) {
-          try {
-            const oznaczony = await nalozZnakWodny(plik);
-            if (oznaczony.size > LIMIT_PLIKU) throw new Error(`po nałożeniu znaku plik ma ${fmtMB(oznaczony.size)}`);
-            plik = oznaczony; znakWodny = tekstZnaku();
-          } catch (e) {
-            console.error("kierowcyDocs: znak wodny", e);
-            showToast(`⚠️ „${oryginal.name}”: nie udało się nałożyć znaku wodnego (${e?.message || e}) — wgrywam bez znaku`);
-          }
-        }
-        const id = uid();
-        const ext = (plik.name.split(".").pop() || "bin").toLowerCase().replace(/[^a-z0-9]/g, "");
-        const storagePath = `kierowcyDocs/${k.id}/${id}.${ext}`;
-        const r = storageRef(storage, storagePath);
-        await uploadBytes(r, plik, { contentType: plik.type || undefined });
-        const fileUrl = await getDownloadURL(r);
-        let oryginalPath = "";
-        if (znakWodny) {
-          const extO = (czysty.name.split(".").pop() || "bin").toLowerCase().replace(/[^a-z0-9]/g, "");
-          oryginalPath = `kierowcyDocs/${k.id}/${id}_oryginal.${extO}`;
-          await uploadBytes(storageRef(storage, oryginalPath), czysty, { contentType: czysty.type || undefined });
-        }
+        const { id, pola } = await wgrajPlikKierowcy(k, oryginal);
         const opis = meta.label || oryginal.name.replace(/\.[^.]+$/, "");
         const wpis = {
           kierowcaId: k.id, kind: DOKUMENT[meta.kind] ? meta.kind : "inne",
           label: pliki.length > 1 ? `${opis} (${i + 1})` : opis,
           expiryDate: meta.expiryDate || "", issueDate: "", number: meta.number || "", notes: "",
-          fileUrl, storagePath, fileName: plik.name, fileType: plik.type || "", znakWodny, oryginalPath,
+          ...pola,
           uploadedAt: new Date().toISOString(), uploadedBy: user?.email || "",
         };
         await setDoc(doc(db, "kierowcyDocs", id), wpis);
@@ -2515,6 +2522,54 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
       return false;
     }
   };
+  // ── UMOWY KIEROWCÓW (etap 3) — wpis w `kierowcyDocs` z rodzajem `umowa`; plik jest opcjonalny. ──
+  // Nowa umowa (`id` puste) albo zmiana. Nowy plik przy edycji zastępuje poprzedni dopiero PO udanym zapisie.
+  const zapiszUmoweKierowcy = async (k, id, formularz, plik) => {
+    try {
+      const dane = daneUmowy(formularz);
+      const teraz = new Date().toISOString();
+      const wgrany = plik ? await wgrajPlikKierowcy(k, plik) : null;
+      const opis = { ...dane, label: nazwaUmowy(dane), expiryDate: dane.do };
+      if (id) {
+        const stara = kierowcyDocs.find(x => x.id === id);
+        await updateDoc(doc(db, "kierowcyDocs", id), { ...opis, ...(wgrany ? wgrany.pola : {}), updatedAt: teraz, updatedBy: user?.email || "" });
+        if (wgrany && stara) {
+          for (const sciezka of [stara.storagePath, stara.oryginalPath]) {
+            if (sciezka) { try { await deleteObject(storageRef(storage, sciezka)); } catch (e) { console.warn("kierowcyDocs: stary plik umowy już nie istnieje", e); } }
+          }
+        }
+        logAction("update", "kierowcyDocs", { id, kierowcaId: k.id, kierowca: nazwaKierowcy(k), umowa: opis.label, od: dane.od, do: dane.do, nowyPlik: !!wgrany });
+      } else {
+        const nowyId = wgrany?.id || uid();
+        await setDoc(doc(db, "kierowcyDocs", nowyId), {
+          kierowcaId: k.id, kind: KIND_UMOWA, ...opis,
+          ...(wgrany ? wgrany.pola : { fileUrl: "", storagePath: "", fileName: "", fileType: "", znakWodny: "", oryginalPath: "" }),
+          uploadedAt: teraz, uploadedBy: user?.email || "",
+        });
+        logAction("add", "kierowcyDocs", { id: nowyId, kierowcaId: k.id, kierowca: nazwaKierowcy(k), umowa: opis.label, od: dane.od, do: dane.do, plik: !!wgrany });
+      }
+      showToast(`✅ Zapisano: ${opis.label}`);
+      return true;
+    } catch (e) {
+      console.error("zapiszUmoweKierowcy", e);
+      showToast(`⚠️ Umowa się nie zapisała: ${e?.message || e}`);
+      return false;
+    }
+  };
+  // AI czyta plik umowy, ZANIM umowa zostanie zapisana: plik idzie na chwilę do Storage (AI czyta po adresie),
+  // po odczycie jest kasowany. Wynik tylko wypełnia formularz — do bazy idzie dopiero „Zapisz” admina.
+  const odczytajPlikUmowy = async (k, oryginal) => {
+    const plik = await przygotujPlikPojazdu(oryginal);
+    const ext = (plik.name.split(".").pop() || "pdf").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const r = storageRef(storage, `kierowcyDocs/${k.id}/tmp_${uid()}.${ext}`);
+    await uploadBytes(r, plik, { contentType: plik.type || undefined });
+    try {
+      logAction("read", "kierowcyDocs", { kierowcaId: k.id, kierowca: nazwaKierowcy(k), plik: oryginal.name, action: "odczyt-ai-umowy" });
+      return await zapytajODokument({ fileUrl: await getDownloadURL(r), fileType: plik.type, fileName: plik.name }, PROMPT_UMOWA, 600);
+    } finally {
+      try { await deleteObject(r); } catch (e) { console.warn("kierowcyDocs: plik tymczasowy umowy został w Storage", e); }
+    }
+  };
   const pobierzOryginalKierowcy = async (d) => {
     if (!d.oryginalPath) return;
     const karta = window.open("", "_blank");
@@ -2530,14 +2585,17 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
   };
   // Usunięcie skanu NIE rusza terminu w kartotece — termin jest faktem o dokumencie, nie o pliku.
   const deleteKierowcaDoc = async (d) => {
-    if (!window.confirm(`Usunąć skan „${d.label}”? Pliku nie da się odzyskać. Termin w kartotece zostaje bez zmian.`)) return;
+    const pytanie = d.kind === KIND_UMOWA
+      ? `Usunąć umowę „${d.label}”${d.storagePath ? " razem z plikiem" : ""}? Tego nie da się cofnąć.`
+      : `Usunąć skan „${d.label}”? Pliku nie da się odzyskać. Termin w kartotece zostaje bez zmian.`;
+    if (!window.confirm(pytanie)) return;
     try {
       await deleteDoc(doc(db, "kierowcyDocs", d.id));
       for (const sciezka of [d.storagePath, d.oryginalPath]) {
         if (sciezka) { try { await deleteObject(storageRef(storage, sciezka)); } catch (e) { console.warn("kierowcyDocs: plik już nie istnieje", e); } }
       }
       logAction("delete", "kierowcyDocs", { id: d.id, kierowcaId: d.kierowcaId, label: d.label });
-      showToast("Skan usunięty");
+      showToast(d.kind === KIND_UMOWA ? "Umowa usunięta" : "Skan usunięty");
     } catch (e) {
       console.error("deleteKierowcaDoc", e);
       showToast(`⚠️ Nie usunięto: ${e?.message || e}`);
@@ -4919,6 +4977,7 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
                       onZapiszKierowce={zapiszKierowce} onUstawTermin={ustawTerminKierowcy}
                       onDodajDokumenty={addKierowcaDocs} onEdytujDokument={updateKierowcaDoc} onUsunDokument={deleteKierowcaDoc}
                       onOryginal={pobierzOryginalKierowcy} onOdczytaj={odczytajSkanKierowcy} onZapiszOdczyt={zapiszOdczytKierowcy}
+                      onZapiszUmowe={zapiszUmoweKierowcy} onOdczytajUmowe={odczytajPlikUmowy}
                       onOtwarto={(d) => logAction("read", "kierowcyDocs", { id: d.id, kierowcaId: d.kierowcaId, label: d.label, action: "otwarcie" })} />
                   </Suspense>
                 )}

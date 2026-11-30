@@ -9064,3 +9064,14 @@ Plan całości (6 etapów) uzgodniony z userem tego dnia; zrobiony **tylko etap 
 
 - User na pytanie wprost: „Tak, też czytaj”. `RODZAJE_BEZ_AI` jest teraz puste (zostaje jako wyłącznik per rodzaj), doszły wskazówki do promptu dla paszportu (MRZ, data ważności) i dokumentu pobytowego (karta pobytu / wiza „DO / UNTIL”).
 - Sprawdzone skryptem (asercje) + lint + build. ❌ Prawdziwego odczytu nadal nikt nie widział; front czeka na `git push`.
+
+## 2026-11-30 cd.7 — Panel kierowców, etap 3: umowy (zlecenie / faktura)
+
+- Zgoda usera przekazana przez sesję nadrzędną: „rób etap 3”. Etapy 1–2 są na produkcji od popołudnia (push usera, `0dc1a29`).
+- **Dane**: umowa = wpis w `kierowcyDocs` z `kind: "umowa"` (`rodzajUmowy` zlecenie | faktura, `number`, `issueDate` = zawarta, `od`, `do` — pusty = czas nieokreślony, `stawka` zł/h brutto tylko przy zleceniu, `notes`, plik opcjonalny). Ta sama kolekcja co skany → **bez nowych reguł i bez wdrożenia**; umowy widzi tylko admin. Etatu nie ma.
+- **Sekcja „Umowy” na karcie kierowcy**: bieżąca umowa na górze (gdy trwa kilka — ta, która zaczęła się najpóźniej), pozostałe niżej, dodawanie / edycja / usuwanie, plik ze znakiem wodnym i oryginałem. Ostrzeżenia: brak obowiązującej umowy u kierowcy ze statusem „pracuje”; koniec w ciągu 30 dni bez następnej (≤7 dni = pilne); okresy zachodzące na siebie. Zbiorczo na dole strony blok „Umowy — do załatwienia” — tylko admin; dyspozytor nie dostaje ani umów, ani ostrzeżeń.
+- **AI przy umowie**: po wybraniu pliku nowej umowy odczyt startuje sam i WYPEŁNIA formularz (rodzaj, numer, zawarta, od, do, stawka); zapis dopiero po „Dodaj umowę”. Plik idzie na czas odczytu do `kierowcyDocs/{id}/tmp_*` i jest kasowany. Przy edycji odczyt tylko na żądanie.
+- Kod: `src/utils/umowyKierowcy.js` (nowy, sprawdzony skryptem), `KierowcyPanel.jsx`, `App.jsx` (`zapiszUmoweKierowcy`, `odczytajPlikUmowy`; wgrywanie pliku kierowcy wydzielone do `wgrajPlikKierowcy` i używane też przez skany).
+- Sprawdzone: logika skryptem; atrapa `podglad/kierowcy` (bieżąca umowa, zachodzące okresy, koniec za 12 dni, nowa umowa z pliku z UDAWANYM odczytem, walidacja dat); lint 0 błędów, build zielony.
+- ❌ **Niesprawdzone**: nic na produkcji — commit bez pusha. Prawdziwy zapis umowy, plik w Storage, kasowanie pliku tymczasowego i odczyt prawdziwej umowy przez AI. Do bazy NIC nie zapisałem — umowy z `~/Desktop/Umowy/Kierowcy` wgra user (albo ja po jego zgodzie).
+- Wiadomo z góry: po wgraniu prawdziwych umów panel pokaże zachodzące okresy u Omelianiuka i Lukashchuka (stare do 31.12.2026, nowe od 23.11.2026) — zgłoszone userowi 30.11 rano, nierozstrzygnięte.

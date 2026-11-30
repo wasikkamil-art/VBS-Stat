@@ -16,6 +16,10 @@ import {
   KRAJE, nazwaKierowcy, pustyKierowca, bladKierowcy, autoKierowcy, terminyKierowcy, terminyWszystkich, licznikiTerminow,
 } from "../utils/kierowcy";
 import { RODZAJE_BEZ_AI, czyCzytaAI, propozycjaZOdczytu, zapisZOdczytu } from "../utils/odczytKierowcy";
+import {
+  KIND_UMOWA, RODZAJE_UMOW, pustaUmowa, bladUmowy, nazwaUmowy, okresUmowy, stanUmowy, dniDoKonca,
+  umowyZDokumentow, biezacaUmowa, ostrzezeniaUmow, umowaZOdczytu,
+} from "../utils/umowyKierowcy";
 
 const BIALE = { background: "#fff" };
 const CIEMNY = { background: "#111827" };
@@ -435,6 +439,179 @@ function OknoOdczytu({ odczyt, onZapisz, onPonow, onClose }) {
   );
 }
 
+const PLIK_DO_ODCZYTU = /\.(pdf|jpe?g|png|webp|heic|heif)$/i;
+const fmtStawka = (n) => `${Number(n).toLocaleString("pl-PL", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} zł/h brutto`;
+
+function Ostrzezenia({ lista }) {
+  if (!lista.length) return null;
+  return (
+    <ul className="space-y-1.5 mb-3">
+      {lista.map((o, i) => (
+        <li key={i} role="alert" className="text-sm rounded-lg px-3 py-2 border"
+          style={o.waga === "pilne" ? { background: "#fef2f2", borderColor: "#fecaca", color: "#991b1b" } : { background: "#fffbeb", borderColor: "#fde68a", color: "#78350f" }}>{o.tekst}</li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * Formularz umowy — nowa albo edycja. Plik jest opcjonalny (umowę można wpisać z samych dat).
+ * Po wybraniu pliku AI może wypełnić pola; to tylko podpowiedź — do bazy idzie dopiero „Zapisz”.
+ */
+function FormularzUmowy({ u, onZapisz, onAnuluj, onOdczytajPlik }) {
+  const [f, setF] = useState(() => ({ ...pustaUmowa(), ...(u ? { rodzajUmowy: u.rodzajUmowy, number: u.number || "", issueDate: u.issueDate || "", od: u.od || "", do: u.do || "", stawka: u.stawka === "" || u.stawka == null ? "" : String(u.stawka).replace(".", ","), notes: u.notes || "" } : {}) }));
+  const [plik, setPlik] = useState(null);
+  const [odczyt, setOdczyt] = useState(null); // { stan: "czytam" | "gotowe" | "blad", uwagi?, wykonawca?, blad? }
+  const [zapis, setZapis] = useState(false);
+  const [blad, setBlad] = useState("");
+  const ustaw = (pole) => (e) => setF(p => ({ ...p, [pole]: e.target.value }));
+  const czytaj = async (wybrany) => {
+    setOdczyt({ stan: "czytam" });
+    try {
+      const w = umowaZOdczytu(await onOdczytajPlik(wybrany), f);
+      setF(w.pola);
+      setOdczyt({ stan: "gotowe", uwagi: w.uwagi, wykonawca: w.wykonawca });
+    } catch (e) {
+      console.error("odczyt umowy kierowcy", e);
+      setOdczyt({ stan: "blad", blad: e?.message || String(e) });
+    }
+  };
+  const wybrano = (e) => {
+    const wybrany = e.target.files?.[0] || null;
+    setPlik(wybrany); setOdczyt(null);
+    // Nowa umowa z pliku: odczyt startuje sam. Przy edycji tylko na żądanie, żeby nie nadpisać wpisanych pól.
+    if (wybrany && !u && onOdczytajPlik && PLIK_DO_ODCZYTU.test(wybrany.name)) czytaj(wybrany);
+  };
+  const zapisz = async (e) => {
+    e.preventDefault();
+    const b = bladUmowy(f);
+    setBlad(b);
+    if (b) return;
+    setZapis(true);
+    const ok = await onZapisz(u?.id || null, f, plik);
+    setZapis(false);
+    if (ok !== false) onAnuluj();
+  };
+  const czytam = odczyt?.stan === "czytam";
+  return (
+    <form onSubmit={zapisz} className="rounded-xl border border-gray-200 bg-gray-50 p-3 grid sm:grid-cols-6 gap-2">
+      <label className="text-xs text-gray-600 sm:col-span-6">Plik umowy (PDF lub zdjęcie) — opcjonalnie
+        <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,.doc,.docx,application/pdf,image/*" onChange={wybrano} className="block w-full mt-1 text-sm text-gray-700" />
+      </label>
+      {u?.fileName && !plik && <p className="sm:col-span-6 text-xs text-gray-500">Przy umowie jest plik „{u.fileName}”. Wybranie nowego zastąpi go po zapisie.</p>}
+      {plik && u && onOdczytajPlik && PLIK_DO_ODCZYTU.test(plik.name) && !czytam && (
+        <div className="sm:col-span-6"><button type="button" onClick={() => czytaj(plik)} className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-800 underline"><Ikona d={I.skan} /> Odczytaj dane z tego pliku (zastąpi pola poniżej)</button></div>
+      )}
+      {czytam && <p role="status" className="sm:col-span-6 text-sm text-gray-600">Czytam umowę… to trwa kilkanaście sekund. Pola wypełnią się same.</p>}
+      {odczyt?.stan === "blad" && <p role="alert" className="sm:col-span-6 text-sm text-red-800 bg-red-50 border border-red-200 rounded-lg px-3 py-2">Nie udało się odczytać umowy: {odczyt.blad}. Wpisz dane ręcznie.</p>}
+      {odczyt?.stan === "gotowe" && (
+        <div className="sm:col-span-6 space-y-1.5">
+          {odczyt.uwagi.map((x, i) => <p key={i} role="alert" className="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">{x}</p>)}
+          <p className="text-xs text-gray-600">Pola wypełnione z pliku{odczyt.wykonawca ? <> — w umowie: <b className="text-gray-900">{odczyt.wykonawca}</b></> : null}. Sprawdź je z dokumentem przed zapisem.</p>
+        </div>
+      )}
+      <label className="text-xs text-gray-600 sm:col-span-3">Rodzaj umowy
+        <select value={f.rodzajUmowy} onChange={ustaw("rodzajUmowy")} className={POLE} style={BIALE}>
+          {RODZAJE_UMOW.map(r => <option key={r.id} value={r.id}>{r.label}</option>)}
+        </select>
+      </label>
+      <label className="text-xs text-gray-600 sm:col-span-3">Numer umowy
+        <input type="text" value={f.number} onChange={ustaw("number")} className={POLE} style={BIALE} autoComplete="off" placeholder="np. UZ/2026/5" />
+      </label>
+      <label className="text-xs text-gray-600 sm:col-span-2">Zawarta dnia
+        <input type="date" value={f.issueDate} onChange={ustaw("issueDate")} className={POLE} style={BIALE} />
+      </label>
+      <label className="text-xs text-gray-600 sm:col-span-2">Obowiązuje od
+        <input type="date" required value={f.od} onChange={ustaw("od")} className={POLE} style={BIALE} />
+      </label>
+      <label className="text-xs text-gray-600 sm:col-span-2">Obowiązuje do
+        <input type="date" value={f.do} onChange={ustaw("do")} className={POLE} style={BIALE} />
+      </label>
+      {f.rodzajUmowy === "zlecenie" && (
+        <label className="text-xs text-gray-600 sm:col-span-2">Stawka za godzinę brutto (zł)
+          <input type="text" inputMode="decimal" value={f.stawka} onChange={ustaw("stawka")} className={POLE} style={BIALE} autoComplete="off" placeholder="np. 31,40" />
+        </label>
+      )}
+      <label className={`text-xs text-gray-600 ${f.rodzajUmowy === "zlecenie" ? "sm:col-span-4" : "sm:col-span-6"}`}>Uwagi
+        <input type="text" value={f.notes} onChange={ustaw("notes")} className={POLE} style={BIALE} />
+      </label>
+      <p className="sm:col-span-6 text-xs text-gray-500">Puste „Obowiązuje do” = umowa na czas nieokreślony.</p>
+      {blad && <p role="alert" className="sm:col-span-6 text-sm text-red-800 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{blad}</p>}
+      <div className="sm:col-span-6 flex justify-end gap-2">
+        <button type="button" onClick={onAnuluj} className="px-3 py-1.5 rounded-lg text-sm font-medium text-gray-700 bg-gray-200">Anuluj</button>
+        <button type="submit" disabled={zapis || czytam} className="px-4 py-1.5 rounded-lg text-sm font-semibold text-white disabled:opacity-60" style={CIEMNY}>{zapis ? "Zapisuję…" : u ? "Zapisz umowę" : "Dodaj umowę"}</button>
+      </div>
+    </form>
+  );
+}
+
+const STAN_UMOWY = { trwa: ["obowiązuje", "#dcfce7", "#166534"], przyszla: ["zacznie się", "#dbeafe", "#1e40af"], zakonczona: ["zakończona", "#f3f4f6", "#374151"] };
+
+function WierszUmowy({ u, dzis, biezaca, onEdytuj, onUsun, onOtwarto, safeHref }) {
+  const stan = stanUmowy(u, dzis);
+  const [opis, tlo, kolor] = STAN_UMOWY[stan];
+  const dni = stan === "trwa" ? dniDoKonca(u, dzis) : null;
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5" style={biezaca ? { background: KOLOR.tlo } : undefined}>
+      <div className="flex-1 min-w-48">
+        <div className="text-sm font-semibold text-gray-900">{nazwaUmowy(u)}</div>
+        <div className="text-xs text-gray-600">
+          {[okresUmowy(u), u.issueDate && u.number && `zawarta ${fmtData(u.issueDate)}`, u.stawka !== "" && u.stawka != null && fmtStawka(u.stawka), u.notes].filter(Boolean).join(" · ")}
+        </div>
+      </div>
+      <span className="text-xs font-medium px-2 py-0.5 rounded-md whitespace-nowrap" style={{ background: tlo, color: kolor }}>{opis}</span>
+      {dni != null && <Znaczek dni={dni} />}
+      {u.fileUrl
+        ? <a href={safeHref ? safeHref(u.fileUrl) : "#"} target="_blank" rel="noopener noreferrer" onClick={() => onOtwarto?.(u)}
+            className="flex items-center gap-1 text-xs font-medium text-blue-700 px-2 py-1.5 rounded-lg hover:bg-blue-50" aria-label={`Otwórz: ${nazwaUmowy(u)}`}><Ikona d={I.oko} /> Otwórz</a>
+        : <span className="text-xs text-gray-500 px-2">bez pliku</span>}
+      <button type="button" onClick={() => onEdytuj(u)} aria-label={`Edytuj: ${nazwaUmowy(u)}`} className="text-gray-400 hover:text-gray-900 p-1.5"><Ikona d={I.olowek} /></button>
+      <button type="button" onClick={() => onUsun(u)} aria-label={`Usuń: ${nazwaUmowy(u)}`} className="text-gray-400 hover:text-red-700 p-1.5"><Ikona d={I.kosz} /></button>
+    </div>
+  );
+}
+
+/** Umowy kierowcy: ostrzeżenia, bieżąca umowa na górze, pozostałe niżej. Tylko admin. */
+function SekcjaUmow({ k, umowy, dzis, onZapiszUmowe, onUsun, onOdczytajPlik, onOryginal, onOtwarto, safeHref }) {
+  const [edytowana, setEdytowana] = useState(null); // null | "nowa" | id umowy
+  const biezaca = biezacaUmowa(umowy, dzis);
+  const pozostale = umowy.filter(u => u.id !== biezaca?.id);
+  const wiersz = (u, czyBiezaca) => (
+    <li key={u.id}>
+      <WierszUmowy u={u} dzis={dzis} biezaca={czyBiezaca} onEdytuj={(x) => setEdytowana(e => (e === x.id ? null : x.id))} onUsun={onUsun} onOtwarto={onOtwarto} safeHref={safeHref} />
+      {edytowana === u.id && (
+        <div className="px-3 pb-3">
+          <FormularzUmowy u={u} onZapisz={(id, f, plik) => onZapiszUmowe(k, id, f, plik)} onAnuluj={() => setEdytowana(null)} onOdczytajPlik={onOdczytajPlik ? (plik) => onOdczytajPlik(k, plik) : null} />
+          {onOryginal && u.oryginalPath && <button type="button" onClick={() => onOryginal(u)} className="mt-2 text-xs font-medium text-gray-700 underline">Pobierz oryginał bez znaku wodnego</button>}
+        </div>
+      )}
+    </li>
+  );
+  return (
+    <Sekcja tytul="Umowy" licznik={umowy.length}
+      akcja={edytowana !== "nowa" && <button type="button" onClick={() => setEdytowana("nowa")} className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700"><Ikona d={I.plus} /> Dodaj umowę</button>}>
+      <Ostrzezenia lista={ostrzezeniaUmow(k, umowy, dzis)} />
+      {biezaca && (
+        <div className="mb-3">
+          <div className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">Bieżąca umowa</div>
+          <ul className="rounded-xl overflow-hidden" style={{ border: `1.5px solid ${KOLOR.granat}` }}>{wiersz(biezaca, true)}</ul>
+        </div>
+      )}
+      {pozostale.length > 0 && (
+        <div className="mb-3">
+          <div className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">{biezaca ? "Pozostałe umowy" : "Umowy"}</div>
+          <ul className="divide-y divide-gray-100 rounded-xl border border-gray-100">{pozostale.map(u => wiersz(u, false))}</ul>
+        </div>
+      )}
+      {umowy.length === 0 && edytowana !== "nowa" && <p className="text-sm text-gray-500">Brak umów przy tym kierowcy.</p>}
+      {edytowana === "nowa" && (
+        <FormularzUmowy u={null} onZapisz={(id, f, plik) => onZapiszUmowe(k, id, f, plik)} onAnuluj={() => setEdytowana(null)} onOdczytajPlik={onOdczytajPlik ? (plik) => onOdczytajPlik(k, plik) : null} />
+      )}
+      <p className="text-xs text-gray-500 mt-2">Umowy widzi tylko administrator.</p>
+    </Sekcja>
+  );
+}
+
 function Fakt({ etykieta, children }) {
   return (
     <div className="min-w-0">
@@ -444,9 +621,12 @@ function Fakt({ etykieta, children }) {
   );
 }
 
-function KartaKierowcy({ k, docs, auto, dzis, pozostali, onZapiszKierowce, onUstawTermin, onDodajDokumenty, onEdytujDokument, onUsunDokument, onOryginal, onOtwarto, onOdczytaj, onZapiszOdczyt, safeHref }) {
+function KartaKierowcy({ k, docs, auto, dzis, pozostali, onZapiszKierowce, onUstawTermin, onDodajDokumenty, onEdytujDokument, onUsunDokument, onOryginal, onOtwarto, onOdczytaj, onZapiszOdczyt, onZapiszUmowe, onOdczytajUmowe, safeHref }) {
   const [edycja, setEdycja] = useState(false);
   const [odczyt, setOdczyt] = useState(null);
+  // Umowy leżą w tej samej kolekcji co skany (rodzaj `umowa`), ale mają własną sekcję.
+  const umowy = umowyZDokumentow(docs);
+  const skany = docs.filter(d => d.kind !== KIND_UMOWA);
   // Odpowiedź AI wraca po kilkunastu sekundach — przyjmujemy ją tylko, gdy okno nadal dotyczy tego skanu.
   const czytaj = async (d) => {
     setOdczyt({ doc: d, stan: "czytam" });
@@ -499,8 +679,13 @@ function KartaKierowcy({ k, docs, auto, dzis, pozostali, onZapiszKierowce, onUst
         {!k.cudzoziemiec && <p className="text-xs text-gray-500 mt-2">Dokumenty cudzoziemca (paszport, pobyt, oświadczenie, świadectwo kierowcy) pojawią się po zaznaczeniu „Cudzoziemiec” w danych kierowcy.</p>}
       </Sekcja>
 
-      <Sekcja tytul="Skany dokumentów" licznik={docs.length}>
-        <ListaSkanow docs={docs} onEdytuj={onEdytujDokument} onUsun={onUsunDokument} onOryginal={onOryginal} onOtwarto={onOtwarto} onOdczytaj={onOdczytaj ? czytaj : null} safeHref={safeHref} />
+      {onZapiszUmowe && (
+        <SekcjaUmow k={k} umowy={umowy} dzis={dzis} onZapiszUmowe={onZapiszUmowe} onUsun={onUsunDokument} onOdczytajPlik={onOdczytajUmowe}
+          onOryginal={onOryginal} onOtwarto={onOtwarto} safeHref={safeHref} />
+      )}
+
+      <Sekcja tytul="Skany dokumentów" licznik={skany.length}>
+        <ListaSkanow docs={skany} onEdytuj={onEdytujDokument} onUsun={onUsunDokument} onOryginal={onOryginal} onOtwarto={onOtwarto} onOdczytaj={onOdczytaj ? czytaj : null} safeHref={safeHref} />
         <WgrajSkan onDodaj={dodaj} czytaAI={!!onOdczytaj} />
         <p className="text-xs text-gray-500 mt-2">Skany widzi tylko administrator. Dyspozytorzy widzą samą listę terminów.</p>
       </Sekcja>
@@ -508,7 +693,7 @@ function KartaKierowcy({ k, docs, auto, dzis, pozostali, onZapiszKierowce, onUst
   );
 }
 
-export default function KierowcyPanel({ kierowcy = [], docs = [], vehicles = [], isAdmin = false, dzis, onZapiszKierowce, onUstawTermin, onDodajDokumenty, onEdytujDokument, onUsunDokument, onOryginal, onOtwarto, onOdczytaj, onZapiszOdczyt, safeHref }) {
+export default function KierowcyPanel({ kierowcy = [], docs = [], vehicles = [], isAdmin = false, dzis, onZapiszKierowce, onUstawTermin, onDodajDokumenty, onEdytujDokument, onUsunDokument, onOryginal, onOtwarto, onOdczytaj, onZapiszOdczyt, onZapiszUmowe, onOdczytajUmowe, safeHref }) {
   const teraz = useMemo(() => dzis ?? new Date().setHours(0, 0, 0, 0), [dzis]);
   const [zakonczeni, setZakonczeni] = useState(false);
   const [szukaj, setSzukaj] = useState("");
@@ -524,6 +709,8 @@ export default function KierowcyPanel({ kierowcy = [], docs = [], vehicles = [],
   const auta = useMemo(() => Object.fromEntries(kierowcy.map(k => [k.id, autoKierowcy(k, vehicles)?.plate || ""])), [kierowcy, vehicles]);
   const wszystkieTerminy = useMemo(() => terminyWszystkich(kierowcy, teraz), [kierowcy, teraz]);
   const liczniki = licznikiTerminow(wszystkieTerminy);
+  // Uwagi do umów — tylko u admina (dyspozytor nie dostaje dokumentów, więc lista jest u niego pusta).
+  const uwagiUmow = useMemo(() => (isAdmin ? Object.fromEntries(kierowcy.map(k => [k.id, ostrzezeniaUmow(k, umowyZDokumentow(docsWg[k.id] || []), teraz)])) : {}), [isAdmin, kierowcy, docsWg, teraz]);
 
   // ── Dyspozytor: sama lista terminów ──
   if (!isAdmin) {
@@ -575,7 +762,8 @@ export default function KierowcyPanel({ kierowcy = [], docs = [], vehicles = [],
           <ul className="space-y-1">
             {widoczni.map(k => {
               const t = terminyKierowcy(k, teraz);
-              const kropka = t.some(x => x.stan === "po") ? "#dc2626" : t.some(x => x.stan === "blisko" || x.stan === "brak") ? "#d97706" : "#16a34a";
+              const um = uwagiUmow[k.id] || [];
+              const kropka = t.some(x => x.stan === "po") || um.some(x => x.waga === "pilne") ? "#dc2626" : t.some(x => x.stan === "blisko" || x.stan === "brak") || um.length ? "#d97706" : "#16a34a";
               const wybr = aktywny?.id === k.id;
               return (
                 <li key={k.id}>
@@ -606,11 +794,26 @@ export default function KierowcyPanel({ kierowcy = [], docs = [], vehicles = [],
             pozostali={kierowcy.filter(x => x.id !== aktywny.id)}
             onZapiszKierowce={onZapiszKierowce} onUstawTermin={onUstawTermin} onDodajDokumenty={onDodajDokumenty}
             onEdytujDokument={onEdytujDokument} onUsunDokument={onUsunDokument} onOryginal={onOryginal} onOtwarto={onOtwarto}
-            onOdczytaj={onOdczytaj} onZapiszOdczyt={onZapiszOdczyt} safeHref={safeHref} />
+            onOdczytaj={onOdczytaj} onZapiszOdczyt={onZapiszOdczyt} onZapiszUmowe={onZapiszUmowe} onOdczytajUmowe={onOdczytajUmowe} safeHref={safeHref} />
         ) : (
           <div className="bg-white rounded-2xl border border-gray-100 p-8 text-sm text-gray-500">Wybierz kierowcę z listy albo dodaj nowego.</div>
         )}
       </div>
+
+      {kierowcy.some(k => (uwagiUmow[k.id] || []).length > 0) && (
+        <div className="bg-white rounded-2xl border border-gray-100 mt-4 p-5">
+          <h2 className="text-sm font-semibold text-gray-900 mb-1">Umowy — do załatwienia</h2>
+          <p className="text-xs text-gray-500 mb-3">Widzi to tylko administrator.</p>
+          <ul className="space-y-3">
+            {posortowani.filter(k => (uwagiUmow[k.id] || []).length > 0).map(k => (
+              <li key={k.id}>
+                <button type="button" onClick={() => pokazKierowce(k.id)} className="text-sm font-semibold text-gray-900 underline decoration-gray-300 underline-offset-2 mb-1">{nazwaKierowcy(k)}</button>
+                <Ostrzezenia lista={uwagiUmow[k.id]} />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <div className="bg-white rounded-2xl border border-gray-100 mt-4 p-5">
         <h2 className="text-sm font-semibold text-gray-900 mb-1">Terminy wszystkich kierowców</h2>
