@@ -9039,3 +9039,11 @@ Plan całości (6 etapów) uzgodniony z userem tego dnia; zrobiony **tylko etap 
 - Sprawdzone: logika skryptem; układ i klikanie na atrapie `podglad/kierowcy` ze ZMYŚLONYMI kierowcami (admin, dyspozytor, telefon 375 px, bez poziomego przewijania); panel Pojazdy po wyniesieniu wspólnych części renderuje się bez błędów; lint 0 błędów, build zielony.
 - ❌ **Niesprawdzone**: nic na produkcji — prawdziwy zapis do `kierowcy`/`kierowcyDocs`, wgranie pliku do Storage, znak wodny na skanie, widok dyspozytora po zalogowaniu i to, czy reguły faktycznie odmawiają mu skanów. Kartoteka jest PUSTA — propozycja zasilenia (5 kierowców z kont, historii aut i kart DDD) czeka na zatwierdzenie usera.
 - Otwarte: Iwansky (koniec 6.10.2026) — dodać jako „zakończony” czy pominąć; kto jest cudzoziemcem; odczyt paszportów przez AI (etap 2); retencja skanów po zakończeniu współpracy; luka `driverDocs`/`users` czytelne dla każdego zalogowanego (poza tym modułem).
+
+## 2026-11-30 cd.4 — Panel kierowców: kartoteka zasilona, zakładka u dyspozytorów
+
+- User zatwierdził (1 A, 2 A, 3 B) i kazał zostawić wdrożone reguły.
+- **Zapis do bazy** (skrypt jednorazowy w scratchpadzie, jeden `batch`, `create` = odmowa przy istniejącym dokumencie): `kierowcy` — 5 dokumentów: `k_omelianiuk`, `k_kolabau`, `k_lukashchuk`, `k_teper` (pracują), `k_iwansky` (współpraca zakończona). Cudzoziemcy: wszyscy poza Teperem. Z terminów wpisana tylko ważność karty kierowcy z plików DDD; reszta = „brak daty”, do uzupełnienia ze skanów.
+- **`users`**: `kierowcy` dopisane do `allowedTabs` Arka, Wioletty i Agnieszki (`arrayUnion`, reszta listy bez zmian). Kopia sprzed zmiany: `backup_allowedTabs_2026-11-30_kierowcy.json` (root, gitignored). Dwa wpisy w `auditLog`.
+- Odczyt kontrolny z bazy OK (5 kierowców, 3 × zakładka).
+- ❌ Nadal niesprawdzone po zalogowaniu: front czeka na `git push` usera (commit `b0101bb`); potem dodanie kierowcy, wgranie skanu ze znakiem wodnym, widok dyspozytora i odmowa odczytu skanów.
