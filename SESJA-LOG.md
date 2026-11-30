@@ -9090,3 +9090,8 @@ Plan całości (6 etapów) uzgodniony z userem tego dnia; zrobiony **tylko etap 
 - Sprawdzone skryptem (asercje, w tym brak stawki/numeru w treści); `functions/index.js` ładuje się bez błędu. **Mail [PRÓBA] wysłany tylko do usera** (Resend 200): prawdziwe terminy aut + 3 wiersze kierowców PRZYKŁADOWE (zmyślone osoby), bo w bazie żaden termin kierowcy nie wypada dziś w oknie 30 dni.
 - ⛔ **Funkcja NIE wdrożona** — czeka na akcept usera (`firebase deploy --only functions:terminyFlotyMail`). Do tego czasu mail w pon./czw. idzie w starym kształcie.
 - Przy okazji: user wgrał pierwszą prawdziwą umowę przez „Wgraj umowę” — Lukashchuk, zlecenie 27.11.2026–26.11.2027, daty odczytane. Stawki w treści nie było → dopisane 31,40 skryptem (zgoda usera, `auditLog`). W bazie jest też skan prawa jazdy Lukashchuka BEZ daty ważności — nie wiem, czy AI jej nie znalazło, czy okno zamknięto.
+
+## 2026-11-30 cd.10 — Etap 4 wdrożony: `terminyFlotyMail` z blokiem kierowców
+
+- User po mailu próbnym: „Wdrażaj”. `firebase deploy --only functions:terminyFlotyMail` — udane (europe-west1).
+- ❌ Niesprawdzone: prawdziwy przebieg harmonogramu. Najbliższy mail: **czwartek 3.12.2026, 7:00** — pierwszy w nowym kształcie; blok „Kierowcy” pojawi się tylko, gdy jakiś termin kierowcy będzie po dacie albo w oknie 30 dni (dziś nie ma takiego). Commit `fb801e1` bez pusha (zmiana tylko w `functions/`, front bez zmian).
