@@ -9161,3 +9161,9 @@ Plan całości (6 etapów) uzgodniony z userem tego dnia; zrobiony **tylko etap 
 - User: „Tak, wdróż i skasuj”. `firebase deploy --only storage` — udane (osobne `allow delete` dla `kierowcyDocs/`). Skryptem usunięte 3 pliki `tmp_*` (dwie kopie umowy Lukashchuka, zdjęcie HEIC przy Teperze); w `kierowcyDocs/` zostały tylko 2 pliki wskazane przez wpis umowy. Wpis w `auditLog`.
 - Poprawka HEIC jest na produkcji (push usera `21fea0c`, paczka `index-F1yXEOXy.js`). ❌ Niesprawdzone po zalogowaniu: odczyt zdjęcia z iPhone'a przez AI i to, czy plik tymczasowy faktycznie znika po odczycie.
 - Otwarte, poza tym modułem: ta sama wada reguły przy `vehicleDocs` (4 pliki `tmp_*`, ok. 10 MB) — czeka na decyzję usera.
+
+## 2026-11-30 cd.20 — Ta sama wada reguły kasowania naprawiona przy autach (`vehicleDocs`)
+
+- User: „Tak, popraw”. `storage.rules`: `vehicleDocs/` dostało osobne `allow delete: if canEdit()`; `firebase deploy --only storage` — udane. Skryptem usunięte 4 pliki `tmp_*` z `vehicleDocs/v1/` (ok. 10 MB, z 25–30.11), po sprawdzeniu, że żaden nie jest wskazany przez `vehicleDocs`, `uruchomienia` ani `zadaniaAuta`. Wpis w `auditLog`. Plików przy autach: 149 → 145.
+- ⚠️ **Zgłoszone userowi, NIENAPRAWIONE**: ten sam warunek (`allow write: … && maxMB(n)`) mają wszystkie pozostałe katalogi Storage — `payments`, `costs`, `documents`, `docs`, `sprawy`, `imi`, `driverPhotos`, `driverDocs`, `chat`. Skutek: usunięcie wpisu w aplikacji nie kasuje pliku w Storage (cichy `catch`). Nic nie ginie, ale pliki „usunięte” zostają — istotne przy RODO i przed sprzedażą FleetStata. Naprawa to po jednej linijce na katalog + decyzja, kto może kasować w każdym z nich.
+- ❌ Niesprawdzone po zalogowaniu: czy kosz przy dokumencie auta faktycznie usuwa teraz plik.
