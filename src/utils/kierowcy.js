@@ -17,6 +17,10 @@ export const BEZTERMINOWO = "bezterminowo";
 // `cudzoziemiec: true` = wymagany tylko, gdy kartoteka ma zaznaczone „cudzoziemiec".
 export const DOKUMENTY_KIEROWCY = [
   { id: "prawoJazdy", label: "Prawo jazdy", grupa: "Uprawnienia" },
+  // Osobny termin (decyzja usera 30.11.2026): blankiet bywa ważny 15 lat (pole 4b), a kategorie C/CE krócej
+  // (rewers, kolumna 11) — po ich upływie kierowca ma ważny dokument, ale ciężarówki prowadzić nie może.
+  // `bezSkanu`: to nie jest rodzaj skanu — termin przychodzi ze skanu prawa jazdy.
+  { id: "kategoriaC", label: "Prawo jazdy — kategoria C/CE", grupa: "Uprawnienia", bezSkanu: true },
   { id: "kod95", label: "Karta kwalifikacji kierowcy (kod 95)", grupa: "Uprawnienia" },
   { id: "kartaKierowcy", label: "Karta kierowcy (tachograf)", grupa: "Uprawnienia" },
   { id: "badania", label: "Badania lekarskie", grupa: "Badania" },
@@ -28,8 +32,10 @@ export const DOKUMENTY_KIEROWCY = [
 ];
 // Rodzaj bez terminu — na wszystko, co nie jest pilnowanym dokumentem (np. zaświadczenie, zdjęcie).
 export const RODZAJ_INNE = { id: "inne", label: "Inny dokument", grupa: "Inne" };
-export const RODZAJE_SKANOW = [...DOKUMENTY_KIEROWCY, RODZAJ_INNE];
-export const DOKUMENT = Object.fromEntries(RODZAJE_SKANOW.map(r => [r.id, r]));
+// Rodzaje do wyboru przy skanie (bez terminów, które nie mają własnego dokumentu).
+export const RODZAJE_SKANOW = [...DOKUMENTY_KIEROWCY.filter(r => !r.bezSkanu), RODZAJ_INNE];
+// Wszystkie pilnowane terminy + „inne” — po tym sprawdzamy, czy pole terminu / rodzaj jest znany.
+export const DOKUMENT = Object.fromEntries([...DOKUMENTY_KIEROWCY, RODZAJ_INNE].map(r => [r.id, r]));
 export const GRUPY_DOKUMENTOW = [...new Set(RODZAJE_SKANOW.map(r => r.grupa))];
 
 // Podpowiedzi w polu „Obywatelstwo” (pole jest tekstowe — da się wpisać dowolny kraj).
@@ -127,7 +133,7 @@ export function licznikiTerminow(lista) {
  * wprost w sekcji Terminy.
  */
 export function terminZeSkanu(k, rodzaj, dataWaznosci) {
-  if (!DOKUMENT[rodzaj] || rodzaj === RODZAJ_INNE.id || !poprawnaData(dataWaznosci)) return null;
+  if (!DOKUMENT[rodzaj] || DOKUMENT[rodzaj].bezSkanu || rodzaj === RODZAJ_INNE.id || !poprawnaData(dataWaznosci)) return null;
   const obecny = k?.terminy?.[rodzaj] || "";
   if (obecny === dataWaznosci) return null;
   if (poprawnaData(obecny) && obecny > dataWaznosci) return null;

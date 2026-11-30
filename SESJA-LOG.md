@@ -9212,3 +9212,12 @@ Plan całości (6 etapów) uzgodniony z userem tego dnia; zrobiony **tylko etap 
 - **Bezpieczniki niezależne od AI** (`propozycjaZOdczytu`): data ważności (dokumentu, kategorii, kodu 95) wcześniejsza lub równa dacie wydania jest ODRZUCANA z komunikatem; numer karty kierowcy o długości innej niż 16 znaków daje ostrzeżenie i nie da się go zapisać do kartoteki (pole wyboru wyłączone, `zapisZOdczytu` też go nie przepuści).
 - **Korekta danych** (skrypty jednorazowe, `auditLog`, odczyt kontrolny): Omelianiuk — termin prawa jazdy 01.06.2026 → **01.06.2031** (kat. C1/C z rewersu; dokument do 23.07.2041 w uwagach skanu), numer w skanie karty i **numer karty w kartotece** → `1760501202560000` (potwierdzony w 7 plikach DDD i w historii aut). Wszyscy kierowcy mają numer 16-znakowy.
 - Testy (9 skryptów, w tym przypadek z produkcji), lint, build zielone. Commit bez pusha. ❌ Niesprawdzone: czy po zmianie wskazówek AI czyta rewers poprawnie — pokaże to następne prawo jazdy.
+
+## 2026-11-30 cd.27 — Prawo jazdy: dwa osobne terminy (dokument i kategoria C/CE)
+
+- User zapytał, co stoi w polu 4b (23.07.2041), bo w kartotece Mykoli był 01.06.2031. Wyjaśnione: aplikacja brała wcześniejszą z dwóch dat (blankiet vs kategoria C). User wybrał wariant **A — dwie osobne pozycje**.
+- Nowy pilnowany termin `kategoriaC` — „Prawo jazdy — kategoria C/CE” (`bezSkanu`: nie jest rodzajem skanu, termin przychodzi ze skanu prawa jazdy). „Prawo jazdy” = pole 4b; „kategoria C/CE” = rewers, kolumna 11; kod 95 jak dotąd. Okno odczytu proponuje teraz do trzech terminów z jednego prawa jazdy.
+- Ta sama pozycja w mailu z terminami (`functions/lib/terminyFloty.js`, funkcja `terminyFlotyMail` wdrożona ponownie) i w tekście wzorca listy przyjęcia.
+- Dane Mykoli (skrypt, `auditLog`, odczyt kontrolny): prawo jazdy **23.07.2041**, kategoria C/CE **01.06.2031**, skan „do 23.07.2041”.
+- Skutek dla pozostałych kierowców: na liście terminów pojawi się u każdego „Prawo jazdy — kategoria C/CE: brak daty” — do uzupełnienia przy wgrywaniu praw jazdy.
+- Testy (10 skryptów), lint, build zielone. Commit bez pusha. ❌ Niesprawdzone na produkcji: nowy układ okna odczytu i prawdziwy odczyt rewersu po zmianie wskazówek.

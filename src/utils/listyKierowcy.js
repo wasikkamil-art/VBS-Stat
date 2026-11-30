@@ -19,7 +19,7 @@ export const RODZAJ_LISTY = Object.fromEntries(RODZAJE_LIST.map(r => [r.id, r]))
 const P = (grupa, nazwa, c = false) => ({ grupa, nazwa, cudzoziemiec: c });
 
 export const WZORZEC_PRZYJECIA = [
-  P("Dokumenty kierowcy", "Prawo jazdy — skan w kartotece, termin wpisany"),
+  P("Dokumenty kierowcy", "Prawo jazdy — skan w kartotece, terminy wpisane (dokument i kategoria C/CE)"),
   P("Dokumenty kierowcy", "Karta kwalifikacji kierowcy (kod 95) — skan, termin wpisany"),
   P("Dokumenty kierowcy", "Karta kierowcy do tachografu — skan, numer i termin w kartotece"),
   P("Dokumenty kierowcy", "Orzeczenie lekarskie — skan, termin wpisany"),

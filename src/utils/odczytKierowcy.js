@@ -15,7 +15,7 @@ const CZYTELNY = /\.(pdf|jpe?g|png|webp)$/i;
 
 /** Czy przy tym skanie pokazujemy „Odczytaj dane". */
 export function czyCzytaAI(d) {
-  if (!d?.fileUrl || !DOKUMENT[d.kind] || d.kind === RODZAJ_INNE.id || RODZAJE_BEZ_AI.includes(d.kind)) return false;
+  if (!d?.fileUrl || !DOKUMENT[d.kind] || DOKUMENT[d.kind].bezSkanu || d.kind === RODZAJ_INNE.id || RODZAJE_BEZ_AI.includes(d.kind)) return false;
   return CZYTELNY.test(d.fileName || d.storagePath || "");
 }
 
@@ -33,7 +33,7 @@ REWERS (tabela kategorii; bywa sfotografowana OBRÓCONA o 90° — obróć ją w
 - kolumna 11 = „ważne DO” — data ważności kategorii,
 - kolumna 12 = ograniczenia i kody; kod 95 ma postać „95.DD.MM.RRRR” albo „95(DD.MM.RRRR)”.
 - Daty w kolumnach 10 i 11 mają rok DWIEMA cyframi: „01.06.31” to 1 czerwca 2031 (DD.MM.RR → 20RR), a nie rok 2026 ani 2001.
-- "kategoriaDo" = NAJWCZEŚNIEJSZA data z KOLUMNY 11 dla kategorii C1, C, C1E lub CE. null, gdy rewersu nie widać albo tych kategorii nie ma.
+- "kategoriaDo" = NAJWCZEŚNIEJSZA data z KOLUMNY 11 dla kategorii C1, C, C1E lub CE. null, gdy rewersu nie widać albo tych kategorii nie ma. To osobny termin — NIE wpisuj jej do "waznyDo".
 - "kod95Do" = data z kodu 95 w kolumnie 12 (przy kategoriach C1, C, C1E, CE). null, gdy kodu 95 nie ma lub nie widać.
 KONTROLA: "waznyDo", "kategoriaDo" i "kod95Do" muszą być PÓŹNIEJSZE niż "dataWydania". Jeśli któraś wychodzi wcześniejsza — źle odczytałeś pole albo rok; przeczytaj jeszcze raz, a gdy nadal nie masz pewności, zwróć null.`,
   kod95: `To dokument potwierdzający kwalifikację zawodową kierowcy (kod 95): karta kwalifikacji kierowcy, świadectwo kwalifikacji zawodowej albo prawo jazdy z wpisem 95.
@@ -151,11 +151,12 @@ export function propozycjaZOdczytu(k, d, dane) {
   const bezterminowo = o.bezterminowo === true && !wazny;
   const terminy = [];
   if (d.kind === "prawoJazdy") {
-    // Dla kierowcy zawodowego liczy się wcześniejsza z dwóch dat: ważność blankietu i ważność kat. C/CE.
+    // Dwa osobne terminy (decyzja usera 30.11.2026): ważność blankietu (pole 4b) i ważność kategorii C/CE
+    // (rewers, kolumna 11). Wcześniej braliśmy wcześniejszą z nich jako jeden termin — to mieszało dwie daty.
     const kat = poWydaniu(o.kategoriaDo, "ważność kategorii C/CE");
-    const daty = [wazny, kat].filter(Boolean).sort();
-    if (daty.length) terminy.push(termin(k, "prawoJazdy", daty[0], wazny && kat && wazny !== kat ? `dokument do ${wazny.split("-").reverse().join(".")}, kategoria C/CE do ${kat.split("-").reverse().join(".")} — przyjęta wcześniejsza` : kat && !wazny ? "ważność kategorii C/CE" : ""));
+    if (wazny) terminy.push(termin(k, "prawoJazdy", wazny, "ważność dokumentu (pole 4b)"));
     else if (bezterminowo) terminy.push(termin(k, "prawoJazdy", "bezterminowo", "dokument bezterminowy"));
+    if (kat) terminy.push(termin(k, "kategoriaC", kat, "rewers, kolumna 11"));
     const k95 = poWydaniu(o.kod95Do, "ważność kodu 95");
     if (k95) terminy.push(termin(k, "kod95", k95, "wpis 95 na prawie jazdy"));
   } else if (d.kind === RODZAJ_INNE.id) { /* „Inny dokument” nie ma pilnowanego terminu */ }
@@ -287,7 +288,7 @@ export function dokumentyZGrupowania(odp, ile, czyZdjecie = () => true) {
 export function rodzajZRozpoznania(dane) {
   const r = tekst(dane?.rodzaj);
   if (r === RODZAJ_UMOWA) return RODZAJ_UMOWA;
-  return DOKUMENT[r] ? r : RODZAJ_INNE.id;
+  return DOKUMENT[r] && !DOKUMENT[r].bezSkanu ? r : RODZAJ_INNE.id;
 }
 
 /** Odpowiedź rozpoznania → kształt, którego oczekuje `umowaZOdczytu` (utils/umowyKierowcy). */
