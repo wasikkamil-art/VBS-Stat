@@ -9134,3 +9134,7 @@ Plan całości (6 etapów) uzgodniony z userem tego dnia; zrobiony **tylko etap 
 - **Wydruk „Drukuj zestawienie”**: strona zbiorcza A4 poziomo (kolumny i 4 przypisy jak we wzorze, podpisy sporządzającego i Zleceniodawcy, „nie świadczył usług — brak wynagrodzenia” przy umowie bez godzin i wypłaty) + załącznik dzienny A4 pionowo na kierowcę. Jeden miesiąc na wydruk (wzór obejmował dwa naraz).
 - Sprawdzone: 6 skryptów z asercjami; atrapa `?widok=wyplaty` z UDAWANYMI godzinami z karty (wpis, błąd kwoty, wypłata za niska, faktura, usunięcie wpisu, zmiana miesiąca, treść i układ bloku do druku); lint 0 błędów, build zielony.
 - ❌ Niesprawdzone: prawdziwe godziny z kart w tym widoku (czy zgadzają się ze wzorem IX–X na produkcyjnych danych), zapis na produkcji (reguła niewdrożona), podgląd wydruku w przeglądarce i mieszana orientacja stron (poziomo + pionowo działa w Chrome; Safari jej nie obsługuje).
+
+## 2026-11-30 cd.16 — Etap 6: reguła `kierowcyWyplaty` wdrożona
+
+- User: „Wdrażaj”. `firebase deploy --only firestore:rules` — udane (plik zgodny z commitem `f3d1f8d`). Front etapu 6 czeka na `git push` usera. ❌ Zapis wypłaty na produkcji, prawdziwe godziny z kart w zestawieniu i wydruk nadal niesprawdzone.
