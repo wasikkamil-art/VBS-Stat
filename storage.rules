@@ -43,21 +43,25 @@ service firebase.storage {
     // Rola `podglad` traci dostęp PO ŚCIEŻCE, ale nadal otwiera pliki przez
     // zapisane w Firestore linki `fileUrl` — więc widoki działają bez zmian.
     match /payments/{allPaths=**} {
-      allow read:  if canEdit();
-      allow write: if canEdit() && maxMB(25);
+      allow read:           if canEdit();
+      allow create, update: if canEdit() && maxMB(25);
+      allow delete:         if canEdit();
     }
     // Rachunki kosztów (np. hotelowe) — dane firmowe, tylko admin/dyspozytor.
     match /costs/{allPaths=**} {
-      allow read:  if canEdit();
-      allow write: if canEdit() && maxMB(25);
+      allow read:           if canEdit();
+      allow create, update: if canEdit() && maxMB(25);
+      allow delete:         if canEdit();
     }
     match /documents/{allPaths=**} {
-      allow read:  if canEdit();
-      allow write: if canEdit() && maxMB(25);
+      allow read:           if canEdit();
+      allow create, update: if canEdit() && maxMB(25);
+      allow delete:         if canEdit();
     }
     match /docs/{allPaths=**} {
-      allow read:  if canEdit();
-      allow write: if canEdit() && maxMB(25);
+      allow read:           if canEdit();
+      allow create, update: if canEdit() && maxMB(25);
+      allow delete:         if canEdit();
     }
     // Pliki dokumentów pojazdów: `vehicleDocs/{vehicleId}/{id}.{ext}` (nowy panel pojazdów).
     // Kasowanie osobno — przy `delete` nie ma `request.resource`, więc warunek z `maxMB` odmawiał i pliki
@@ -77,13 +81,21 @@ service firebase.storage {
       allow delete:         if isAdmin();
     }
     match /sprawy/{allPaths=**} {
-      allow read:  if canEdit();
-      allow write: if canEdit() && maxMB(25);
+      allow read:           if canEdit();
+      allow create, update: if canEdit() && maxMB(25);
+      allow delete:         if canEdit();
     }
     match /imi/{allPaths=**} {
-      allow read:  if canEdit();
-      allow write: if canEdit() && maxMB(25);
+      allow read:           if canEdit();
+      allow create, update: if canEdit() && maxMB(25);
+      allow delete:         if canEdit();
     }
+
+    // KASOWANIE (30.11.2026): w katalogach biura powyżej `delete` stoi osobno — przy kasowaniu nie ma
+    // `request.resource`, więc dawny wspólny warunek `write … && maxMB(n)` odmawiał każdemu usunięciu pliku.
+    // W `driverPhotos`, `driverDocs` i `chat` (niżej) warunek zostaje po staremu, czyli plików NIE DA SIĘ tam
+    // skasować z aplikacji: aplikacja tego dziś nie robi, a kto miałby móc (kierowca? każdy zalogowany?)
+    // to decyzja usera o uprawnieniach, nie poprawka techniczna.
 
     // ── KIEROWCY ──────────────────────────────────────────────────────────
     // Claimy zsynchronizowane 2026-07-20 (fix `VALID_ROLES` + re-sync 4 kont),

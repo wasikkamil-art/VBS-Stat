@@ -9167,3 +9167,10 @@ Plan całości (6 etapów) uzgodniony z userem tego dnia; zrobiony **tylko etap 
 - User: „Tak, popraw”. `storage.rules`: `vehicleDocs/` dostało osobne `allow delete: if canEdit()`; `firebase deploy --only storage` — udane. Skryptem usunięte 4 pliki `tmp_*` z `vehicleDocs/v1/` (ok. 10 MB, z 25–30.11), po sprawdzeniu, że żaden nie jest wskazany przez `vehicleDocs`, `uruchomienia` ani `zadaniaAuta`. Wpis w `auditLog`. Plików przy autach: 149 → 145.
 - ⚠️ **Zgłoszone userowi, NIENAPRAWIONE**: ten sam warunek (`allow write: … && maxMB(n)`) mają wszystkie pozostałe katalogi Storage — `payments`, `costs`, `documents`, `docs`, `sprawy`, `imi`, `driverPhotos`, `driverDocs`, `chat`. Skutek: usunięcie wpisu w aplikacji nie kasuje pliku w Storage (cichy `catch`). Nic nie ginie, ale pliki „usunięte” zostają — istotne przy RODO i przed sprzedażą FleetStata. Naprawa to po jednej linijce na katalog + decyzja, kto może kasować w każdym z nich.
 - ❌ Niesprawdzone po zalogowaniu: czy kosz przy dokumencie auta faktycznie usuwa teraz plik.
+
+## 2026-11-30 cd.21 — Kasowanie plików w pozostałych katalogach biura + sprostowanie
+
+- User: „Tak, napraw”. `storage.rules`: osobne `allow delete: if canEdit()` w `payments`, `costs`, `documents`, `docs`, `sprawy`, `imi` (ci sami uprawnieni, co dotąd przy `write`); wdrożone (`firebase deploy --only storage`).
+- **Sprostowanie mojego wcześniejszego opisu**: sprawdziłem, gdzie aplikacja w ogóle woła `deleteObject` — tylko `vehicleDocs`, `kierowcyDocs` i skaner dokumentów (`docs/`, porzucone pozycje kolejki). W `payments`, `costs`, `documents`, `sprawy`, `imi`, `driverPhotos`, `driverDocs` i `chat` aplikacja NIE kasuje plików wcale, więc tam sama reguła niczego nie zmienia: plik po usunięciu wpisu zostaje, bo kod go nie usuwa. To osobna luka w kodzie (do zrobienia per moduł), nie w regułach.
+- `driverPhotos`, `driverDocs`, `chat` zostawione bez zmian — kto ma tam prawo kasować (kierowca? każdy zalogowany?) to decyzja usera.
+- ❌ Niesprawdzone po zalogowaniu: czy anulowanie pozycji w skanerze dokumentów usuwa teraz plik z `docs/`. Ile sierot leży dziś w poszczególnych katalogach — nie liczyłem.
