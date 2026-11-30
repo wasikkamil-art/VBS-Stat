@@ -32,6 +32,9 @@ export const RODZAJE_SKANOW = [...DOKUMENTY_KIEROWCY, RODZAJ_INNE];
 export const DOKUMENT = Object.fromEntries(RODZAJE_SKANOW.map(r => [r.id, r]));
 export const GRUPY_DOKUMENTOW = [...new Set(RODZAJE_SKANOW.map(r => r.grupa))];
 
+// Podpowiedzi w polu „Obywatelstwo” (pole jest tekstowe — da się wpisać dowolny kraj).
+export const KRAJE = ["Polska", "Ukraina", "Białoruś", "Mołdawia", "Gruzja", "Kazachstan", "Uzbekistan", "Litwa", "Rumunia"];
+
 export const STATUSY = [
   { id: "kandydat", label: "Kandydat", tlo: "#fef3c7", kolor: "#92400e" },
   { id: "pracuje", label: "Pracuje", tlo: "#dcfce7", kolor: "#166534" },
@@ -46,7 +49,7 @@ export const dniDo = (data, dzis) => (poprawnaData(data) ? Math.round((Date.pars
 export const nazwaKierowcy = (k) => `${k?.imie || ""} ${k?.nazwisko || ""}`.trim() || k?.email || "bez nazwiska";
 
 export function pustyKierowca() {
-  return { imie: "", nazwisko: "", telefon: "", email: "", nrKarty: "", status: "pracuje", cudzoziemiec: false };
+  return { imie: "", nazwisko: "", telefon: "", email: "", nrKarty: "", status: "pracuje", cudzoziemiec: false, obywatelstwo: "" };
 }
 
 /** Dane z formularza → to, co idzie do bazy. Żadnego `undefined` (Firestore odrzuca cały zapis). */
@@ -57,6 +60,7 @@ export function daneKierowcy(f) {
     email: t(f.email).toLowerCase(), nrKarty: t(f.nrKarty).toUpperCase(),
     status: STATUS[f.status] ? f.status : "pracuje",
     cudzoziemiec: !!f.cudzoziemiec,
+    obywatelstwo: t(f.obywatelstwo),
   };
 }
 

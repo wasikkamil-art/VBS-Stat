@@ -9,12 +9,13 @@
 //   • dyspozytor — SAMA lista terminów (`isAdmin = false`); skanów nie dostaje nawet w propsach,
 //     bo reguły Firestore i Storage nie dają mu odczytu `kierowcyDocs`;
 //   • kierowca — nic (ten panel nie jest renderowany w panelu mobilnym).
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { KOLOR, fmtData, POLE, Znaczek, Ikona, I } from "./czesciKarty";
 import {
   BEZTERMINOWO, DOKUMENTY_KIEROWCY, RODZAJE_SKANOW, DOKUMENT, GRUPY_DOKUMENTOW, RODZAJ_INNE, STATUSY, STATUS,
-  nazwaKierowcy, pustyKierowca, bladKierowcy, autoKierowcy, terminyKierowcy, terminyWszystkich, licznikiTerminow,
+  KRAJE, nazwaKierowcy, pustyKierowca, bladKierowcy, autoKierowcy, terminyKierowcy, terminyWszystkich, licznikiTerminow,
 } from "../utils/kierowcy";
+import { RODZAJE_BEZ_AI, czyCzytaAI, propozycjaZOdczytu, zapisZOdczytu } from "../utils/odczytKierowcy";
 
 const BIALE = { background: "#fff" };
 const CIEMNY = { background: "#111827" };
@@ -122,10 +123,14 @@ function FormularzKierowcy({ k, pozostali, onZapisz, onAnuluj }) {
       <label className="text-xs text-gray-600 sm:col-span-4">E-mail konta w FleetStat
         <input type="email" value={f.email} onChange={ustaw("email")} className={POLE} style={BIALE} autoComplete="off" placeholder="puste, jeśli kierowca nie ma jeszcze konta" />
       </label>
-      <label className="text-xs text-gray-600 sm:col-span-3">Numer karty kierowcy
+      <label className="text-xs text-gray-600 sm:col-span-2">Numer karty kierowcy
         <input type="text" value={f.nrKarty} onChange={ustaw("nrKarty")} className={POLE} style={BIALE} autoComplete="off" />
       </label>
-      <label className="text-xs text-gray-600 sm:col-span-3">Status
+      <label className="text-xs text-gray-600 sm:col-span-2">Obywatelstwo
+        <input type="text" list="kraje-kierowcy" value={f.obywatelstwo || ""} onChange={ustaw("obywatelstwo")} className={POLE} style={BIALE} autoComplete="off" />
+        <datalist id="kraje-kierowcy">{KRAJE.map(kraj => <option key={kraj} value={kraj} />)}</datalist>
+      </label>
+      <label className="text-xs text-gray-600 sm:col-span-2">Status
         <select value={f.status} onChange={ustaw("status")} className={POLE} style={BIALE}>
           {STATUSY.map(s => <option key={s.id} value={s.id}>{s.label}</option>)}
         </select>
@@ -235,7 +240,7 @@ function EdycjaSkanu({ d, onZapisz, onAnuluj, onOryginal }) {
 }
 
 /** Wgrywanie skanu: rodzaj + termin ważności + plik. Termin z pilnowanego dokumentu trafia do kartoteki. */
-function WgrajSkan({ onDodaj }) {
+function WgrajSkan({ onDodaj, czytaAI }) {
   const [kind, setKind] = useState(DOKUMENTY_KIEROWCY[0].id);
   const [expiryDate, setExpiryDate] = useState("");
   const [number, setNumber] = useState("");
@@ -273,16 +278,18 @@ function WgrajSkan({ onDodaj }) {
           <Ikona d={I.wgraj} /> {wgrywam ? "Wgrywam…" : "Wgraj skan"}
         </button>
         <p className="flex-1 min-w-48 text-xs text-gray-500">
-          {maTermin
-            ? "Data „Ważny do” ustawi termin tego dokumentu w kartotece. Skan dostaje znak wodny (logo VBS i data), czysty oryginał zostaje w pamięci."
-            : "„Inny dokument” nie ma pilnowanego terminu."}
+          {!maTermin ? "„Inny dokument” nie ma pilnowanego terminu."
+            : !czytaAI ? "Data „Ważny do” ustawi termin tego dokumentu w kartotece."
+            : RODZAJE_BEZ_AI.includes(kind) ? "Paszportu i dokumentu pobytowego aplikacja nie wysyła do odczytu — wpisz datę „Ważny do” ręcznie, ustawi termin w kartotece."
+            : "Datę możesz zostawić pustą — aplikacja odczyta ją ze skanu i pokaże do sprawdzenia. Zapisuje się dopiero po Twoim „Zapisz”."}
+          {" "}Skan dostaje znak wodny (logo VBS i data), czysty oryginał zostaje w pamięci.
         </p>
       </div>
     </div>
   );
 }
 
-function ListaSkanow({ docs, onEdytuj, onUsun, onOryginal, onOtwarto, safeHref }) {
+function ListaSkanow({ docs, onEdytuj, onUsun, onOryginal, onOtwarto, onOdczytaj, safeHref }) {
   const [edytowany, setEdytowany] = useState(null);
   const wGrupach = GRUPY_DOKUMENTOW
     .map(g => [g, docs.filter(d => (DOKUMENT[d.kind]?.grupa || RODZAJ_INNE.grupa) === g).sort((a, b) => (b.uploadedAt || "").localeCompare(a.uploadedAt || ""))])
@@ -310,6 +317,11 @@ function ListaSkanow({ docs, onEdytuj, onUsun, onOryginal, onOtwarto, safeHref }
                         <Ikona d={I.oko} /> Otwórz
                       </a>
                     : <span className="text-xs text-gray-500 px-2">bez pliku</span>}
+                  {onOdczytaj && czyCzytaAI(d) && (
+                    <button type="button" onClick={() => onOdczytaj(d)} className="flex items-center gap-1 text-xs font-medium text-gray-800 px-2 py-1.5 rounded-lg hover:bg-gray-100" aria-label={`Odczytaj dane ze skanu: ${d.label}`}>
+                      <Ikona d={I.skan} /> Odczytaj dane
+                    </button>
+                  )}
                   <button type="button" onClick={() => setEdytowany(e => (e === d.id ? null : d.id))} aria-label={`Edytuj opis: ${d.label}`} aria-pressed={edytowany === d.id} className="text-gray-400 hover:text-gray-900 p-1.5"><Ikona d={I.olowek} /></button>
                   <button type="button" onClick={() => onUsun(d)} aria-label={`Usuń: ${d.label}`} className="text-gray-400 hover:text-red-700 p-1.5"><Ikona d={I.kosz} /></button>
                 </div>
@@ -323,6 +335,106 @@ function ListaSkanow({ docs, onEdytuj, onUsun, onOryginal, onOtwarto, safeHref }
   );
 }
 
+/**
+ * Odczyt AI ze skanu — do zatwierdzenia. `odczyt`: { doc, stan: "czytam" | "gotowe" | "blad", propozycja?, blad? }.
+ * Nic nie zapisuje się samo: admin poprawia daty, zaznacza terminy i dopiero „Zapisz” idzie do bazy.
+ */
+function OknoOdczytu({ odczyt, onZapisz, onPonow, onClose }) {
+  const { doc: d, stan, propozycja } = odczyt;
+  // Okno dostaje `key` ze stanu odczytu (patrz KartaKierowcy), więc każdy nowy odczyt zaczyna z czystym formularzem.
+  const [w, setW] = useState(() => (stan === "gotowe" ? { opis: { ...propozycja.opis }, terminy: propozycja.terminy.map(t => ({ ...t })), nrKarty: propozycja.nrKarty ? { ...propozycja.nrKarty } : null } : null));
+  const [zapis, setZapis] = useState(false);
+  useEffect(() => {
+    const klawisz = (e) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", klawisz);
+    return () => window.removeEventListener("keydown", klawisz);
+  }, [onClose]);
+  const opis = (pole) => (e) => setW(p => ({ ...p, opis: { ...p.opis, [pole]: e.target.value } }));
+  const termin = (i, zmiana) => setW(p => ({ ...p, terminy: p.terminy.map((t, j) => (j === i ? { ...t, ...zmiana } : t)) }));
+  const zapisz = async (e) => {
+    e.preventDefault();
+    if (!w) return;
+    setZapis(true);
+    const ok = await onZapisz(d, zapisZOdczytu(w));
+    setZapis(false);
+    if (ok !== false) onClose();
+  };
+  const tytul = `Odczyt ze skanu: ${d.label}`;
+  return (
+    <div className="fixed inset-0 z-40 flex items-end sm:items-center justify-center p-0 sm:p-4" style={{ background: "rgba(0,0,0,0.35)" }}>
+      <form onSubmit={zapisz} role="dialog" aria-modal="true" aria-label={tytul} className="w-full sm:max-w-2xl bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl flex flex-col" style={{ maxHeight: "92vh" }}>
+        <div className="flex items-center gap-3 px-5 py-4 border-b border-gray-100">
+          <h3 className="flex-1 text-base font-bold text-gray-900 min-w-0 truncate">{tytul}</h3>
+          <button type="button" onClick={onClose} aria-label="Zamknij" className="w-8 h-8 rounded-lg bg-gray-100 text-gray-600 text-sm">✕</button>
+        </div>
+        <div className="p-5 overflow-y-auto">
+          {stan === "czytam" && <p className="text-sm text-gray-600" role="status">Czytam dokument… to trwa kilkanaście sekund.</p>}
+          {stan === "blad" && <p role="alert" className="text-sm text-red-800 bg-red-50 border border-red-200 rounded-lg px-3 py-2">Nie udało się odczytać skanu: {odczyt.blad}. Spróbuj ponownie albo wpisz dane ręcznie (ołówek przy skanie, sekcja Terminy).</p>}
+          {stan === "gotowe" && w && (
+            <div className="space-y-4">
+              {propozycja.ostrzezenia.map((o, i) => <p key={i} role="alert" className="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">{o}</p>)}
+              {propozycja.osoba && <p className="text-sm text-gray-700">Na dokumencie: <b className="text-gray-900">{propozycja.osoba}</b></p>}
+              <fieldset>
+                <legend className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">Opis skanu</legend>
+                <div className="grid sm:grid-cols-3 gap-2">
+                  <label className="text-xs text-gray-600">Numer
+                    <input type="text" value={w.opis.number} onChange={opis("number")} className={POLE} />
+                  </label>
+                  <label className="text-xs text-gray-600">Data wydania
+                    <input type="date" value={w.opis.issueDate} onChange={opis("issueDate")} className={POLE} />
+                  </label>
+                  <label className="text-xs text-gray-600">Ważny do
+                    <input type="date" value={w.opis.expiryDate} onChange={opis("expiryDate")} className={POLE} />
+                  </label>
+                </div>
+              </fieldset>
+              {(w.terminy.length > 0 || w.nrKarty) && (
+                <fieldset>
+                  <legend className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-1">Do kartoteki kierowcy — zaznacz, co zapisać</legend>
+                  <ul className="divide-y divide-gray-100 rounded-xl border border-gray-100">
+                    {w.terminy.map((t, i) => (
+                      <li key={t.pole} className="px-3 py-2.5">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                          <label className="flex-1 min-w-48 flex items-center gap-2 text-sm text-gray-900">
+                            <input type="checkbox" checked={t.zaznacz} onChange={e => termin(i, { zaznacz: e.target.checked })} className="w-4 h-4" />
+                            Termin: {t.nazwa}
+                          </label>
+                          {t.nowy === BEZTERMINOWO
+                            ? <span className="text-sm font-medium text-gray-800">bezterminowo</span>
+                            : <input type="date" value={t.nowy} onChange={e => termin(i, { nowy: e.target.value })} aria-label={`Data: ${t.nazwa}`} className="px-3 py-1.5 rounded-lg text-sm bg-gray-50 border border-gray-200" />}
+                        </div>
+                        <p className="text-xs text-gray-500 mt-1 ml-6">
+                          {[t.opis, t.bezZmian ? "taki sam termin jest już w kartotece" : t.obecny ? `w kartotece: ${t.obecny === BEZTERMINOWO ? "bezterminowo" : fmtData(t.obecny)}` : "w kartotece brak daty",
+                            t.cofa && "odczyt jest WCZEŚNIEJSZY niż wpisany termin — domyślnie odznaczony"].filter(Boolean).join(" · ")}
+                        </p>
+                      </li>
+                    ))}
+                    {w.nrKarty && (
+                      <li className="px-3 py-2.5">
+                        <label className="flex items-center gap-2 text-sm text-gray-900">
+                          <input type="checkbox" checked={w.nrKarty.zaznacz} onChange={e => setW(p => ({ ...p, nrKarty: { ...p.nrKarty, zaznacz: e.target.checked } }))} className="w-4 h-4" />
+                          Numer karty kierowcy: <b>{w.nrKarty.nowy}</b>
+                        </label>
+                        <p className="text-xs text-gray-500 mt-1 ml-6">{w.nrKarty.obecny ? `w kartotece: ${w.nrKarty.obecny}` : "w kartotece brak numeru"}</p>
+                      </li>
+                    )}
+                  </ul>
+                </fieldset>
+              )}
+              <p className="text-xs text-gray-500">Sprawdź daty ze skanem — odczyt bywa błędny przy pieczątkach i piśmie odręcznym. Do bazy idzie tylko to, co tu zatwierdzisz.</p>
+            </div>
+          )}
+        </div>
+        <div className="flex flex-wrap justify-end gap-2 px-5 py-4 border-t border-gray-100">
+          {stan !== "czytam" && <button type="button" onClick={() => onPonow(d)} className="mr-auto px-3 py-1.5 rounded-lg text-sm font-medium text-gray-700 underline">Odczytaj ponownie</button>}
+          <button type="button" onClick={onClose} className="px-3 py-1.5 rounded-lg text-sm font-medium text-gray-700 bg-gray-200">{stan === "gotowe" ? "Anuluj" : "Zamknij"}</button>
+          {stan === "gotowe" && <button type="submit" disabled={zapis} className="px-4 py-1.5 rounded-lg text-sm font-semibold text-white disabled:opacity-60" style={CIEMNY}>{zapis ? "Zapisuję…" : "Zapisz zatwierdzone"}</button>}
+        </div>
+      </form>
+    </div>
+  );
+}
+
 function Fakt({ etykieta, children }) {
   return (
     <div className="min-w-0">
@@ -332,11 +444,30 @@ function Fakt({ etykieta, children }) {
   );
 }
 
-function KartaKierowcy({ k, docs, auto, dzis, pozostali, onZapiszKierowce, onUstawTermin, onDodajDokumenty, onEdytujDokument, onUsunDokument, onOryginal, onOtwarto, safeHref }) {
+function KartaKierowcy({ k, docs, auto, dzis, pozostali, onZapiszKierowce, onUstawTermin, onDodajDokumenty, onEdytujDokument, onUsunDokument, onOryginal, onOtwarto, onOdczytaj, onZapiszOdczyt, safeHref }) {
   const [edycja, setEdycja] = useState(false);
+  const [odczyt, setOdczyt] = useState(null);
+  // Odpowiedź AI wraca po kilkunastu sekundach — przyjmujemy ją tylko, gdy okno nadal dotyczy tego skanu.
+  const czytaj = async (d) => {
+    setOdczyt({ doc: d, stan: "czytam" });
+    try {
+      const dane = await onOdczytaj(d);
+      setOdczyt(o => (o?.doc.id === d.id ? { doc: d, stan: "gotowe", propozycja: propozycjaZOdczytu(k, d, dane) } : o));
+    } catch (e) {
+      console.error("odczyt skanu kierowcy", e);
+      setOdczyt(o => (o?.doc.id === d.id ? { doc: d, stan: "blad", blad: e?.message || String(e) } : o));
+    }
+  };
+  // Po wgraniu jednego skanu bez wpisanej daty odczyt startuje sam — po to jest AI.
+  const dodaj = async (pliki, meta) => {
+    const wgrane = await onDodajDokumenty(k, pliki, meta);
+    if (onOdczytaj && wgrane?.length === 1 && !meta.expiryDate && czyCzytaAI(wgrane[0])) czytaj(wgrane[0]);
+    return wgrane;
+  };
   const terminy = terminyKierowcy(k, dzis);
   return (
     <div className="bg-white rounded-2xl border border-gray-100 overflow-hidden">
+      {odczyt && <OknoOdczytu key={`${odczyt.doc.id}-${odczyt.stan}`} odczyt={odczyt} onZapisz={(d, zapis) => onZapiszOdczyt(k, d, zapis)} onPonow={czytaj} onClose={() => setOdczyt(null)} />}
       <header className="px-5 py-4" style={{ background: KOLOR.granat, borderBottom: `4px solid ${KOLOR.zolty}` }}>
         <div className="flex flex-wrap items-center gap-3">
           <h2 className="flex-1 text-xl font-bold text-white">{nazwaKierowcy(k)}</h2>
@@ -346,8 +477,9 @@ function KartaKierowcy({ k, docs, auto, dzis, pozostali, onZapiszKierowce, onUst
             <Ikona d={I.olowek} /> {edycja ? "Zamknij edycję" : "Edytuj dane"}
           </button>
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-3">
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mt-3">
           <Fakt etykieta="Auto">{auto?.plate}</Fakt>
+          <Fakt etykieta="Obywatelstwo">{k.obywatelstwo}</Fakt>
           <Fakt etykieta="Telefon">{k.telefon}</Fakt>
           <Fakt etykieta="Karta kierowcy">{k.nrKarty}</Fakt>
           <Fakt etykieta="Konto">{k.email}</Fakt>
@@ -368,15 +500,15 @@ function KartaKierowcy({ k, docs, auto, dzis, pozostali, onZapiszKierowce, onUst
       </Sekcja>
 
       <Sekcja tytul="Skany dokumentów" licznik={docs.length}>
-        <ListaSkanow docs={docs} onEdytuj={onEdytujDokument} onUsun={onUsunDokument} onOryginal={onOryginal} onOtwarto={onOtwarto} safeHref={safeHref} />
-        <WgrajSkan onDodaj={(pliki, meta) => onDodajDokumenty(k, pliki, meta)} />
+        <ListaSkanow docs={docs} onEdytuj={onEdytujDokument} onUsun={onUsunDokument} onOryginal={onOryginal} onOtwarto={onOtwarto} onOdczytaj={onOdczytaj ? czytaj : null} safeHref={safeHref} />
+        <WgrajSkan onDodaj={dodaj} czytaAI={!!onOdczytaj} />
         <p className="text-xs text-gray-500 mt-2">Skany widzi tylko administrator. Dyspozytorzy widzą samą listę terminów.</p>
       </Sekcja>
     </div>
   );
 }
 
-export default function KierowcyPanel({ kierowcy = [], docs = [], vehicles = [], isAdmin = false, dzis, onZapiszKierowce, onUstawTermin, onDodajDokumenty, onEdytujDokument, onUsunDokument, onOryginal, onOtwarto, safeHref }) {
+export default function KierowcyPanel({ kierowcy = [], docs = [], vehicles = [], isAdmin = false, dzis, onZapiszKierowce, onUstawTermin, onDodajDokumenty, onEdytujDokument, onUsunDokument, onOryginal, onOtwarto, onOdczytaj, onZapiszOdczyt, safeHref }) {
   const teraz = useMemo(() => dzis ?? new Date().setHours(0, 0, 0, 0), [dzis]);
   const [zakonczeni, setZakonczeni] = useState(false);
   const [szukaj, setSzukaj] = useState("");
@@ -473,7 +605,8 @@ export default function KierowcyPanel({ kierowcy = [], docs = [], vehicles = [],
           <KartaKierowcy key={aktywny.id} k={aktywny} docs={docsWg[aktywny.id] || []} auto={autoKierowcy(aktywny, vehicles)} dzis={teraz}
             pozostali={kierowcy.filter(x => x.id !== aktywny.id)}
             onZapiszKierowce={onZapiszKierowce} onUstawTermin={onUstawTermin} onDodajDokumenty={onDodajDokumenty}
-            onEdytujDokument={onEdytujDokument} onUsunDokument={onUsunDokument} onOryginal={onOryginal} onOtwarto={onOtwarto} safeHref={safeHref} />
+            onEdytujDokument={onEdytujDokument} onUsunDokument={onUsunDokument} onOryginal={onOryginal} onOtwarto={onOtwarto}
+            onOdczytaj={onOdczytaj} onZapiszOdczyt={onZapiszOdczyt} safeHref={safeHref} />
         ) : (
           <div className="bg-white rounded-2xl border border-gray-100 p-8 text-sm text-gray-500">Wybierz kierowcę z listy albo dodaj nowego.</div>
         )}

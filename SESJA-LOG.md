@@ -9047,3 +9047,15 @@ Plan całości (6 etapów) uzgodniony z userem tego dnia; zrobiony **tylko etap 
 - **`users`**: `kierowcy` dopisane do `allowedTabs` Arka, Wioletty i Agnieszki (`arrayUnion`, reszta listy bez zmian). Kopia sprzed zmiany: `backup_allowedTabs_2026-11-30_kierowcy.json` (root, gitignored). Dwa wpisy w `auditLog`.
 - Odczyt kontrolny z bazy OK (5 kierowców, 3 × zakładka).
 - ❌ Nadal niesprawdzone po zalogowaniu: front czeka na `git push` usera (commit `b0101bb`); potem dodanie kierowcy, wgranie skanu ze znakiem wodnym, widok dyspozytora i odmowa odczytu skanów.
+
+## 2026-11-30 cd.5 — Panel kierowców, etap 2: AI czyta skany + obywatelstwo
+
+- User: „dopisz obywatelstwo i rób etap 2”. Podał kraje: Teper — Polska; Omelianiuk, Lukashchuk, Iwansky — Ukraina; Kolabau — Białoruś.
+- **Obywatelstwo**: pole tekstowe w kartotece (z podpowiedziami), widoczne w nagłówku karty. Wpisane w bazie pięciu kierowcom (skrypt jednorazowy, `batch.update`, wpis w `auditLog`, odczyt kontrolny OK). Znacznik „cudzoziemiec” zostaje osobnym polem.
+- **Odczyt AI** (`src/utils/odczytKierowcy.js` + okno w `KierowcyPanel.jsx`): przycisk „Odczytaj dane” przy skanie; po wgraniu JEDNEGO skanu bez wpisanej daty odczyt startuje sam. Wynik idzie do okna: numer, data wydania, ważność + terminy do kartoteki z polami wyboru i datami do poprawienia. **Nic nie zapisuje się samo.** Termin, który odczyt by cofnął albo który nic nie zmienia, jest domyślnie odznaczony.
+- Prawo jazdy: przyjmowana jest WCZEŚNIEJSZA z dwóch dat (ważność blankietu 4b i ważność kat. C/CE), a wpis 95 z rewersu proponuje termin kodu 95. Karta kierowcy: numer inny niż w kartotece → ostrzeżenie, zmiana tylko po zaznaczeniu (po numerze łączymy pliki DDD).
+- Ostrzeżenia w oknie: skan nie jest tym rodzajem dokumentu; na dokumencie inna osoba (porównanie pierwszych 4 liter imienia/nazwiska — transliteracja bywa różna); brak odczytanego terminu.
+- ⚠️ **Paszport i dokument pobytowy NIE idą do AI** (`RODZAJE_BEZ_AI`) — to moja decyzja ostrożnościowa, user nie odpowiedział na pytanie o dokumenty tożsamości przed „rób”. Datę wpisuje się przy nich ręcznie. Zmiana = usunięcie dwóch pozycji z listy + wskazówki do promptu.
+- Każdy odczyt zostawia wpis w `auditLog` (`odczyt-ai`); skan z odczytem dostaje pole `odczytAi` (data).
+- Sprawdzone: logika skryptem (asercje); okno na atrapie z UDAWANĄ odpowiedzią AI (propozycja, zapis zatwierdzonych, błąd AI, Esc, zły dokument, obca osoba); lint 0 błędów, build zielony.
+- ❌ **Niesprawdzone**: prawdziwy odczyt przez AI — żadnego skanu kierowcy model jeszcze nie czytał (lokalnie nie ma `/api/claude`, a prawdziwych skanów nie mam). Jakość promptu na ukraińskich i białoruskich prawach jazdy jest nieznana. Front etapów 1–2 czeka na `git push` usera.

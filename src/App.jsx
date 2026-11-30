@@ -23,6 +23,7 @@ import { nbpRateInfo } from "./utils/nbp";
 import { pierwszaRataLeasingu } from "./utils/leasing";
 import { nalozZnakWodny, tekstZnaku, czyDaSieOznaczyc } from "./utils/znakWodny";
 import { BEZTERMINOWO, DOKUMENT, daneKierowcy, nazwaKierowcy, poprawnaData, terminZeSkanu } from "./utils/kierowcy";
+import { czyCzytaAI, promptKierowcy } from "./utils/odczytKierowcy";
 import { tekstowy, zmieszaj, alfaZSufiksu } from "./utils/kolorTekstu";
 // ZlecenieUploadBtn — przycisk uploadu PDF zlecenia (wydzielone 2026-04-29 #5c krok 6)
 // Używane w 3 miejscach (FVTab, FrachtyTab, FrachtyModal). Nie lazy — używane stale.
@@ -2485,6 +2486,35 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
       return false;
     }
   };
+  // AI czyta skan dokumentu kierowcy (plik idzie adresem ze Storage, jak dokumenty aut). Niczego nie
+  // zapisuje — wynik trafia do okna zatwierdzania. Paszport i dokument pobytowy NIE idą do odczytu
+  // (`czyCzytaAI`): to dokumenty tożsamości, a skan opuszcza naszą infrastrukturę.
+  const odczytajSkanKierowcy = async (d) => {
+    if (!czyCzytaAI(d)) throw new Error("tego rodzaju dokumentu nie wysyłamy do odczytu");
+    logAction("read", "kierowcyDocs", { id: d.id, kierowcaId: d.kierowcaId, label: d.label, action: "odczyt-ai" });
+    return zapytajODokument(d, promptKierowcy(d.kind), 700);
+  };
+  // Zapis tego, co admin ZATWIERDZIŁ w oknie odczytu: opis skanu + wybrane terminy (i ewentualnie numer karty).
+  const zapiszOdczytKierowcy = async (k, d, zapis) => {
+    try {
+      const teraz = new Date().toISOString();
+      await updateDoc(doc(db, "kierowcyDocs", d.id), { number: zapis.opis.number, issueDate: zapis.opis.issueDate, expiryDate: zapis.opis.expiryDate, odczytAi: teraz, updatedAt: teraz, updatedBy: user?.email || "" });
+      const pola = Object.keys(zapis.terminy);
+      if (pola.length || zapis.nrKarty) {
+        const patch = { updatedAt: teraz, updatedBy: user?.email || "" };
+        for (const pole of pola) patch[`terminy.${pole}`] = zapis.terminy[pole];
+        if (zapis.nrKarty) patch.nrKarty = zapis.nrKarty;
+        await updateDoc(doc(db, "kierowcy", k.id), patch);
+        logAction("update", "kierowcy", { id: k.id, kierowca: nazwaKierowcy(k), action: "terminy-z-odczytu-ai", skan: d.id, terminy: zapis.terminy, ...(zapis.nrKarty ? { nrKarty: zapis.nrKarty } : {}) });
+      }
+      showToast(pola.length ? `✅ Zapisano: opis skanu i terminów w kartotece: ${pola.length}` : "✅ Opis skanu zapisany");
+      return true;
+    } catch (e) {
+      console.error("zapiszOdczytKierowcy", e);
+      showToast(`⚠️ Nie zapisano: ${e?.message || e}`);
+      return false;
+    }
+  };
   const pobierzOryginalKierowcy = async (d) => {
     if (!d.oryginalPath) return;
     const karta = window.open("", "_blank");
@@ -4888,7 +4918,7 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
                     <KierowcyPanel kierowcy={kierowcy} docs={kierowcyDocs} vehicles={vehicles} isAdmin safeHref={safeHref}
                       onZapiszKierowce={zapiszKierowce} onUstawTermin={ustawTerminKierowcy}
                       onDodajDokumenty={addKierowcaDocs} onEdytujDokument={updateKierowcaDoc} onUsunDokument={deleteKierowcaDoc}
-                      onOryginal={pobierzOryginalKierowcy}
+                      onOryginal={pobierzOryginalKierowcy} onOdczytaj={odczytajSkanKierowcy} onZapiszOdczyt={zapiszOdczytKierowcy}
                       onOtwarto={(d) => logAction("read", "kierowcyDocs", { id: d.id, kierowcaId: d.kierowcaId, label: d.label, action: "otwarcie" })} />
                   </Suspense>
                 )}
