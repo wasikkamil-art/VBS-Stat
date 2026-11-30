@@ -9118,3 +9118,7 @@ Plan całości (6 etapów) uzgodniony z userem tego dnia; zrobiony **tylko etap 
 - **Sekcja „Listy kontrolne”** na karcie kierowcy (`src/components/ListyKierowcy.jsx`): dwie zakładki z licznikiem, lista zakładana przyciskiem (nic nie tworzy się samo), odhaczenie zapisuje się od razu z datą i kontem, uwagi przy pozycji, dopisywanie i usuwanie pozycji, pasek postępu, **„Drukuj do podpisu”** (A4, logo, kratki, daty, uwagi, podpis biura i kierowcy; bez kwot). U kierowcy „zakończonego” domyślnie otwarta zakładka zakończenia.
 - Sprawdzone: logika skryptem; atrapa (założenie obu list, odhaczanie i cofanie, uwagi, własna pozycja, usunięcie, treść wydruku, kierowca bez pozycji „cudzoziemskich”); lint 0 błędów, build zielony.
 - ❌ Niesprawdzone: zapis na produkcji (reguła niewdrożona) i prawdziwy wydruk na papierze — w atrapie sprawdziłem tylko treść bloku do druku, nie podgląd wydruku.
+
+## 2026-11-30 cd.14 — Etap 5: reguła `zatrudnienia` wdrożona
+
+- User: „Wdrażaj”. `firebase deploy --only firestore:rules` — udane (plik reguł zgodny z commitem `de198d5`). Front etapu 5 czeka na `git push` usera. ❌ Zapis listy na produkcji i wydruk nadal niesprawdzone.
