@@ -27,6 +27,7 @@ service firebase.storage {
     function isAuth()     { return request.auth != null; }
     function role()       { return request.auth.token.role; }
     function canEdit()    { return isAuth() && (role() == "admin" || role() == "dyspozytor"); }
+    function isAdmin()    { return isAuth() && role() == "admin"; }
     function isKierowca() { return isAuth() && role() == "kierowca"; }
     function maxMB(m)     { return request.resource.size < m * 1024 * 1024; }
 
@@ -62,6 +63,12 @@ service firebase.storage {
     match /vehicleDocs/{allPaths=**} {
       allow read:  if canEdit();
       allow write: if canEdit() && maxMB(25);
+    }
+    // Skany dokumentów kierowców: `kierowcyDocs/{kierowcaId}/{id}.{ext}` — dokumenty tożsamości
+    // i orzeczenia, więc WYŁĄCZNIE admin (decyzja usera 2026-11-30); dyspozytor nie czyta.
+    match /kierowcyDocs/{allPaths=**} {
+      allow read:  if isAdmin();
+      allow write: if isAdmin() && maxMB(25);
     }
     match /sprawy/{allPaths=**} {
       allow read:  if canEdit();

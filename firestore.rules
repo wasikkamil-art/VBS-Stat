@@ -207,6 +207,21 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // KIEROWCY — kartoteka z terminami dokumentów (prawo jazdy, kod 95, badania…).
+    // Decyzja usera 2026-11-30: terminy czyta biuro (admin + dyspozytor), zmienia tylko admin.
+    // Kierowca i rola `podglad` nie czytają. Kasowanie tylko admin (w aplikacji jest status „zakończony").
+    match /kierowcy/{kierowcaId} {
+      allow read: if canEdit();
+      allow create, update, delete: if isAdmin();
+    }
+
+    // SKANY DOKUMENTÓW KIEROWCÓW (dokumenty tożsamości, orzeczenia, później umowy) — dane osobowe,
+    // wpis niesie link do pliku w Storage. Decyzja usera 2026-11-30: WYŁĄCZNIE admin; dyspozytor
+    // widzi tylko terminy z kartoteki powyżej.
+    match /kierowcyDocs/{docId} {
+      allow read, write: if isAdmin();
+    }
+
     match /planyTras/{frachtId} {
       allow read: if canRead();
       allow create, update: if canEdit();

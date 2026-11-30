@@ -22,6 +22,7 @@ import { typPozycji, podzielKwote } from "./utils/dowodRejestracyjny";
 import { nbpRateInfo } from "./utils/nbp";
 import { pierwszaRataLeasingu } from "./utils/leasing";
 import { nalozZnakWodny, tekstZnaku, czyDaSieOznaczyc } from "./utils/znakWodny";
+import { BEZTERMINOWO, DOKUMENT, daneKierowcy, nazwaKierowcy, poprawnaData, terminZeSkanu } from "./utils/kierowcy";
 import { tekstowy, zmieszaj, alfaZSufiksu } from "./utils/kolorTekstu";
 // ZlecenieUploadBtn — przycisk uploadu PDF zlecenia (wydzielone 2026-04-29 #5c krok 6)
 // Używane w 3 miejscach (FVTab, FrachtyTab, FrachtyModal). Nie lazy — używane stale.
@@ -58,6 +59,7 @@ const FrachtyModal = lazy(() => import("./components/FrachtyModal"));
 const KalkulatorTras = lazy(() => import("./components/KalkulatorTras"));
 const PlanerZaladunku = lazy(() => import("./components/PlanerZaladunku"));
 const PojazdyPanel = lazy(() => import("./components/PojazdyPanel"));
+const KierowcyPanel = lazy(() => import("./components/KierowcyPanel"));
 const ZadaniaAuta = lazy(() => import("./components/ZadaniaAuta"));
 const PaliwoTab = lazy(() => import("./components/PaliwoTab"));
 const AnalizyTab = lazy(() => import("./components/AnalizyTab"));
@@ -1388,12 +1390,15 @@ function exportCostsToExcel(costs, vehicles, categories, filterYear, filterMonth
 // ── Per-role default tab access (fallback kiedy user nie ma jeszcze allowedTabs) ──
 const DEFAULT_TABS_BY_ROLE = {
   admin:      ["dashboard","frachty","kalkulator","planer","fv","costs","paliwo","vehicles","serwis","rent","analizy","docs","imi","users","email","logi","logowania","sprawy","kierowcy","chat","gps"],
-  dyspozytor: ["dashboard","frachty","kalkulator","planer","fv","costs","paliwo","vehicles","serwis","rent","analizy","docs","imi","sprawy","chat","gps"],
+  dyspozytor: ["dashboard","frachty","kalkulator","planer","fv","costs","paliwo","vehicles","kierowcy","serwis","rent","analizy","docs","imi","sprawy","chat","gps"],
   podglad:    ["dashboard","frachty","vehicles","serwis","analizy","docs","imi","chat"],
   kierowca:   ["driver"],  // kierowca widzi TYLKO swój panel
 };
-// Zakładki zawsze admin-only (nie da się ich przyznać przez checkboxy)
-const ADMIN_ONLY_TABS = ["users", "email", "kierowcy", "logowania"];
+// Zakładki zawsze admin-only (nie da się ich przyznać przez checkboxy).
+// „kierowcy" wyszło stąd 30.11.2026 (decyzja usera): dyspozytor dostaje w tej zakładce SAMĄ listę
+// terminów dokumentów kierowców; kartoteka, skany, tankowania i paragony zostają tylko dla admina
+// (warunek `isAdmin` przy renderze zakładki + reguły `kierowcyDocs`).
+const ADMIN_ONLY_TABS = ["users", "email", "logowania"];
 
 // Okno czasowe subskrypcji `driverActivities` dla roli KIEROWCA (dni wstecz).
 // Nie schodzić poniżej ~40 — `suggestBaseReturnFromRest` ma lookback 35 dni,
@@ -1479,7 +1484,7 @@ function App({ user, role, appUsers = [], allowedTabs = null }) {
   const [tab, setTab]               = useState("dashboard");
   const [sidebarOpen, setSidebarOpen] = useState({}); // { pojazdy: true/false, ... }
   const [dkFilter, setDkFilter]     = useState("all"); // filtr panelu kierowców
-  const [dkSection, setDkSection]   = useState("tankowania"); // sekcja panelu kierowców
+  const [dkSection, setDkSection]   = useState("kartoteka"); // sekcja panelu kierowców
   // Auto-switch z niedozwolonej zakładki na pierwszą dostępną (np. gdy admin odbierze dostęp)
   useEffect(() => {
     if (!canSeeTab(tab)) {
@@ -2338,6 +2343,173 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
       showToast("Dokument usunięty");
     } catch (e) {
       console.error("deleteVehicleDoc", e);
+      showToast(`⚠️ Nie usunięto: ${e?.message || e}`);
+    }
+  };
+
+  // ── KIEROWCY — kartoteka (`kierowcy`) i skany ich dokumentów (`kierowcyDocs`), etap 1 (XI.2026) ──
+  // Kartotekę z terminami czyta biuro (admin + dyspozytor), skany tylko admin — tak samo mówią reguły,
+  // więc listener skanów u dyspozytora sypałby odmową. Kierowca nie czyta żadnej z tych kolekcji.
+  const [kierowcy, setKierowcy] = useState([]);
+  useEffect(() => {
+    if (!canEdit) return;
+    const unsub = onSnapshot(collection(db, "kierowcy"), (snap) => {
+      setKierowcy(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    }, (err) => console.error("kierowcy onSnapshot error", err));
+    return () => unsub();
+  }, [canEdit]);
+  const [kierowcyDocs, setKierowcyDocs] = useState([]);
+  useEffect(() => {
+    if (!isAdmin) return;
+    const unsub = onSnapshot(collection(db, "kierowcyDocs"), (snap) => {
+      setKierowcyDocs(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    }, (err) => console.error("kierowcyDocs onSnapshot error", err));
+    return () => unsub();
+  }, [isAdmin]);
+
+  // Nowy kierowca (`id` puste) albo zmiana danych. Zwraca id kartoteki albo `false`.
+  const zapiszKierowce = async (id, formularz) => {
+    try {
+      const dane = daneKierowcy(formularz);
+      const teraz = new Date().toISOString();
+      if (id) {
+        await updateDoc(doc(db, "kierowcy", id), { ...dane, updatedAt: teraz, updatedBy: user?.email || "" });
+        logAction("update", "kierowcy", { id, kierowca: nazwaKierowcy(dane), status: dane.status });
+        showToast("✅ Dane kierowcy zapisane");
+        return id;
+      }
+      const nowyId = uid();
+      await setDoc(doc(db, "kierowcy", nowyId), { ...dane, terminy: {}, createdAt: teraz, createdBy: user?.email || "" });
+      logAction("add", "kierowcy", { id: nowyId, kierowca: nazwaKierowcy(dane), status: dane.status });
+      showToast(`✅ Dodano kierowcę: ${nazwaKierowcy(dane)}`);
+      return nowyId;
+    } catch (e) {
+      console.error("zapiszKierowce", e);
+      showToast(`⚠️ Nie zapisano: ${e?.message || e}`);
+      return false;
+    }
+  };
+  // Termin jednego dokumentu: data, „bezterminowo” albo pusty (= brak daty). Zapis po ścieżce pola,
+  // żeby nie nadpisać pozostałych terminów.
+  const ustawTerminKierowcy = async (k, pole, wartosc) => {
+    if (!DOKUMENT[pole] || !(wartosc === "" || wartosc === BEZTERMINOWO || poprawnaData(wartosc))) { showToast("⚠️ Nieprawidłowa data"); return false; }
+    try {
+      await updateDoc(doc(db, "kierowcy", k.id), { [`terminy.${pole}`]: wartosc, updatedAt: new Date().toISOString(), updatedBy: user?.email || "" });
+      logAction("update", "kierowcy", { id: k.id, kierowca: nazwaKierowcy(k), action: "termin", dokument: pole, termin: wartosc || "(usunięty)" });
+      showToast("✅ Termin zapisany");
+      return true;
+    } catch (e) {
+      console.error("ustawTerminKierowcy", e);
+      showToast(`⚠️ Nie zapisano terminu: ${e?.message || e}`);
+      return false;
+    }
+  };
+  // Data ważności ze skanu trafia do terminu w kartotece (nigdy nie cofa nowszego terminu — patrz `terminZeSkanu`).
+  const terminKierowcyZeSkanu = async (kierowcaId, rodzaj, dataWaznosci) => {
+    const k = kierowcy.find(x => x.id === kierowcaId);
+    const nowy = k && terminZeSkanu(k, rodzaj, dataWaznosci);
+    if (!nowy) return false;
+    await updateDoc(doc(db, "kierowcy", k.id), { [`terminy.${rodzaj}`]: nowy, updatedAt: new Date().toISOString(), updatedBy: user?.email || "" });
+    logAction("update", "kierowcy", { id: k.id, kierowca: nazwaKierowcy(k), action: "termin-ze-skanu", dokument: rodzaj, termin: nowy });
+    return true;
+  };
+  // Skany idą tą samą drogą co dokumenty aut: HEIC → JPG, ciężki PDF zmniejszony, kopia ze znakiem
+  // wodnym na widoku i czysty oryginał obok. Ścieżka `kierowcyDocs/{kierowcaId}/…` — w Storage tylko admin.
+  const addKierowcaDocs = async (k, pliki, meta) => {
+    const wgrane = [];
+    for (const [i, oryginal] of pliki.entries()) {
+      try {
+        const czysty = await przygotujPlikPojazdu(oryginal);
+        let plik = czysty;
+        let znakWodny = "";
+        if (czyDaSieOznaczyc(plik)) {
+          try {
+            const oznaczony = await nalozZnakWodny(plik);
+            if (oznaczony.size > LIMIT_PLIKU) throw new Error(`po nałożeniu znaku plik ma ${fmtMB(oznaczony.size)}`);
+            plik = oznaczony; znakWodny = tekstZnaku();
+          } catch (e) {
+            console.error("kierowcyDocs: znak wodny", e);
+            showToast(`⚠️ „${oryginal.name}”: nie udało się nałożyć znaku wodnego (${e?.message || e}) — wgrywam bez znaku`);
+          }
+        }
+        const id = uid();
+        const ext = (plik.name.split(".").pop() || "bin").toLowerCase().replace(/[^a-z0-9]/g, "");
+        const storagePath = `kierowcyDocs/${k.id}/${id}.${ext}`;
+        const r = storageRef(storage, storagePath);
+        await uploadBytes(r, plik, { contentType: plik.type || undefined });
+        const fileUrl = await getDownloadURL(r);
+        let oryginalPath = "";
+        if (znakWodny) {
+          const extO = (czysty.name.split(".").pop() || "bin").toLowerCase().replace(/[^a-z0-9]/g, "");
+          oryginalPath = `kierowcyDocs/${k.id}/${id}_oryginal.${extO}`;
+          await uploadBytes(storageRef(storage, oryginalPath), czysty, { contentType: czysty.type || undefined });
+        }
+        const opis = meta.label || oryginal.name.replace(/\.[^.]+$/, "");
+        const wpis = {
+          kierowcaId: k.id, kind: DOKUMENT[meta.kind] ? meta.kind : "inne",
+          label: pliki.length > 1 ? `${opis} (${i + 1})` : opis,
+          expiryDate: meta.expiryDate || "", issueDate: "", number: meta.number || "", notes: "",
+          fileUrl, storagePath, fileName: plik.name, fileType: plik.type || "", znakWodny, oryginalPath,
+          uploadedAt: new Date().toISOString(), uploadedBy: user?.email || "",
+        };
+        await setDoc(doc(db, "kierowcyDocs", id), wpis);
+        wgrane.push({ id, ...wpis });
+      } catch (e) {
+        console.error("addKierowcaDocs", e);
+        showToast(`⚠️ Nie wgrano „${oryginal.name}”: ${e?.message || e}`);
+      }
+    }
+    if (wgrane.length) {
+      logAction("add", "kierowcyDocs", { kierowcaId: k.id, kierowca: nazwaKierowcy(k), kind: meta.kind, count: wgrane.length });
+      let termin = false;
+      try { termin = await terminKierowcyZeSkanu(k.id, meta.kind, meta.expiryDate); }
+      catch (e) { console.error("addKierowcaDocs: termin", e); showToast(`⚠️ Skan wgrany, ale termin się nie zapisał: ${e?.message || e}`); }
+      showToast(`✅ Wgrano skanów: ${wgrane.length}${termin ? " · termin w kartotece zaktualizowany" : ""}`);
+    }
+    return wgrane;
+  };
+  const updateKierowcaDoc = async (d, zmiany) => {
+    try {
+      await updateDoc(doc(db, "kierowcyDocs", d.id), {
+        label: zmiany.label, kind: DOKUMENT[zmiany.kind] ? zmiany.kind : "inne", number: zmiany.number || "", issueDate: zmiany.issueDate || "",
+        expiryDate: zmiany.expiryDate || "", notes: zmiany.notes || "",
+        updatedAt: new Date().toISOString(), updatedBy: user?.email || "",
+      });
+      logAction("update", "kierowcyDocs", { id: d.id, kierowcaId: d.kierowcaId, label: zmiany.label });
+      const termin = await terminKierowcyZeSkanu(d.kierowcaId, zmiany.kind, zmiany.expiryDate);
+      showToast(`✅ Opis skanu zapisany${termin ? " · termin w kartotece zaktualizowany" : ""}`);
+      return true;
+    } catch (e) {
+      console.error("updateKierowcaDoc", e);
+      showToast(`⚠️ Nie zapisano: ${e?.message || e}`);
+      return false;
+    }
+  };
+  const pobierzOryginalKierowcy = async (d) => {
+    if (!d.oryginalPath) return;
+    const karta = window.open("", "_blank");
+    try {
+      const url = safeHref(await getDownloadURL(storageRef(storage, d.oryginalPath)));
+      if (karta) karta.location.href = url; else window.location.href = url;
+      logAction("read", "kierowcyDocs", { id: d.id, kierowcaId: d.kierowcaId, label: d.label, action: "oryginal-bez-znaku" });
+    } catch (e) {
+      karta?.close();
+      console.error("pobierzOryginalKierowcy", e);
+      showToast(`⚠️ Nie udało się otworzyć oryginału: ${e?.message || e}`);
+    }
+  };
+  // Usunięcie skanu NIE rusza terminu w kartotece — termin jest faktem o dokumencie, nie o pliku.
+  const deleteKierowcaDoc = async (d) => {
+    if (!window.confirm(`Usunąć skan „${d.label}”? Pliku nie da się odzyskać. Termin w kartotece zostaje bez zmian.`)) return;
+    try {
+      await deleteDoc(doc(db, "kierowcyDocs", d.id));
+      for (const sciezka of [d.storagePath, d.oryginalPath]) {
+        if (sciezka) { try { await deleteObject(storageRef(storage, sciezka)); } catch (e) { console.warn("kierowcyDocs: plik już nie istnieje", e); } }
+      }
+      logAction("delete", "kierowcyDocs", { id: d.id, kierowcaId: d.kierowcaId, label: d.label });
+      showToast("Skan usunięty");
+    } catch (e) {
+      console.error("deleteKierowcaDoc", e);
       showToast(`⚠️ Nie usunięto: ${e?.message || e}`);
     }
   };
@@ -4647,8 +4819,14 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
             );
           })()}
 
-          {tab === "kierowcy" && canSeeTab("kierowcy") && (() => {
-            // ── PANEL KIEROWCÓW — podgląd tankowań, dokumentów, statusów ──
+          {/* Dyspozytor: sama lista terminów dokumentów kierowców (decyzja usera 30.11.2026). */}
+          {tab === "kierowcy" && canSeeTab("kierowcy") && !isAdmin && (
+            <Suspense fallback={<div className="bg-white rounded-2xl border border-gray-100 p-8 text-center text-sm text-gray-500">Ładowanie terminów…</div>}>
+              <KierowcyPanel kierowcy={kierowcy} vehicles={vehicles} isAdmin={false} />
+            </Suspense>
+          )}
+          {tab === "kierowcy" && canSeeTab("kierowcy") && isAdmin && (() => {
+            // ── PANEL KIEROWCÓW — kartoteka i terminy + podgląd tankowań, dokumentów z trasy, statusów ──
             // Drivers list (from users with role kierowca + assigned vehicles)
             const drivers = appUsers.filter(u => u.role === "kierowca");
 
@@ -4681,6 +4859,7 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
 
                 {/* Filter bar */}
                 <div className="flex flex-wrap items-center gap-2 mb-4">
+                  {dkSection !== "kartoteka" && (
                   <select value={dkFilter} onChange={e => setDkFilter(e.target.value)}
                     className="px-3 py-2 border border-gray-200 rounded-lg text-sm bg-white" style={{minWidth:200}}>
                     <option value="all">Wszyscy kierowcy</option>
@@ -4688,10 +4867,11 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
                       <option key={d.email} value={d.email}>{d.displayName || d.name || d.email}</option>
                     ))}
                   </select>
+                  )}
 
                   {/* Section tabs */}
-                  <div className="flex gap-1 ml-auto">
-                    {[["tankowania","⛽ Tankowania"],["dokumenty","📄 Dokumenty"],["statusy","🚛 Statusy"]].map(([k,l]) => (
+                  <div className="flex flex-wrap gap-1 ml-auto">
+                    {[["kartoteka","🪪 Kartoteka i terminy"],["tankowania","⛽ Tankowania"],["dokumenty","📄 Dokumenty z trasy"],["statusy","🚛 Statusy"]].map(([k,l]) => (
                       <button key={k} onClick={() => setDkSection(k)}
                         className="px-3 py-2 rounded-lg text-sm font-medium transition-all"
                         style={{
@@ -4701,6 +4881,17 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
                     ))}
                   </div>
                 </div>
+
+                {/* ── KARTOTEKA I TERMINY (etap 1, XI.2026) ── */}
+                {dkSection === "kartoteka" && (
+                  <Suspense fallback={<div className="bg-white rounded-2xl border border-gray-100 p-8 text-center text-sm text-gray-500">Ładowanie kartoteki…</div>}>
+                    <KierowcyPanel kierowcy={kierowcy} docs={kierowcyDocs} vehicles={vehicles} isAdmin safeHref={safeHref}
+                      onZapiszKierowce={zapiszKierowce} onUstawTermin={ustawTerminKierowcy}
+                      onDodajDokumenty={addKierowcaDocs} onEdytujDokument={updateKierowcaDoc} onUsunDokument={deleteKierowcaDoc}
+                      onOryginal={pobierzOryginalKierowcy}
+                      onOtwarto={(d) => logAction("read", "kierowcyDocs", { id: d.id, kierowcaId: d.kierowcaId, label: d.label, action: "otwarcie" })} />
+                  </Suspense>
+                )}
 
                 {/* ── TANKOWANIA ── */}
                 {dkSection === "tankowania" && (
@@ -4999,7 +5190,7 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
             ...((isAdmin||isDyspozytor) ? [
               { id: "sprawy", label: "Sprawy", icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M9 3v6"/><line x1="7" y1="13" x2="12" y2="13"/><line x1="7" y1="17" x2="10" y2="17"/></svg> },
             ] : []),
-            ...(isAdmin ? [
+            ...(canSeeTab("kierowcy") ? [
               { id: "kierowcy", label: "Kierowcy", icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><circle cx="12" cy="12" r="10"/></svg> },
             ] : []),
             { id: "chat", label: "Czat", badge: chatUnreadCount || null, icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg> },
@@ -9892,6 +10083,7 @@ const ASSIGNABLE_TABS = [
   { id: "costs",      label: "Koszty",        icon: "💳" },
   { id: "paliwo",     label: "Paliwo",        icon: "⛽" },
   { id: "vehicles",  label: "Pojazdy",       icon: "🚚" },
+  { id: "kierowcy",  label: "Kierowcy — terminy", icon: "🧑‍✈️" },
   { id: "serwis",    label: "Serwis",        icon: "🔧" },
   { id: "rent",      label: "Rentowność",    icon: "📈" },
   { id: "analizy",   label: "Analizy",           icon: "📊" },
@@ -10322,7 +10514,7 @@ function UsersTab({ currentUid, showToast, vehicles }) {
   // Defaulty per rola (muszą być zgodne z DEFAULT_TABS_BY_ROLE w App)
   const DEFAULTS = {
     admin:      ["dashboard","frachty","fv","costs","vehicles","serwis","rent","analizy","docs","imi","sprawy","chat","gps"],
-    dyspozytor: ["dashboard","frachty","fv","costs","vehicles","serwis","rent","analizy","docs","imi","sprawy","chat","gps"],
+    dyspozytor: ["dashboard","frachty","fv","costs","vehicles","kierowcy","serwis","rent","analizy","docs","imi","sprawy","chat","gps"],
     kierowca:   ["driver"],
     podglad:    ["dashboard","frachty","vehicles","serwis","analizy","docs","imi","chat"],
   };
