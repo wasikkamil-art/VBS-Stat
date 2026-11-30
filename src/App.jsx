@@ -2487,8 +2487,8 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
     }
   };
   // AI czyta skan dokumentu kierowcy (plik idzie adresem ze Storage, jak dokumenty aut). Niczego nie
-  // zapisuje — wynik trafia do okna zatwierdzania. Paszport i dokument pobytowy NIE idą do odczytu
-  // (`czyCzytaAI`): to dokumenty tożsamości, a skan opuszcza naszą infrastrukturę.
+  // zapisuje — wynik trafia do okna zatwierdzania. Od 30.11.2026 czytane są też paszport i dokument
+  // pobytowy (decyzja usera); wyłącznik per rodzaj to `RODZAJE_BEZ_AI` w utils/odczytKierowcy.
   const odczytajSkanKierowcy = async (d) => {
     if (!czyCzytaAI(d)) throw new Error("tego rodzaju dokumentu nie wysyłamy do odczytu");
     logAction("read", "kierowcyDocs", { id: d.id, kierowcaId: d.kierowcaId, label: d.label, action: "odczyt-ai" });

@@ -5,12 +5,12 @@
 // okna, w którym admin poprawia daty i zaznacza, co ma wejść do kartoteki. Termin, który odczyt
 // by COFNĄŁ (data wcześniejsza niż wpisana), jest domyślnie odznaczony.
 //
-// PASZPORT i DOKUMENT POBYTOWY nie idą do AI: to dokumenty tożsamości, a skan wysyłany do odczytu
-// opuszcza naszą infrastrukturę (zewnętrzny dostawca modelu). User nie rozstrzygnął tego przed
-// etapem 2, więc wybrany jest wariant ostrożny — datę wpisuje się przy nich ręcznie.
+// PASZPORT i DOKUMENT POBYTOWY też idą do odczytu — decyzja usera z 30.11.2026 („Tak, też czytaj”),
+// podjęta ze świadomością, że skan trafia do zewnętrznego dostawcy modelu. Lista `RODZAJE_BEZ_AI`
+// zostaje jako wyłącznik: wpisanie tu rodzaju chowa przy nim przycisk odczytu.
 import { DOKUMENT, RODZAJ_INNE, poprawnaData } from "./kierowcy.js";
 
-export const RODZAJE_BEZ_AI = ["paszport", "pobyt"];
+export const RODZAJE_BEZ_AI = [];
 const CZYTELNY = /\.(pdf|jpe?g|png|webp)$/i;
 
 /** Czy przy tym skanie pokazujemy „Odczytaj dane". */
@@ -34,6 +34,12 @@ const WSKAZOWKI = {
 - waznyDo: data następnego badania albo data, do której orzeczenie jest ważne. dataWydania: data wydania orzeczenia.`,
   psychotesty: `To orzeczenie psychologiczne kierowcy (psychotesty).
 - waznyDo: data następnego badania albo data, do której orzeczenie jest ważne. dataWydania: data wydania orzeczenia.`,
+  paszport: `To paszport (strona z danymi osobowymi).
+- waznyDo: data ważności paszportu (Date of expiry). dataWydania: data wydania (Date of issue). numer: numer paszportu.
+- imię i nazwisko przepisz w wersji łacińskiej (jak w strefie MRZ albo w wierszu po angielsku).`,
+  pobyt: `To dokument pobytowy cudzoziemca w Polsce: karta pobytu, wiza (naklejka w paszporcie) albo decyzja o zezwoleniu na pobyt.
+- waznyDo: data, do której dokument uprawnia do pobytu (karta pobytu: „data upływu ważności”; wiza: „DO” / „UNTIL”).
+- dataWydania: data wydania (wiza: „OD” / „FROM”). numer: numer karty lub wizy.`,
   oswiadczenie: `To oświadczenie o powierzeniu wykonywania pracy cudzoziemcowi (wpisane do ewidencji urzędu pracy) albo zezwolenie na pracę.
 - waznyDo: KONIEC okresu, na który powierzono pracę / na który wydano zezwolenie. dataWydania: data wpisu do ewidencji lub wydania.
 - numer: numer wpisu / zezwolenia.`,

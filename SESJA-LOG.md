@@ -9059,3 +9059,8 @@ Plan całości (6 etapów) uzgodniony z userem tego dnia; zrobiony **tylko etap 
 - Każdy odczyt zostawia wpis w `auditLog` (`odczyt-ai`); skan z odczytem dostaje pole `odczytAi` (data).
 - Sprawdzone: logika skryptem (asercje); okno na atrapie z UDAWANĄ odpowiedzią AI (propozycja, zapis zatwierdzonych, błąd AI, Esc, zły dokument, obca osoba); lint 0 błędów, build zielony.
 - ❌ **Niesprawdzone**: prawdziwy odczyt przez AI — żadnego skanu kierowcy model jeszcze nie czytał (lokalnie nie ma `/api/claude`, a prawdziwych skanów nie mam). Jakość promptu na ukraińskich i białoruskich prawach jazdy jest nieznana. Front etapów 1–2 czeka na `git push` usera.
+
+## 2026-11-30 cd.6 — Panel kierowców: paszport i dokument pobytowy też czytane przez AI
+
+- User na pytanie wprost: „Tak, też czytaj”. `RODZAJE_BEZ_AI` jest teraz puste (zostaje jako wyłącznik per rodzaj), doszły wskazówki do promptu dla paszportu (MRZ, data ważności) i dokumentu pobytowego (karta pobytu / wiza „DO / UNTIL”).
+- Sprawdzone skryptem (asercje) + lint + build. ❌ Prawdziwego odczytu nadal nikt nie widział; front czeka na `git push`.
