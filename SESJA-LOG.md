@@ -9183,3 +9183,9 @@ Plan całości (6 etapów) uzgodniony z userem tego dnia; zrobiony **tylko etap 
 - Skutek dla prawa jazdy: z przodu i tyłu razem wychodzi jeden wpis, termin = wcześniejsza z dat (kat. C/CE), a kod 95 z tyłu trafia do swojego terminu — bez ręcznego zaznaczania „cofającej” daty.
 - Sprawdzone: skrypt z asercjami (w tym układ 7 zdjęć usera: 4 dokumenty); atrapa z UDAWANYM grupowaniem — 5 zdjęć → 3 dokumenty, zapis połączonego jako PDF, „rozdziel”, błąd grupowania; `zlozPdfZeZdjec` daje poprawny 2-stronicowy PDF (strony wyrenderowane czytnikiem z aplikacji). Lint 0 błędów, build zielony.
 - ❌ Niesprawdzone: czy PRAWDZIWE AI dobrze paruje przód z tyłem (zwłaszcza tyły bez nazwiska) — to pokaże dopiero pierwsze wgranie na produkcji. Commit bez pusha.
+
+## 2026-11-30 cd.23 — Pierwsze prawdziwe wgranie zdjęć z iPhone'a + doprecyzowanie karty kwalifikacji
+
+- Dziennik: 15:05 wpis `rozpoznanie-ai-wiele` dla dwóch plików HEIC — czyli na produkcji konwersja HEIC → JPG przeszła, zapytanie doszło do AI, a pliki tymczasowe zniknęły (w Storage 0 `tmp_*`): poprawka HEIC i reguła kasowania **potwierdzone na żywo**. Niczego nie zapisano (user zamknął okno albo nie zatwierdził); odpowiedzi AI nie widzę — nie jest nigdzie zapisywana.
+- Te dwa zdjęcia (karta kwalifikacji kierowcy Lukashchuka, przód i tył) wgrano na kartę **Tepera** — okno powinno było pokazać ostrzeżenie o innym nazwisku.
+- Prompt: przy „kod 95” dopisane, że karta kwalifikacji kierowcy wygląda jak prawo jazdy, ale nim nie jest, oraz że numer karty to pole 5b (5a to numer prawa jazdy). Commit bez pusha.

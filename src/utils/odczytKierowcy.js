@@ -26,7 +26,9 @@ const WSKAZOWKI = {
 - kod95Do: data przy kodzie 95 w kolumnie 12 rewersu (zapis np. „95(12.05.2029)” albo „95.12.05.2029”). null, gdy kodu 95 nie ma lub nie widać.
 - dataWydania: pole 4a. numer: pole 5.`,
   kod95: `To dokument potwierdzający kwalifikację zawodową kierowcy (kod 95): karta kwalifikacji kierowcy, świadectwo kwalifikacji zawodowej albo prawo jazdy z wpisem 95.
-- waznyDo: data, do której kwalifikacja jest ważna (przy karcie: pole 4b; przy prawie jazdy: data przy kodzie 95 w kolumnie 12).`,
+- waznyDo: data, do której kwalifikacja jest ważna (przy karcie: pole 4b; przy prawie jazdy: data przy kodzie 95 w kolumnie 12).
+- Karta kwalifikacji kierowcy wygląda jak prawo jazdy (ten sam układ pól 1–9), ale ma nagłówek „KARTA KWALIFIKACJI KIEROWCY”; na rewersie przy kategoriach stoi „95.dd.mm.rrrr”. To rodzaj "kod95", NIE "prawoJazdy".
+- numer: pole 5b (numer karty, np. DQC/…); pole 5a to numer prawa jazdy — nie przepisuj go jako numeru karty. dataWydania: pole 4a.`,
   kartaKierowcy: `To karta kierowcy do tachografu cyfrowego.
 - waznyDo: pole 4b (data ważności karty). dataWydania: pole 4a.
 - numer: numer karty — pole 5a / 5b, 16 znaków, przepisz dokładnie.`,
