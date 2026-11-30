@@ -9001,3 +9001,13 @@ nadrzędną, ale tam, gdzie karty nie było, dopisywał do sum pracę z GPS / ra
 - Księgowa potwierdziła brutto (identyczne z korektą cd.4). Na prośbę usera nowy plik `Stawka_godzinowa_kierowcy_IX-X_2026.xlsx` (root + `~/Downloads`): same godziny z kart, brutto ze składkami, składki zleceniobiorcy (poz. 2 rachunku), netto z przelewu, brutto/h i netto/h, różnica do 31,40 zł.
 - Wyniki brutto/h · netto/h: Omelianiuk X 57,17 · 44,94; Kolabu IX 34,66 · 27,72, X 37,55 · 29,21; Lukashchuk IX 34,27 · 26,71, X 34,34 · 26,66. Wszyscy powyżej 31,40 zł brutto.
 - Plik z gotowością (`Raport_czas_pracy_kierowcy_IX-X_2026.xlsx`) zostaje obok — user wybiera, który idzie do księgowej. Oba nieotwierane w Excelu.
+
+## 2026-11-30 — Zestawienie wynagrodzeń kierowców IX–X do druku (PDF)
+
+- User ma już przygotowane umowy (zapisy o premii uznaniowej i gotowości — projekt z 27.11) i poprosił o **zestawienie wynagrodzeń do druku**.
+- Plik `Zestawienie_wynagrodzen_kierowcy_IX-X_2026.pdf` (repo root, niecommitowany + kopia w Pobranych): str. 1 pozioma — tabela zbiorcza z miejscem na podpisy; str. 2–6 pionowe — ewidencja dzienna z karty per kierowca/miesiąc jako załącznik.
+- Kwoty jak w Excelu z 27.11 (brutto = poz. 3 + poz. 2 rachunku, potwierdzone przez księgową). Razem 5 rachunków: 652:41 z karty + 136:30 gotowości = 789:11; brutto 24 780,40 zł, składki zleceniobiorcy 2 790,29 zł, netto 19 400,00 zł.
+- Nazwiska w pisowni z rachunków (Kolabau, Lukashchuk), numery umów UZ/2026/2, /4, /5. Bez PESEL-i i adresów.
+- Nazwa kolumny: „Gotowość do świadczenia usług" (nie „do pracy").
+- Skrypt: scratchpad `zestawienie_druk.mjs` (dane z `dane_xlsx.json`, zrzut z 25.11).
+- **Niezweryfikowane / otwarte**: wydruku na papierze nie widziałem (sprawdzone tylko obrazki stron); gotowość nadal nie ma pokrycia w karcie i nie jest rozpisana na dni; stary `Raport_czas_pracy_kierowcy_IX-X_2026.pdf` jest nieaktualny (szacunek jak dla etatu) — nie wysyłać.
