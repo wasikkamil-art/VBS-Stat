@@ -340,10 +340,10 @@ function PolaOdczytu({ propozycja, w, setW }) {
                     {w.nrKarty && (
                       <li className="px-3 py-2.5">
                         <label className="flex items-center gap-2 text-sm text-gray-900">
-                          <input type="checkbox" checked={w.nrKarty.zaznacz} onChange={e => setW(p => ({ ...p, nrKarty: { ...p.nrKarty, zaznacz: e.target.checked } }))} className="w-4 h-4" />
+                          <input type="checkbox" checked={w.nrKarty.zaznacz} disabled={w.nrKarty.zly} onChange={e => setW(p => ({ ...p, nrKarty: { ...p.nrKarty, zaznacz: e.target.checked } }))} className="w-4 h-4" />
                           Numer karty kierowcy: <b>{w.nrKarty.nowy}</b>
                         </label>
-                        <p className="text-xs text-gray-500 mt-1 ml-6">{w.nrKarty.obecny ? `w kartotece: ${w.nrKarty.obecny}` : "w kartotece brak numeru"}</p>
+                        <p className="text-xs text-gray-500 mt-1 ml-6">{w.nrKarty.obecny ? `w kartotece: ${w.nrKarty.obecny}` : "w kartotece brak numeru"}{w.nrKarty.zly ? " · odczytany numer nie ma 16 znaków, więc nie da się go zapisać w kartotece" : ""}</p>
                       </li>
                     )}
                   </ul>

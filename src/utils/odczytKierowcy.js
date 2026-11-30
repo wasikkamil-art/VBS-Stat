@@ -20,18 +20,29 @@ export function czyCzytaAI(d) {
 }
 
 const WSKAZOWKI = {
-  prawoJazdy: `To prawo jazdy (wzór unijny albo zagraniczny).
-- waznyDo: data ważności DOKUMENTU — pole 4b (awers). Jeśli w 4b jest kreska lub „bezterminowo”, ustaw bezterminowo=true.
-- kategoriaDo: NAJWCZEŚNIEJSZA data ważności kategorii C, CE, C1 lub C1E z tabeli na rewersie (kolumna 11). null, gdy rewersu nie widać.
-- kod95Do: data przy kodzie 95 w kolumnie 12 rewersu (zapis np. „95(12.05.2029)” albo „95.12.05.2029”). null, gdy kodu 95 nie ma lub nie widać.
-- dataWydania: pole 4a. numer: pole 5.`,
+  // Doprecyzowane 30.11.2026 po pierwszym prawdziwym odczycie: AI wzięło z rewersu datę „01.06.31” jako 2026 r.
+  // i wyszła ważność wcześniejsza niż data wydania. Stąd dokładny opis pól i kolumn oraz zapis roku dwiema cyframi.
+  prawoJazdy: `To prawo jazdy (wzór unijny albo zagraniczny). Czytaj je TAK:
+AWERS (strona ze zdjęciem):
+- pole 4a = DATA WYDANIA dokumentu → "dataWydania". To NIGDY nie jest data ważności.
+- pole 4b = DATA WAŻNOŚCI dokumentu → "waznyDo". Jeśli w 4b jest kreska lub „bezterminowo”, ustaw bezterminowo=true.
+- pole 4c = organ wydający, 4d = numer PESEL (nie przepisuj), 5 = numer prawa jazdy → "numer".
+REWERS (tabela kategorii; bywa sfotografowana OBRÓCONA o 90° — obróć ją w myślach):
+- kolumna 9 = kategoria (AM, A1, A2, A, B1, B, C1, C, D1, D, BE, C1E, CE, D1E, DE, T),
+- kolumna 10 = „ważne OD” — data uzyskania kategorii. NIE używaj jej nigdzie.
+- kolumna 11 = „ważne DO” — data ważności kategorii,
+- kolumna 12 = ograniczenia i kody; kod 95 ma postać „95.DD.MM.RRRR” albo „95(DD.MM.RRRR)”.
+- Daty w kolumnach 10 i 11 mają rok DWIEMA cyframi: „01.06.31” to 1 czerwca 2031 (DD.MM.RR → 20RR), a nie rok 2026 ani 2001.
+- "kategoriaDo" = NAJWCZEŚNIEJSZA data z KOLUMNY 11 dla kategorii C1, C, C1E lub CE. null, gdy rewersu nie widać albo tych kategorii nie ma.
+- "kod95Do" = data z kodu 95 w kolumnie 12 (przy kategoriach C1, C, C1E, CE). null, gdy kodu 95 nie ma lub nie widać.
+KONTROLA: "waznyDo", "kategoriaDo" i "kod95Do" muszą być PÓŹNIEJSZE niż "dataWydania". Jeśli któraś wychodzi wcześniejsza — źle odczytałeś pole albo rok; przeczytaj jeszcze raz, a gdy nadal nie masz pewności, zwróć null.`,
   kod95: `To dokument potwierdzający kwalifikację zawodową kierowcy (kod 95): karta kwalifikacji kierowcy, świadectwo kwalifikacji zawodowej albo prawo jazdy z wpisem 95.
 - waznyDo: data, do której kwalifikacja jest ważna (przy karcie: pole 4b; przy prawie jazdy: data przy kodzie 95 w kolumnie 12).
 - Karta kwalifikacji kierowcy wygląda jak prawo jazdy (ten sam układ pól 1–9), ale ma nagłówek „KARTA KWALIFIKACJI KIEROWCY”; na rewersie przy kategoriach stoi „95.dd.mm.rrrr”. To rodzaj "kod95", NIE "prawoJazdy".
 - numer: pole 5b (numer karty, np. DQC/…); pole 5a to numer prawa jazdy — nie przepisuj go jako numeru karty. dataWydania: pole 4a.`,
   kartaKierowcy: `To karta kierowcy do tachografu cyfrowego.
-- waznyDo: pole 4b (data ważności karty). dataWydania: pole 4a.
-- numer: numer karty — pole 5a / 5b, 16 znaków, przepisz dokładnie.`,
+- waznyDo: pole 4b (data ważności karty). dataWydania: pole 4a (początek ważności) — to NIE jest data ważności.
+- numer: numer KARTY — pole 5b, dokładnie 16 znaków (cyfry i litery); przepisz znak po znaku i policz, czy jest 16. Pole 5a to numer prawa jazdy, 4d to PESEL — nie przepisuj ich jako numeru karty.`,
   badania: `To orzeczenie lekarskie kierowcy (badania do celów kierowania pojazdami / wykonywania pracy na stanowisku kierowcy).
 - waznyDo: data następnego badania albo data, do której orzeczenie jest ważne. dataWydania: data wydania orzeczenia.`,
   psychotesty: `To orzeczenie psychologiczne kierowcy (psychotesty).
@@ -126,16 +137,26 @@ export function propozycjaZOdczytu(k, d, dane) {
   const osoba = `${tekst(o.imie)} ${tekst(o.nazwisko)}`.trim();
   if (czyTaOsoba(k, o) === false) ostrzezenia.push(`Na dokumencie jest „${osoba}”, a to kartoteka kierowcy „${`${k.imie || ""} ${k.nazwisko || ""}`.trim()}”. Sprawdź, czy skan trafił do właściwej osoby.`);
 
-  const wazny = data(o.waznyDo);
+  // Bezpiecznik niezależny od AI: data ważności wcześniejsza niż data wydania to błąd odczytu (pomylone pole
+  // albo rok) — takiej daty nie proponujemy wcale, tylko mówimy o tym wprost. Realny przypadek z 30.11.2026:
+  // prawo jazdy wydane 23.07.2026 dostało „ważność kategorii” 01.06.2026 i wyszło jako przeterminowane.
+  const wydany = data(o.dataWydania);
+  const poWydaniu = (surowa, nazwa) => {
+    const x = data(surowa);
+    if (!x || !wydany || x > wydany) return x;
+    ostrzezenia.push(`Odczytana ${nazwa} (${x.split("-").reverse().join(".")}) jest wcześniejsza niż data wydania dokumentu (${wydany.split("-").reverse().join(".")}) — to błąd odczytu, pominąłem ją. Wpisz właściwą datę z dokumentu.`);
+    return "";
+  };
+  const wazny = poWydaniu(o.waznyDo, "data ważności");
   const bezterminowo = o.bezterminowo === true && !wazny;
   const terminy = [];
   if (d.kind === "prawoJazdy") {
     // Dla kierowcy zawodowego liczy się wcześniejsza z dwóch dat: ważność blankietu i ważność kat. C/CE.
-    const kat = data(o.kategoriaDo);
+    const kat = poWydaniu(o.kategoriaDo, "ważność kategorii C/CE");
     const daty = [wazny, kat].filter(Boolean).sort();
     if (daty.length) terminy.push(termin(k, "prawoJazdy", daty[0], wazny && kat && wazny !== kat ? `dokument do ${wazny.split("-").reverse().join(".")}, kategoria C/CE do ${kat.split("-").reverse().join(".")} — przyjęta wcześniejsza` : kat && !wazny ? "ważność kategorii C/CE" : ""));
     else if (bezterminowo) terminy.push(termin(k, "prawoJazdy", "bezterminowo", "dokument bezterminowy"));
-    const k95 = data(o.kod95Do);
+    const k95 = poWydaniu(o.kod95Do, "ważność kodu 95");
     if (k95) terminy.push(termin(k, "kod95", k95, "wpis 95 na prawie jazdy"));
   } else if (d.kind === RODZAJ_INNE.id) { /* „Inny dokument” nie ma pilnowanego terminu */ }
   else if (wazny) terminy.push(termin(k, d.kind, wazny));
@@ -144,11 +165,16 @@ export function propozycjaZOdczytu(k, d, dane) {
 
   const numer = tekst(o.numer);
   let nrKarty = null;
+  // Numer karty kierowcy ma zawsze 16 znaków — krótszy lub dłuższy to zgubiona albo dopisana cyfra przy odczycie.
+  if (d.kind === "kartaKierowcy" && numer && numer.replace(/\s+/g, "").length !== 16) ostrzezenia.push(`Odczytany numer karty kierowcy ma ${numer.replace(/\s+/g, "").length} znaków, a powinien mieć 16 — sprawdź go z kartą (pole 5b) i popraw w polu „Numer”.`);
   if (d.kind === "kartaKierowcy" && numer) {
     const nowy = numer.replace(/\s+/g, "").toUpperCase();
     const obecny = tekst(k?.nrKarty).replace(/\s+/g, "").toUpperCase();
     if (nowy !== obecny) {
-      nrKarty = { obecny: tekst(k?.nrKarty), nowy, zaznacz: !obecny };
+      // Numer o złej długości nie może trafić do kartoteki — po nim łączymy pliki z tachografu (30.11.2026:
+      // odczyt zgubił cyfrę, a zaznaczone pole nadpisało dobry numer).
+      const zly = nowy.length !== 16;
+      nrKarty = { obecny: tekst(k?.nrKarty), nowy, zaznacz: !obecny && !zly, zly };
       if (obecny) ostrzezenia.push(`Numer karty na skanie (${nowy}) różni się od numeru w kartotece (${obecny}). Po tym numerze łączymy pliki z tachografu — zmieniaj tylko, gdy kierowca dostał nową kartę.`);
     }
   }
@@ -169,7 +195,7 @@ export function zapisZOdczytu(wybor) {
   return {
     opis: { number: tekst(wybor.opis?.number), issueDate: data(wybor.opis?.issueDate), expiryDate: data(wybor.opis?.expiryDate) },
     terminy,
-    nrKarty: wybor.nrKarty?.zaznacz && tekst(wybor.nrKarty.nowy) ? tekst(wybor.nrKarty.nowy).toUpperCase() : "",
+    nrKarty: wybor.nrKarty?.zaznacz && tekst(wybor.nrKarty.nowy).replace(/\s+/g, "").length === 16 ? tekst(wybor.nrKarty.nowy).replace(/\s+/g, "").toUpperCase() : "",
   };
 }
 
