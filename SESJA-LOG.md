@@ -9196,3 +9196,10 @@ Plan całości (6 etapów) uzgodniony z userem tego dnia; zrobiony **tylko etap 
 - Zmiana samej ETYKIETY rodzaju `kod95` (identyfikator i dane bez zmian): `src/utils/kierowcy.js`, pozycja we wzorcu listy przyjęcia, kopia nazw w `functions/lib/terminyFloty.js`. Funkcja `terminyFlotyMail` wdrożona ponownie, żeby mail używał tej samej nazwy.
 - Uwaga merytoryczna przekazana userowi: „karta kwalifikacji kierowcy” (kod 95) i „karta kierowcy” (do tachografu) to dwa różne dokumenty i w panelu zostają dwiema osobnymi pozycjami. Ten sam termin zasila też wpis 95 z prawa jazdy u kierowców, którzy osobnej karty nie mają (np. Omelianiuk).
 - Testy, lint, build zielone. Commit bez pusha. Nadal nie wiem, czy AI połączyło obie strony w jeden dokument i jaką datę podało — user tego nie napisał.
+
+## 2026-11-30 cd.25 — Dokument sam podpowiada właściwego kierowcę (po nazwisku)
+
+- User potwierdził pierwszy pełny odczyt na produkcji: dwa zdjęcia HEIC z iPhone'a → AI **połączyło obie strony w jeden dokument**, rodzaj i data 01.10.2029 poprawne. Tym samym potwierdzone na żywo: konwersja HEIC, grupowanie stron, kasowanie plików tymczasowych. Dokument nie został zapisany — user zorientował się, że otworzył kartę Tepera zamiast Lukashchuka.
+- **Zmiana**: okno „Wgraj dokument” ma pole „Zapisz u kierowcy”. Gdy nazwisko z dokumentu nie pasuje do otwartej karty, a pasuje do DOKŁADNIE jednego kierowcy z kartoteki, okno domyślnie wybiera tamtego i pisze to wprost („Ten dokument jest na nazwisko … — zapisze się u …”). Terminy przeliczają się dla wybranego kierowcy. Zapis nadal dopiero po zatwierdzeniu.
+- Dopasowanie (`czyTaOsoba`, `kierowcaZDokumentu`): liczy się nazwisko (pierwsze 4 litery po ujednoliceniu w→v, y→i — Kolabu/Kolabau, Iwansky/Ivanskyy); samo imię nie wystarcza (dwóch Volodymyrów); przy dwóch pasujących albo żadnym — zostaje otwarta karta i zwykłe ostrzeżenie.
+- Sprawdzone: skrypt z asercjami na pięciu prawdziwych nazwiskach; atrapa (podpowiedź innego kierowcy i zapis u niego, własna karta bez ostrzeżenia, ręczna zmiana kierowcy, obce nazwisko). Lint 0 błędów, build zielony. ❌ Na produkcji niesprawdzone; commit bez pusha.

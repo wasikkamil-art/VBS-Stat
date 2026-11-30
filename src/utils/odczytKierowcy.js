@@ -74,16 +74,33 @@ const data = (x) => {
 const tekst = (x) => (x == null ? "" : String(x).trim());
 const bezOgonkow = (s) => tekst(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/ł/g, "l").replace(/[^a-z ]/g, " ");
 
+// Nazwiska bywają transliterowane różnie (Kolabu / Kolabau, Lukashuchuk / Lukashchuk, Iwansky / Ivanskyy),
+// więc porównujemy pierwsze 4 litery po ujednoliceniu w→v i y→i.
+const rdzen = (x) => bezOgonkow(x).replace(/w/g, "v").replace(/y/g, "i").split(/\s+/).filter(w => w.length >= 3).map(w => w.slice(0, 4));
+const wspolne = (a, b) => a.some(x => b.includes(x));
+
 /**
- * Czy osoba z dokumentu wygląda na tego kierowcę. Nazwiska bywają transliterowane różnie
- * (Kolabu / Kolabau, Lukashuchuk / Lukashchuk), więc porównujemy pierwsze 4 litery imienia
- * lub nazwiska. Zwraca true / false, a null gdy nie ma czego porównać. Służy TYLKO do ostrzeżenia.
+ * Czy osoba z dokumentu wygląda na tego kierowcę. Liczy się NAZWISKO; samo imię rozstrzyga tylko wtedy, gdy
+ * nazwiska po którejś stronie brak (dwóch kierowców ma to samo imię — imię nie wystarcza).
+ * Zwraca true / false, a null gdy nie ma czego porównać. Służy do ostrzeżenia i do podpowiedzi właściwego kierowcy.
  */
 export function czyTaOsoba(k, dane) {
-  const zDok = bezOgonkow(`${dane?.imie || ""} ${dane?.nazwisko || ""}`).split(/\s+/).filter(w => w.length >= 3);
-  const zKart = bezOgonkow(`${k?.imie || ""} ${k?.nazwisko || ""}`).split(/\s+/).filter(w => w.length >= 3);
-  if (!zDok.length || !zKart.length) return null;
-  return zKart.some(a => zDok.some(b => a.slice(0, 4) === b.slice(0, 4)));
+  const nazwD = rdzen(dane?.nazwisko), nazwK = rdzen(k?.nazwisko);
+  if (nazwD.length && nazwK.length) return wspolne(nazwD, nazwK) || wspolne(nazwD, rdzen(k?.imie)) && wspolne(rdzen(dane?.imie), nazwK);   // także zamienione pola imię/nazwisko
+  const calyD = rdzen(`${dane?.imie || ""} ${dane?.nazwisko || ""}`), calyK = rdzen(`${k?.imie || ""} ${k?.nazwisko || ""}`);
+  if (!calyD.length || !calyK.length) return null;
+  return wspolne(calyD, calyK);
+}
+
+/**
+ * Czyj to dokument: kierowca z kartoteki, do którego pasuje nazwisko z dokumentu. Zwraca kierowcę tylko wtedy,
+ * gdy pasuje DOKŁADNIE jeden (przy dwóch pasujących nie zgadujemy). Kierowcy „zakończeni” też się liczą —
+ * dokument dawnego kierowcy nie może trafić do obecnego.
+ */
+export function kierowcaZDokumentu(kierowcy = [], dane) {
+  if (!rdzen(dane?.nazwisko).length) return null;
+  const pasuja = kierowcy.filter(k => rdzen(k.nazwisko).length && czyTaOsoba(k, dane) === true);
+  return pasuja.length === 1 ? pasuja[0] : null;
 }
 
 // Jeden termin do zatwierdzenia. Zaznaczony domyślnie, gdy kartoteka jest pusta albo odczyt jest

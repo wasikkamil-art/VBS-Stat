@@ -16,7 +16,7 @@ import {
   BEZTERMINOWO, RODZAJE_SKANOW, DOKUMENT, GRUPY_DOKUMENTOW, RODZAJ_INNE, STATUSY, STATUS,
   KRAJE, nazwaKierowcy, pustyKierowca, bladKierowcy, autoKierowcy, terminyKierowcy, terminyWszystkich, licznikiTerminow,
 } from "../utils/kierowcy";
-import { RODZAJ_UMOWA, czyCzytaAI, propozycjaZOdczytu, zapisZOdczytu, rodzajZRozpoznania, umowaZRozpoznania, opisNowegoSkanu, dokumentyZGrupowania } from "../utils/odczytKierowcy";
+import { RODZAJ_UMOWA, czyCzytaAI, propozycjaZOdczytu, zapisZOdczytu, rodzajZRozpoznania, umowaZRozpoznania, opisNowegoSkanu, dokumentyZGrupowania, czyTaOsoba, kierowcaZDokumentu } from "../utils/odczytKierowcy";
 import { zlozPdfZeZdjec, czyZdjecie } from "../utils/zlozPdf";
 import {
   KIND_UMOWA, RODZAJE_UMOW, pustaUmowa, bladUmowy, nazwaUmowy, okresUmowy, stanUmowy, dniDoKonca,
@@ -609,9 +609,15 @@ function FormularzNowegoSkanu({ k, rodzaj, dane, nazwaPliku, onZapisz, onAnuluj 
  * gdzie ma trafić — skan z terminem albo umowa. Rodzaj da się poprawić ręcznie. Plik zapisuje się dopiero po
  * zatwierdzeniu; „Nie zapisuj” niczego nie zostawia. `pozycja`: { klucz, plik, stan: "czytam" | "gotowe" | "blad", dane?, blad? }.
  */
-function OknoDokumentu({ k, pozycja, zostalo, onZapiszSkan, onZapiszUmowe, onRozdziel, onClose }) {
+function OknoDokumentu({ k: otwarty, kierowcy, pozycja, zostalo, onZapiszSkan, onZapiszUmowe, onRozdziel, onClose }) {
   const { pliki, stan, dane } = pozycja;
   const [rodzaj, setRodzaj] = useState(() => (stan === "gotowe" ? rodzajZRozpoznania(dane) : ""));
+  // U KOGO zapisać: domyślnie kierowca, którego karta jest otwarta. Gdy dokument jest na inne nazwisko i pasuje
+  // do dokładnie jednego kierowcy z kartoteki, podpowiadamy tamtego (user 30.11.2026 omyłkowo wgrywał dokument
+  // Lukashchuka na karcie Tepera). Wybór widać w oknie i da się go zmienić; zapis i tak dopiero po zatwierdzeniu.
+  const wlasciwy = stan === "gotowe" && czyTaOsoba(otwarty, dane) === false ? kierowcaZDokumentu(kierowcy, dane) : null;
+  const [celId, setCelId] = useState(wlasciwy?.id || otwarty.id);
+  const k = kierowcy.find(x => x.id === celId) || otwarty;
   const [bladPliku, setBladPliku] = useState("");
   useEffect(() => {
     const klawisz = (e) => { if (e.key === "Escape") onClose(); };
@@ -649,6 +655,18 @@ function OknoDokumentu({ k, pozycja, zostalo, onZapiszSkan, onZapiszUmowe, onRoz
                   <button type="button" onClick={onRozdziel} className="mt-1 text-xs font-semibold underline underline-offset-2">To osobne dokumenty — rozdziel</button>
                 </div>
               )}
+              {wlasciwy && (
+                <p role="alert" className="mb-4 rounded-lg border px-3 py-2 text-sm" style={{ background: "#fffbeb", borderColor: "#fde68a", color: "#78350f" }}>
+                  Ten dokument jest na nazwisko <b>{`${dane.imie || ""} ${dane.nazwisko || ""}`.trim()}</b>, a otwarta jest karta kierowcy {nazwaKierowcy(otwarty)}. Zapisze się u kierowcy <b>{nazwaKierowcy(k)}</b> — zmień poniżej, jeśli ma być inaczej.
+                </p>
+              )}
+              {kierowcy.length > 1 && (
+                <label className="block text-xs text-gray-600 mb-4">Zapisz u kierowcy
+                  <select value={celId} onChange={e => setCelId(e.target.value)} className={POLE}>
+                    {[...kierowcy].sort((a, b) => nazwaKierowcy(a).localeCompare(nazwaKierowcy(b), "pl")).map(x => <option key={x.id} value={x.id}>{nazwaKierowcy(x)}{x.id === otwarty.id ? " (otwarta karta)" : ""}</option>)}
+                  </select>
+                </label>
+              )}
               <label className="block text-xs text-gray-600 mb-4">{stan === "gotowe" ? "Rozpoznano jako — popraw, jeśli to coś innego" : "Co to za dokument"}
                 <select value={rodzaj} onChange={e => setRodzaj(e.target.value)} className={POLE}>
                   {!rodzaj && <option value="">— wybierz —</option>}
@@ -660,7 +678,7 @@ function OknoDokumentu({ k, pozycja, zostalo, onZapiszSkan, onZapiszUmowe, onRoz
                 <FormularzUmowy u={null} plikStaly={pliki[0]} poczatkowe={dane ? umowaZOdczytu(umowaZRozpoznania(dane)) : null} onZapisz={zapiszUmowe} onAnuluj={onClose} />
               )}
               {rodzaj && rodzaj !== RODZAJ_UMOWA && (
-                <FormularzNowegoSkanu key={rodzaj} k={k} rodzaj={rodzaj} dane={dane || null} nazwaPliku={pliki[0].name} onZapisz={zapiszSkan} onAnuluj={onClose} />
+                <FormularzNowegoSkanu key={`${rodzaj}-${k.id}`} k={k} rodzaj={rodzaj} dane={dane || null} nazwaPliku={pliki[0].name} onZapisz={zapiszSkan} onAnuluj={onClose} />
               )}
             </>
           )}
@@ -679,7 +697,7 @@ function Fakt({ etykieta, children }) {
   );
 }
 
-function KartaKierowcy({ k, docs, auto, dzis, pozostali, onZapiszKierowce, onUstawTermin, onRozpoznaj, onRozpoznajWiele, onZapiszNowySkan, onEdytujDokument, onUsunDokument, onOryginal, onOtwarto, onOdczytaj, onZapiszOdczyt, onZapiszUmowe, onOdczytajUmowe, listy, uzytkownik, onZapiszListe, safeHref }) {
+function KartaKierowcy({ k, docs, auto, dzis, pozostali, wszyscy, onZapiszKierowce, onUstawTermin, onRozpoznaj, onRozpoznajWiele, onZapiszNowySkan, onEdytujDokument, onUsunDokument, onOryginal, onOtwarto, onOdczytaj, onZapiszOdczyt, onZapiszUmowe, onOdczytajUmowe, listy, uzytkownik, onZapiszListe, safeHref }) {
   const [edycja, setEdycja] = useState(false);
   const [odczyt, setOdczyt] = useState(null);
   // Umowy leżą w tej samej kolekcji co skany (rodzaj `umowa`), ale mają własną sekcję.
@@ -755,7 +773,7 @@ function KartaKierowcy({ k, docs, auto, dzis, pozostali, onZapiszKierowce, onUst
   return (
     <div className="bg-white rounded-2xl border border-gray-100 overflow-hidden">
       {kolejka[0] && (
-        <OknoDokumentu key={`${kolejka[0].klucz}-${kolejka[0].stan}`} k={k} pozycja={kolejka[0]} zostalo={kolejka.length - 1}
+        <OknoDokumentu key={`${kolejka[0].klucz}-${kolejka[0].stan}`} k={k} kierowcy={wszyscy} pozycja={kolejka[0]} zostalo={kolejka.length - 1}
           onZapiszSkan={onZapiszNowySkan} onZapiszUmowe={onZapiszUmowe} onRozdziel={rozdziel} onClose={nastepnyPlik} />
       )}
       {odczyt && <OknoOdczytu key={`${odczyt.doc.id}-${odczyt.stan}`} odczyt={odczyt} onZapisz={(d, zapis) => onZapiszOdczyt(k, d, zapis)} onPonow={czytaj} onClose={() => setOdczyt(null)} />}
@@ -911,7 +929,7 @@ export default function KierowcyPanel({ kierowcy = [], docs = [], vehicles = [],
           </div>
         ) : aktywny ? (
           <KartaKierowcy key={aktywny.id} k={aktywny} docs={docsWg[aktywny.id] || []} auto={autoKierowcy(aktywny, vehicles)} dzis={teraz}
-            pozostali={kierowcy.filter(x => x.id !== aktywny.id)}
+            pozostali={kierowcy.filter(x => x.id !== aktywny.id)} wszyscy={kierowcy}
             onZapiszKierowce={onZapiszKierowce} onUstawTermin={onUstawTermin} onRozpoznaj={onRozpoznaj} onRozpoznajWiele={onRozpoznajWiele} onZapiszNowySkan={onZapiszNowySkan}
             onEdytujDokument={onEdytujDokument} onUsunDokument={onUsunDokument} onOryginal={onOryginal} onOtwarto={onOtwarto}
             onOdczytaj={onOdczytaj} onZapiszOdczyt={onZapiszOdczyt} onZapiszUmowe={onZapiszUmowe} onOdczytajUmowe={onOdczytajUmowe}
