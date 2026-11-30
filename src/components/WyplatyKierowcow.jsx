@@ -16,6 +16,7 @@ import {
   wierszZestawienia, sumyZestawienia, wspolnaStawka,
 } from "../utils/wyplatyKierowcow";
 import { nazwaUmowy, okresUmowy } from "../utils/umowyKierowcy";
+import { pobierzPdfZestawienia } from "../utils/wyplatyPdf";
 
 const PIERWSZY_MIESIAC = "2026-09";
 const CIEMNY = { background: "#111827" };
@@ -83,7 +84,7 @@ const TH = "py-2 pr-3 text-left text-xs font-semibold text-gray-500 uppercase tr
 const TD = "py-2 pr-3 whitespace-nowrap";
 const NUM = `${TD} text-right tabular-nums`;
 
-export default function WyplatyKierowcow({ kierowcy = [], docs = [], wyplaty = [], pobierz, onZapisz, teraz }) {
+export default function WyplatyKierowcow({ kierowcy = [], docs = [], wyplaty = [], pobierz, onZapisz, onPobranoPdf, teraz }) {
   const now = useMemo(() => teraz || new Date(), [teraz]);
   const miesiace = useMemo(() => listaMiesiecy(PIERWSZY_MIESIAC, now), [now]);
   // Wypłaty rozlicza się po zamknięciu miesiąca, więc startujemy od poprzedniego.
@@ -123,6 +124,25 @@ export default function WyplatyKierowcow({ kierowcy = [], docs = [], wyplaty = [
   const stawka = wspolnaStawka(zlecenia);
   const doDruku = zlecenia.filter(w => w.umowa);
   const zalaczniki = doDruku.filter(w => w.raport && !w.bezUslug);
+
+  // PDF do wysłania (user, 30.11.2026) — ten sam układ co wydruk; powstaje w przeglądarce, nic nie idzie na serwer.
+  const [pdf, setPdf] = useState({ stan: "" });
+  const pobierzPdf = async () => {
+    setPdf({ stan: "tworze" });
+    try {
+      let logo = null;
+      try {
+        const obraz = await (await fetch("/app-fleetstat.png")).blob();
+        logo = await new Promise((ok, zle) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = zle; r.readAsDataURL(obraz); });
+      } catch (e) { console.warn("zestawienie PDF: bez logo", e); }
+      await pobierzPdfZestawienia({ miesiac, wiersze: doDruku, sumy, stawka, sporzadzono: now.toLocaleDateString("pl-PL"), logo });
+      onPobranoPdf?.(miesiac);
+      setPdf({ stan: "" });
+    } catch (e) {
+      console.error("zestawienie PDF", e);
+      setPdf({ stan: "blad", blad: e?.message || String(e) });
+    }
+  };
 
   const drukuj = () => {
     const src = document.getElementById("zestawienie-wyplat-print");
@@ -193,8 +213,10 @@ export default function WyplatyKierowcow({ kierowcy = [], docs = [], wyplaty = [
             {miesiace.map(m => <option key={m} value={m}>{nazwaMiesiaca(m)}</option>)}
           </select>
         </label>
-        <button type="button" onClick={drukuj} disabled={!doDruku.length} className="self-end px-4 py-2 rounded-lg text-sm font-semibold text-white disabled:opacity-50" style={CIEMNY}>Drukuj zestawienie</button>
+        <button type="button" onClick={drukuj} disabled={!doDruku.length} className="self-end px-4 py-2 rounded-lg text-sm font-medium bg-gray-100 text-gray-900 disabled:opacity-50">Drukuj zestawienie</button>
+        <button type="button" onClick={pobierzPdf} disabled={!doDruku.length || pdf.stan === "tworze"} className="self-end px-4 py-2 rounded-lg text-sm font-semibold text-white disabled:opacity-50" style={CIEMNY}>{pdf.stan === "tworze" ? "Tworzę PDF…" : "Pobierz PDF"}</button>
       </div>
+      {pdf.stan === "blad" && <p role="alert" className="mb-4 text-sm text-red-800 bg-red-50 border border-red-200 rounded-lg px-3 py-2">Nie udało się utworzyć PDF: {pdf.blad}. Możesz użyć „Drukuj zestawienie” i w oknie druku wybrać „Zapisz jako PDF”.</p>}
 
       {!zaladowane ? (
         <div className="bg-white rounded-2xl border border-gray-100 p-8 text-sm text-gray-600" role="status">Pobieram godziny z kart kierowców za {nazwaMiesiaca(miesiac)}…</div>

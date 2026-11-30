@@ -5050,7 +5050,8 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
                 {/* ── WYPŁATY I CZAS PRACY (etap 6, XII.2026) — zakładka jest w bloku tylko dla admina ── */}
                 {dkSection === "wyplaty" && (
                   <Suspense fallback={<div className="bg-white rounded-2xl border border-gray-100 p-8 text-center text-sm text-gray-500">Ładowanie zestawienia…</div>}>
-                    <WyplatyKierowcow kierowcy={kierowcy} docs={kierowcyDocs} wyplaty={wyplatyKierowcow} pobierz={pobierzSegmentyKierowcy} onZapisz={zapiszWyplateKierowcy} />
+                    <WyplatyKierowcow kierowcy={kierowcy} docs={kierowcyDocs} wyplaty={wyplatyKierowcow} pobierz={pobierzSegmentyKierowcy} onZapisz={zapiszWyplateKierowcy}
+                      onPobranoPdf={(miesiac) => logAction("download", "kierowcyWyplaty", { miesiac, action: "zestawienie-pdf" })} />
                   </Suspense>
                 )}
 

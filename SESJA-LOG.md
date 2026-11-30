@@ -9138,3 +9138,11 @@ Plan całości (6 etapów) uzgodniony z userem tego dnia; zrobiony **tylko etap 
 ## 2026-11-30 cd.16 — Etap 6: reguła `kierowcyWyplaty` wdrożona
 
 - User: „Wdrażaj”. `firebase deploy --only firestore:rules` — udane (plik zgodny z commitem `f3d1f8d`). Front etapu 6 czeka na `git push` usera. ❌ Zapis wypłaty na produkcji, prawdziwe godziny z kart w zestawieniu i wydruk nadal niesprawdzone.
+
+## 2026-11-30 cd.17 — Wypłaty: zestawienie do pobrania jako PDF
+
+- Etap 6 jest na produkcji (push usera, `27fde1b`). User: podpisane umowy wgra później (jeszcze ich nie ma); „wypłaty muszą być również do pobrania w PDF, żeby móc je wysłać”.
+- Przycisk **„Pobierz PDF”** obok „Drukuj zestawienie” (`src/utils/wyplatyPdf.js`): ten sam układ co wydruk i wzór — strona zbiorcza A4 poziomo z logo, przypisami i podpisami + załącznik dzienny A4 pionowo na kierowcę. Plik `Zestawienie_wynagrodzen_kierowcy_RRRR-MM.pdf` powstaje w przeglądarce (nic nie idzie na serwer). Pobranie zostawia wpis w `auditLog` (bez kwot).
+- Technicznie: pdfmake 0.2.12 z czcionką Roboto (polskie znaki) ładowane z cdnjs na żądanie, przypięte SRI — bez nowej zależności npm, jak pdf-lib przy znaku wodnym.
+- Sprawdzone na atrapie: PDF z liczbami ze wzoru (3 kierowców + wiersz „nie świadczył usług”) — 2 strony, pierwsza pozioma, druga pionowa, 148 kB, polskie znaki i logo widoczne (strony wyrenderowane i obejrzane); kliknięcie przycisku kończy się bez błędu. Lint 0 błędów, build zielony.
+- ❌ Niesprawdzone: samo okno zapisu pliku w przeglądarce usera i PDF z prawdziwych danych; czy cdnjs nie jest u usera blokowany (wtedy komunikat odsyła do „Drukuj → Zapisz jako PDF”). Commit bez pusha.
