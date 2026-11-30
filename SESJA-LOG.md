@@ -9105,3 +9105,7 @@ Plan całości (6 etapów) uzgodniony z userem tego dnia; zrobiony **tylko etap 
 - Sprawdzone: 4 skrypty z asercjami; atrapa z UDAWANYM rozpoznaniem — trzy pliki naraz (prawo jazdy → terminy prawa jazdy i kodu 95; umowa → formularz umowy; inny → bez terminu), ręczna zmiana rodzaju, „Nie zapisuj”, błąd AI → wybór ręczny, Esc; lint 0 błędów, build zielony.
 - ❌ Niesprawdzone: prawdziwe rozpoznanie przez AI (czy model trafia w rodzaj na prawdziwych skanach) i zapis po zatwierdzeniu na produkcji. Commit bez pusha.
 - W bazie został błędny wpis usera: skan „Prawo jazdy” przy Lukashchuku, który w rzeczywistości jest umową — do usunięcia przez usera koszem (nie ruszałem).
+
+## 2026-11-30 cd.12 — Usunięty błędny skan przy Lukashchuku
+
+- Na polecenie usera („Usuń go”) usunięty wpis `kierowcyDocs/ztn96ghw` („Prawo jazdy”, plik „Umowa zlecenia od 27.11.2026 - Volodymyr Lukashchuk.pdf” — umowa wgrana omyłkowo jako prawo jazdy) razem z oboma plikami w Storage (kopia ze znakiem i oryginał). Przed usunięciem podgląd celu; wpis w `auditLog`. Termin prawa jazdy w kartotece był pusty — nic więcej nie ruszone. Właściwa umowa (27.11.2026–26.11.2027) zostaje.
