@@ -458,10 +458,20 @@ function Ostrzezenia({ lista }) {
  * Formularz umowy — nowa albo edycja. Plik jest opcjonalny (umowę można wpisać z samych dat).
  * Po wybraniu pliku AI może wypełnić pola; to tylko podpowiedź — do bazy idzie dopiero „Zapisz”.
  */
-function FormularzUmowy({ u, onZapisz, onAnuluj, onOdczytajPlik }) {
+function FormularzUmowy({ u, onZapisz, onAnuluj, onOdczytajPlik, start }) {
   const [f, setF] = useState(() => ({ ...pustaUmowa(), ...(u ? { rodzajUmowy: u.rodzajUmowy, number: u.number || "", issueDate: u.issueDate || "", od: u.od || "", do: u.do || "", stawka: u.stawka === "" || u.stawka == null ? "" : String(u.stawka).replace(".", ","), notes: u.notes || "" } : {}) }));
-  const [plik, setPlik] = useState(null);
-  const [odczyt, setOdczyt] = useState(null); // { stan: "czytam" | "gotowe" | "blad", uwagi?, wykonawca?, blad? }
+  // `start` = plik wybrany przyciskiem „Wgraj umowę” razem z trwającym już odczytem AI (obietnica).
+  const [plik, setPlik] = useState(start?.plik || null);
+  const [odczyt, setOdczyt] = useState(start?.odczyt ? { stan: "czytam" } : null); // { stan: "czytam" | "gotowe" | "blad", uwagi?, wykonawca?, blad? }
+  useEffect(() => {
+    if (!start?.odczyt) return undefined;
+    let aktualny = true;
+    start.odczyt.then(
+      (dane) => { if (!aktualny) return; const w = umowaZOdczytu(dane, pustaUmowa()); setF(w.pola); setOdczyt({ stan: "gotowe", uwagi: w.uwagi, wykonawca: w.wykonawca }); },
+      (e) => { console.error("odczyt umowy kierowcy", e); if (aktualny) setOdczyt({ stan: "blad", blad: e?.message || String(e) }); },
+    );
+    return () => { aktualny = false; };
+  }, [start]);
   const [zapis, setZapis] = useState(false);
   const [blad, setBlad] = useState("");
   const ustaw = (pole) => (e) => setF(p => ({ ...p, [pole]: e.target.value }));
@@ -495,9 +505,14 @@ function FormularzUmowy({ u, onZapisz, onAnuluj, onOdczytajPlik }) {
   const czytam = odczyt?.stan === "czytam";
   return (
     <form onSubmit={zapisz} className="rounded-xl border border-gray-200 bg-gray-50 p-3 grid sm:grid-cols-6 gap-2">
-      <label className="text-xs text-gray-600 sm:col-span-6">Plik umowy (PDF lub zdjęcie) — opcjonalnie
-        <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,.doc,.docx,application/pdf,image/*" onChange={wybrano} className="block w-full mt-1 text-sm text-gray-700" />
-      </label>
+      {start?.plik && plik === start.plik
+        ? <p className="sm:col-span-6 text-sm text-gray-800">Plik: <b>{plik.name}</b></p>
+        : (
+          <label className="text-xs text-gray-600 sm:col-span-6">Plik umowy (PDF lub zdjęcie) — opcjonalnie
+            <input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,.doc,.docx,application/pdf,image/*" onChange={wybrano} className="block w-full mt-1 text-sm text-gray-700" />
+          </label>
+        )}
+      {plik && !PLIK_DO_ODCZYTU.test(plik.name) && <p className="sm:col-span-6 text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">Pliku Word aplikacja nie odczyta — wgraj umowę jako PDF albo wpisz dane ręcznie.</p>}
       {u?.fileName && !plik && <p className="sm:col-span-6 text-xs text-gray-500">Przy umowie jest plik „{u.fileName}”. Wybranie nowego zastąpi go po zapisie.</p>}
       {plik && u && onOdczytajPlik && PLIK_DO_ODCZYTU.test(plik.name) && !czytam && (
         <div className="sm:col-span-6"><button type="button" onClick={() => czytaj(plik)} className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-800 underline"><Ikona d={I.skan} /> Odczytaj dane z tego pliku (zastąpi pola poniżej)</button></div>
@@ -574,6 +589,18 @@ function WierszUmowy({ u, dzis, biezaca, onEdytuj, onUsun, onOtwarto, safeHref }
 /** Umowy kierowcy: ostrzeżenia, bieżąca umowa na górze, pozostałe niżej. Tylko admin. */
 function SekcjaUmow({ k, umowy, dzis, onZapiszUmowe, onUsun, onOdczytajPlik, onOryginal, onOtwarto, safeHref }) {
   const [edytowana, setEdytowana] = useState(null); // null | "nowa" | id umowy
+  const [start, setStart] = useState(null);         // plik z przycisku „Wgraj umowę” + trwający odczyt AI
+  const plikRef = useRef(null);
+  // Główna droga (user, 30.11.2026: „umowy też musimy przez AI wczytywać”): wybierasz plik, AI czyta,
+  // formularz otwiera się wypełniony. Odczyt startuje tu, w obsłudze kliknięcia.
+  const wgrano = (e) => {
+    const plik = e.target.files?.[0];
+    e.target.value = "";
+    if (!plik) return;
+    setStart({ plik, odczyt: onOdczytajPlik && PLIK_DO_ODCZYTU.test(plik.name) ? onOdczytajPlik(k, plik) : null });
+    setEdytowana("nowa");
+  };
+  const zamknij = () => { setEdytowana(null); setStart(null); };
   const biezaca = biezacaUmowa(umowy, dzis);
   const pozostale = umowy.filter(u => u.id !== biezaca?.id);
   const wiersz = (u, czyBiezaca) => (
@@ -589,7 +616,13 @@ function SekcjaUmow({ k, umowy, dzis, onZapiszUmowe, onUsun, onOdczytajPlik, onO
   );
   return (
     <Sekcja tytul="Umowy" licznik={umowy.length}
-      akcja={edytowana !== "nowa" && <button type="button" onClick={() => setEdytowana("nowa")} className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700"><Ikona d={I.plus} /> Dodaj umowę</button>}>
+      akcja={edytowana !== "nowa" && (
+        <span className="flex flex-wrap items-center gap-3">
+          <button type="button" onClick={() => { setStart(null); setEdytowana("nowa"); }} className="text-xs font-medium text-gray-700 underline underline-offset-2">Wpisz ręcznie</button>
+          <input ref={plikRef} type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,.doc,.docx,application/pdf,image/*" onChange={wgrano} className="sr-only" aria-label="Wybierz plik umowy" />
+          <button type="button" onClick={() => plikRef.current?.click()} className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white" style={CIEMNY}><Ikona d={I.wgraj} /> Wgraj umowę</button>
+        </span>
+      )}>
       <Ostrzezenia lista={ostrzezeniaUmow(k, umowy, dzis)} />
       {biezaca && (
         <div className="mb-3">
@@ -605,9 +638,9 @@ function SekcjaUmow({ k, umowy, dzis, onZapiszUmowe, onUsun, onOdczytajPlik, onO
       )}
       {umowy.length === 0 && edytowana !== "nowa" && <p className="text-sm text-gray-500">Brak umów przy tym kierowcy.</p>}
       {edytowana === "nowa" && (
-        <FormularzUmowy u={null} onZapisz={(id, f, plik) => onZapiszUmowe(k, id, f, plik)} onAnuluj={() => setEdytowana(null)} onOdczytajPlik={onOdczytajPlik ? (plik) => onOdczytajPlik(k, plik) : null} />
+        <FormularzUmowy key={start?.plik ? `${start.plik.name}-${start.plik.lastModified}` : "reczna"} u={null} start={start} onZapisz={(id, f, plik) => onZapiszUmowe(k, id, f, plik)} onAnuluj={zamknij} onOdczytajPlik={onOdczytajPlik ? (plik) => onOdczytajPlik(k, plik) : null} />
       )}
-      <p className="text-xs text-gray-500 mt-2">Umowy widzi tylko administrator.</p>
+      <p className="text-xs text-gray-500 mt-2">„Wgraj umowę” — aplikacja odczyta z pliku rodzaj, daty i stawkę i pokaże je do sprawdzenia; zapisuje się dopiero po Twoim „Dodaj umowę”. Umowy widzi tylko administrator.</p>
     </Sekcja>
   );
 }

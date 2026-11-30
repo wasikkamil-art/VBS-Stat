@@ -9075,3 +9075,9 @@ Plan całości (6 etapów) uzgodniony z userem tego dnia; zrobiony **tylko etap 
 - Sprawdzone: logika skryptem; atrapa `podglad/kierowcy` (bieżąca umowa, zachodzące okresy, koniec za 12 dni, nowa umowa z pliku z UDAWANYM odczytem, walidacja dat); lint 0 błędów, build zielony.
 - ❌ **Niesprawdzone**: nic na produkcji — commit bez pusha. Prawdziwy zapis umowy, plik w Storage, kasowanie pliku tymczasowego i odczyt prawdziwej umowy przez AI. Do bazy NIC nie zapisałem — umowy z `~/Desktop/Umowy/Kierowcy` wgra user (albo ja po jego zgodzie).
 - Wiadomo z góry: po wgraniu prawdziwych umów panel pokaże zachodzące okresy u Omelianiuka i Lukashchuka (stare do 31.12.2026, nowe od 23.11.2026) — zgłoszone userowi 30.11 rano, nierozstrzygnięte.
+
+## 2026-11-30 cd.8 — Panel kierowców: „Wgraj umowę” — AI jako główna droga dodawania umowy
+
+- Etap 3 na produkcji (push usera, `0b1edd1`); user: „działa, umowy też musimy przez AI wczytywać”. Odczyt AI przy umowie już był, ale schowany w formularzu za „Dodaj umowę” — zrobiłem z niego główną drogę.
+- Sekcja „Umowy”: przycisk **„Wgraj umowę”** → wybór pliku → AI czyta → formularz otwiera się wypełniony (rodzaj, numer, daty, stawka) → zapis dopiero po „Dodaj umowę”. Obok „Wpisz ręcznie”. Plik Word: bez odczytu, z uwagą „wgraj jako PDF albo wpisz ręcznie”.
+- Sprawdzone na atrapie z udawanym odczytem (PDF, Word, błąd AI, droga ręczna); lint 0 błędów, build zielony. ❌ Prawdziwej umowy AI jeszcze nie czytało; commit bez pusha.
