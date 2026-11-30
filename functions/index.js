@@ -727,14 +727,19 @@ async function terminyFlotyWyslij() {
   const pojazdy = (await ctx.db.doc("fleet/data").get()).data()?.fleetv2_vehicles || [];
   const docs = (await ctx.db.collection("vehicleDocs").get()).docs.map(d => d.data());
   const lista = terminyFloty.terminyDoMaila(pojazdy, docs, dzis);
+  // Kierowcy (XII.2026): terminy dokumentów z kartoteki + koniec umowy. Do całego biura idzie sama data
+  // i nazwisko — decyzja usera 30.11.2026; skanów i treści umów w mailu nie ma.
+  const kierowcy = (await ctx.db.collection("kierowcy").get()).docs.map(d => ({ id: d.id, ...d.data() }));
+  const kierowcyDocs = (await ctx.db.collection("kierowcyDocs").where("kind", "==", "umowa").get()).docs.map(d => d.data());
+  const listaKierowcow = terminyFloty.terminyKierowcowDoMaila(kierowcy, kierowcyDocs, dzis);
   const doKogo = [...ctx.biuro].filter(zadaniaMail.czyPowiadamiac);
-  if (!lista.length) { console.log("terminyFloty: nic po terminie ani w ciągu 30 dni — mail nie wychodzi"); return { wyslano: 0, terminow: 0 }; }
+  if (!lista.length && !listaKierowcow.length) { console.log("terminyFloty: nic po terminie ani w ciągu 30 dni — mail nie wychodzi"); return { wyslano: 0, terminow: 0 }; }
   if (!ctx.apiKey) { console.error("terminyFloty: brak klucza API email w config/email"); return { wyslano: 0, blad: "brak klucza" }; }
   if (!doKogo.length) { console.log("terminyFloty: brak odbiorców"); return { wyslano: 0, terminow: lista.length }; }
-  const mail = terminyFloty.mailTerminy(lista, dzis);
+  const mail = terminyFloty.mailTerminy(lista, dzis, listaKierowcow);
   await sendEmailsResend(ctx.apiKey, doKogo.map(to => ({ from: ctx.from, to: [to], subject: mail.subject, html: mail.html })));
-  console.log(`✅ terminyFloty: ${lista.length} terminów → ${doKogo.length} odbiorców`);
-  return { wyslano: doKogo.length, terminow: lista.length };
+  console.log(`✅ terminyFloty: auta ${lista.length}, kierowcy ${listaKierowcow.length} → ${doKogo.length} odbiorców`);
+  return { wyslano: doKogo.length, terminow: lista.length + listaKierowcow.length };
 }
 
 // ── Koszt z faktury ze skanu → arkusz Total_26 (user, 25.11.2026: „automat od razu”) ──

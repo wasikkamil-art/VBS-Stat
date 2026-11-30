@@ -1,4 +1,4 @@
-// Mail „Terminy aut" — poniedziałki i czwartki 7:00, do wszystkich kont biura (user, 23.11.2026):
+// Mail „Terminy aut" (od XII.2026 także terminy kierowców) — poniedziałki i czwartki 7:00, do wszystkich kont biura (user, 23.11.2026):
 // w treści ma być jasno, co jest PO TERMINIE, a czemu termin SIĘ ZBLIŻA (przypominamy 30 dni przed).
 // Czysta logika bez Firebase, żeby dało się ją sprawdzić skryptem.
 //
@@ -39,27 +39,81 @@ function terminyDoMaila(pojazdy, docs, dzis) {
 
 const ile = (dni) => dni < 0 ? `${-dni} ${-dni === 1 ? "dzień" : "dni"} po terminie` : dni === 0 ? "termin DZIŚ" : dni === 1 ? "został 1 dzień" : `zostało ${dni} dni`;
 
+// ── KIEROWCY (etap 4 panelu kierowców, XII.2026) ──────────────────────────────────────────────
+// Lista dokumentów to KOPIA `DOKUMENTY_KIEROWCY` z `src/utils/kierowcy.js` (front jest ESM i nie trafia
+// do paczki funkcji). Dodajesz pilnowany dokument w panelu → dodaj go też tutaj.
+const DOKUMENTY_KIEROWCY = {
+  prawoJazdy: "Prawo jazdy", kod95: "Kod 95 (kwalifikacja zawodowa)", kartaKierowcy: "Karta kierowcy (tachograf)",
+  badania: "Badania lekarskie", psychotesty: "Psychotesty", paszport: "Paszport",
+  pobyt: "Dokument pobytowy (wiza / karta pobytu)", oswiadczenie: "Oświadczenie o powierzeniu pracy", swiadectwo: "Świadectwo kierowcy",
+};
+const nazwaKierowcy = (k) => `${k.imie || ""} ${k.nazwisko || ""}`.trim() || k.email || "kierowca";
+
+/**
+ * Terminy kierowców do maila: dokumenty z WPISANĄ datą, które są po terminie albo wypadają w ciągu
+ * 30 dni, oraz koniec umowy. Decyzje usera (30.11.2026):
+ *   • dokumenty bez daty i „bezterminowe” do maila NIE idą (widać je w panelu),
+ *   • kierowcy ze statusem „zakończony” są pomijani,
+ *   • koniec umowy idzie do całego biura — sama data i nazwisko, bez rodzaju, numeru i stawki.
+ * Koniec umowy = ostatni dzień, w którym kierowca ma jeszcze jakąkolwiek umowę (z umów, które dziś
+ * trwają albo dopiero się zaczną). Gdy któraś z nich jest na czas nieokreślony — nie ma czego pilnować.
+ * Kierowca „pracuje”, którego wszystkie umowy już minęły, trafia do „po terminie”. Brak jakiejkolwiek
+ * umowy w panelu nie idzie do maila (nie ma daty) — to widzi admin w panelu.
+ */
+function terminyKierowcowDoMaila(kierowcy, docs, dzis) {
+  const lista = [];
+  for (const k of kierowcy || []) {
+    if (!k || k.status === "zakonczony") continue;
+    const kto = nazwaKierowcy(k);
+    for (const [pole, nazwa] of Object.entries(DOKUMENTY_KIEROWCY)) {
+      const data = k.terminy?.[pole];
+      if (poprawnaData(data)) lista.push({ kto, nazwa, data, dni: dniDo(data, dzis) });
+    }
+    const umowy = (docs || []).filter(d => d && d.kierowcaId === k.id && d.kind === "umowa" && poprawnaData(d.od));
+    if (!umowy.length) continue;
+    const zywe = umowy.filter(u => !poprawnaData(u.do) || u.do >= dzis);
+    if (zywe.some(u => !poprawnaData(u.do))) continue;                      // jest umowa na czas nieokreślony
+    const konce = (zywe.length ? zywe : k.status === "pracuje" ? umowy : []).map(u => u.do).filter(poprawnaData).sort();
+    if (konce.length) { const koniec = konce[konce.length - 1]; lista.push({ kto, nazwa: "Koniec umowy", data: koniec, dni: dniDo(koniec, dzis) }); }
+  }
+  return lista.filter(t => t.dni <= ILE_DNI_PRZED).sort((a, b) => a.dni - b.dni || a.kto.localeCompare(b.kto, "pl"));
+}
+
 function tabela(lista, kolor) {
   return `<table style="border-collapse:collapse;width:100%">${lista.map(t => `<tr>
-<td style="padding:6px 12px 6px 0;border-top:1px solid #e5e7eb;white-space:nowrap;width:110px"><b>${esc(t.plate)}</b></td>
+<td style="padding:6px 12px 6px 0;border-top:1px solid #e5e7eb;white-space:nowrap;width:${t.kto ? 170 : 110}px"><b>${esc(t.kto || t.plate)}</b></td>
 <td style="padding:6px 12px 6px 0;border-top:1px solid #e5e7eb">${esc(t.nazwa)}</td>
 <td style="padding:6px 12px 6px 0;border-top:1px solid #e5e7eb;white-space:nowrap;width:100px">${dzien(t.data)}</td>
 <td style="padding:6px 0;border-top:1px solid #e5e7eb;white-space:nowrap;width:180px;color:${kolor};font-weight:bold">${ile(t.dni)}</td></tr>`).join("")}</table>`;
 }
 
-/** { subject, html } — jeden mail dla wszystkich odbiorców. Wołać tylko, gdy lista nie jest pusta. */
-function mailTerminy(lista, dzis) {
+// Jeden blok maila (auta albo kierowcy): „po terminie” i „termin się zbliża”. Pusty string, gdy nie ma czego pokazać.
+function blok(tytul, lista) {
+  if (!lista.length) return "";
   const po = lista.filter(t => t.dni < 0), blisko = lista.filter(t => t.dni >= 0);
-  const czesci = [po.length && `po terminie: ${po.length}`, blisko.length && `termin się zbliża: ${blisko.length}`].filter(Boolean).join(", ");
+  return `<h2 style="font-size:16px;margin:26px 0 4px;padding-bottom:6px;border-bottom:2px solid #111827">${tytul}</h2>
+${po.length ? `<h3 style="font-size:15px;color:#b91c1c;margin:14px 0 6px">PO TERMINIE (${po.length})</h3>${tabela(po, "#b91c1c")}` : ""}
+${blisko.length ? `<h3 style="font-size:15px;color:#92400e;margin:18px 0 6px">TERMIN SIĘ ZBLIŻA — najbliższe ${ILE_DNI_PRZED} dni (${blisko.length})</h3>${tabela(blisko, "#92400e")}` : ""}`;
+}
+
+/**
+ * { subject, html } — jeden mail dla wszystkich odbiorców. Wołać tylko, gdy któraś lista nie jest pusta.
+ * `kierowcy` = wynik `terminyKierowcowDoMaila` (od XII.2026); bez niego mail wygląda jak dotąd.
+ */
+function mailTerminy(lista, dzis, kierowcy = []) {
+  const razem = [...lista, ...kierowcy];
+  const po = razem.filter(t => t.dni < 0).length, blisko = razem.length - po;
+  const czesci = [po && `po terminie: ${po}`, blisko && `termin się zbliża: ${blisko}`].filter(Boolean).join(", ");
+  const czego = kierowcy.length ? (lista.length ? "aut i kierowców" : "kierowców") : "aut";
   return {
-    subject: `📅 Terminy aut — ${czesci} · ${dzien(dzis)}`,
+    subject: `📅 Terminy ${czego} — ${czesci} · ${dzien(dzis)}`,
     html: `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#111827;max-width:680px">
-<h2 style="font-size:17px;margin:0 0 12px">Terminy aut — stan na ${dzien(dzis)}</h2>
-${po.length ? `<h3 style="font-size:15px;color:#b91c1c;margin:16px 0 6px">PO TERMINIE (${po.length})</h3>${tabela(po, "#b91c1c")}` : ""}
-${blisko.length ? `<h3 style="font-size:15px;color:#92400e;margin:20px 0 6px">TERMIN SIĘ ZBLIŻA — najbliższe ${ILE_DNI_PRZED} dni (${blisko.length})</h3>${tabela(blisko, "#92400e")}` : ""}
-<p style="margin:18px 0 0"><a href="https://fleetstat.pl" style="color:#1d4ed8">Otwórz FleetStat</a> → Pojazdy. Po odnowieniu wpisz nową datę w karcie auta — termin zniknie z przypomnień.</p>
+<p style="font-size:17px;font-weight:bold;margin:0">Terminy ${czego} — stan na ${dzien(dzis)}</p>
+${blok("Auta", lista)}
+${blok("Kierowcy", kierowcy)}
+<p style="margin:18px 0 0"><a href="https://fleetstat.pl" style="color:#1d4ed8">Otwórz FleetStat</a>${lista.length ? " → Pojazdy: po odnowieniu wpisz nową datę w karcie auta." : ""}${kierowcy.length ? " Terminy kierowców: Panel kierowców → Kartoteka i terminy (daty zmienia administrator)." : ""} Termin z nową datą znika z przypomnień.</p>
 <p style="font-size:12px;color:#4b5563;margin:14px 0 0">Przypomnienie przychodzi w poniedziałki i czwartki o 7:00 do wszystkich kont biura, dopóki jakiś termin jest po dacie albo wypada w ciągu ${ILE_DNI_PRZED} dni.</p></div>`,
   };
 }
 
-module.exports = { ILE_DNI_PRZED, terminyDoMaila, mailTerminy };
+module.exports = { ILE_DNI_PRZED, terminyDoMaila, terminyKierowcowDoMaila, mailTerminy };
