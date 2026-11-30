@@ -11,6 +11,7 @@
 //   • kierowca — nic (ten panel nie jest renderowany w panelu mobilnym).
 import { useEffect, useMemo, useRef, useState } from "react";
 import { KOLOR, fmtData, POLE, Znaczek, Ikona, I } from "./czesciKarty";
+import ListyKierowcy from "./ListyKierowcy";
 import {
   BEZTERMINOWO, RODZAJE_SKANOW, DOKUMENT, GRUPY_DOKUMENTOW, RODZAJ_INNE, STATUSY, STATUS,
   KRAJE, nazwaKierowcy, pustyKierowca, bladKierowcy, autoKierowcy, terminyKierowcy, terminyWszystkich, licznikiTerminow,
@@ -659,7 +660,7 @@ function Fakt({ etykieta, children }) {
   );
 }
 
-function KartaKierowcy({ k, docs, auto, dzis, pozostali, onZapiszKierowce, onUstawTermin, onRozpoznaj, onZapiszNowySkan, onEdytujDokument, onUsunDokument, onOryginal, onOtwarto, onOdczytaj, onZapiszOdczyt, onZapiszUmowe, onOdczytajUmowe, safeHref }) {
+function KartaKierowcy({ k, docs, auto, dzis, pozostali, onZapiszKierowce, onUstawTermin, onRozpoznaj, onZapiszNowySkan, onEdytujDokument, onUsunDokument, onOryginal, onOtwarto, onOdczytaj, onZapiszOdczyt, onZapiszUmowe, onOdczytajUmowe, listy, uzytkownik, onZapiszListe, safeHref }) {
   const [edycja, setEdycja] = useState(false);
   const [odczyt, setOdczyt] = useState(null);
   // Umowy leżą w tej samej kolekcji co skany (rodzaj `umowa`), ale mają własną sekcję.
@@ -754,6 +755,8 @@ function KartaKierowcy({ k, docs, auto, dzis, pozostali, onZapiszKierowce, onUst
           onOryginal={onOryginal} onOtwarto={onOtwarto} safeHref={safeHref} />
       )}
 
+      {onZapiszListe && <ListyKierowcy k={k} listy={listy} auto={auto} uzytkownik={uzytkownik} onZapisz={onZapiszListe} />}
+
       <Sekcja tytul="Skany dokumentów" licznik={skany.length}>
         <ListaSkanow docs={skany} onEdytuj={onEdytujDokument} onUsun={onUsunDokument} onOryginal={onOryginal} onOtwarto={onOtwarto} onOdczytaj={onOdczytaj ? czytaj : null} safeHref={safeHref} />
         <p className="text-xs text-gray-500 mt-2">Nowy dokument wgrywasz przyciskiem „Wgraj dokument” u góry karty — prawo jazdy, paszport, orzeczenie czy umowę. Aplikacja sama rozpozna, co to jest, odczyta daty i pokaże je do sprawdzenia; zapisuje się dopiero po Twoim zatwierdzeniu. Skany widzi tylko administrator.</p>
@@ -762,7 +765,7 @@ function KartaKierowcy({ k, docs, auto, dzis, pozostali, onZapiszKierowce, onUst
   );
 }
 
-export default function KierowcyPanel({ kierowcy = [], docs = [], vehicles = [], isAdmin = false, dzis, onZapiszKierowce, onUstawTermin, onRozpoznaj, onZapiszNowySkan, onEdytujDokument, onUsunDokument, onOryginal, onOtwarto, onOdczytaj, onZapiszOdczyt, onZapiszUmowe, onOdczytajUmowe, safeHref }) {
+export default function KierowcyPanel({ kierowcy = [], docs = [], vehicles = [], isAdmin = false, dzis, onZapiszKierowce, onUstawTermin, onRozpoznaj, onZapiszNowySkan, onEdytujDokument, onUsunDokument, onOryginal, onOtwarto, onOdczytaj, onZapiszOdczyt, onZapiszUmowe, onOdczytajUmowe, listy = {}, uzytkownik = "", onZapiszListe, safeHref }) {
   const teraz = useMemo(() => dzis ?? new Date().setHours(0, 0, 0, 0), [dzis]);
   const [zakonczeni, setZakonczeni] = useState(false);
   const [szukaj, setSzukaj] = useState("");
@@ -863,7 +866,8 @@ export default function KierowcyPanel({ kierowcy = [], docs = [], vehicles = [],
             pozostali={kierowcy.filter(x => x.id !== aktywny.id)}
             onZapiszKierowce={onZapiszKierowce} onUstawTermin={onUstawTermin} onRozpoznaj={onRozpoznaj} onZapiszNowySkan={onZapiszNowySkan}
             onEdytujDokument={onEdytujDokument} onUsunDokument={onUsunDokument} onOryginal={onOryginal} onOtwarto={onOtwarto}
-            onOdczytaj={onOdczytaj} onZapiszOdczyt={onZapiszOdczyt} onZapiszUmowe={onZapiszUmowe} onOdczytajUmowe={onOdczytajUmowe} safeHref={safeHref} />
+            onOdczytaj={onOdczytaj} onZapiszOdczyt={onZapiszOdczyt} onZapiszUmowe={onZapiszUmowe} onOdczytajUmowe={onOdczytajUmowe}
+            listy={listy[aktywny.id] || null} uzytkownik={uzytkownik} onZapiszListe={onZapiszListe} safeHref={safeHref} />
         ) : (
           <div className="bg-white rounded-2xl border border-gray-100 p-8 text-sm text-gray-500">Wybierz kierowcę z listy albo dodaj nowego.</div>
         )}

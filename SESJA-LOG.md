@@ -9109,3 +9109,12 @@ Plan całości (6 etapów) uzgodniony z userem tego dnia; zrobiony **tylko etap 
 ## 2026-11-30 cd.12 — Usunięty błędny skan przy Lukashchuku
 
 - Na polecenie usera („Usuń go”) usunięty wpis `kierowcyDocs/ztn96ghw` („Prawo jazdy”, plik „Umowa zlecenia od 27.11.2026 - Volodymyr Lukashchuk.pdf” — umowa wgrana omyłkowo jako prawo jazdy) razem z oboma plikami w Storage (kopia ze znakiem i oryginał). Przed usunięciem podgląd celu; wpis w `auditLog`. Termin prawa jazdy w kartotece był pusty — nic więcej nie ruszone. Właściwa umowa (27.11.2026–26.11.2027) zostaje.
+
+## 2026-11-30 cd.13 — Panel kierowców, etap 5: listy przyjęcia i zakończenia współpracy (KOD, reguła niewdrożona)
+
+- „Wgraj dokument” jest na produkcji (push usera, `7e1f17b`). User: „rób etap 5”.
+- **Dane**: `zatrudnienia/{kierowcaId}` z polami `przyjecie` i `zakonczenie` (tablice pozycji: `nazwa`, `grupa`, `zrobione`, `kiedy`, `kto`, `uwagi`). Reguła dopisana w `firestore.rules` (tylko admin) — ⛔ **NIEWDROŻONA**, czeka na akcept usera. Bez niej sekcja na produkcji nie zapisze niczego (odmowa dostępu), więc push frontu dopiero PO wdrożeniu reguły.
+- **Wzorce** (`src/utils/listyKierowcy.js`) — moja PROPOZYCJA do poprawienia przez usera: przyjęcie 18 pozycji (+4 dla cudzoziemca) w grupach Dokumenty kierowcy / Umowa i zgłoszenia / Zapoznanie / Wydanie i dostępy; zakończenie 13 (+2 dla cudzoziemca) w grupach Zwrot / Tachograf / Formalności / System. Lista u kierowcy to kopia wzorca z chwili założenia.
+- **Sekcja „Listy kontrolne”** na karcie kierowcy (`src/components/ListyKierowcy.jsx`): dwie zakładki z licznikiem, lista zakładana przyciskiem (nic nie tworzy się samo), odhaczenie zapisuje się od razu z datą i kontem, uwagi przy pozycji, dopisywanie i usuwanie pozycji, pasek postępu, **„Drukuj do podpisu”** (A4, logo, kratki, daty, uwagi, podpis biura i kierowcy; bez kwot). U kierowcy „zakończonego” domyślnie otwarta zakładka zakończenia.
+- Sprawdzone: logika skryptem; atrapa (założenie obu list, odhaczanie i cofanie, uwagi, własna pozycja, usunięcie, treść wydruku, kierowca bez pozycji „cudzoziemskich”); lint 0 błędów, build zielony.
+- ❌ Niesprawdzone: zapis na produkcji (reguła niewdrożona) i prawdziwy wydruk na papierze — w atrapie sprawdziłem tylko treść bloku do druku, nie podgląd wydruku.

@@ -25,6 +25,7 @@ import { nalozZnakWodny, tekstZnaku, czyDaSieOznaczyc } from "./utils/znakWodny"
 import { BEZTERMINOWO, DOKUMENT, daneKierowcy, nazwaKierowcy, poprawnaData, terminZeSkanu } from "./utils/kierowcy";
 import { czyCzytaAI, promptKierowcy, PROMPT_ROZPOZNANIA_KIEROWCY } from "./utils/odczytKierowcy";
 import { KIND_UMOWA, PROMPT_UMOWA, daneUmowy, nazwaUmowy } from "./utils/umowyKierowcy";
+import { RODZAJ_LISTY, listaDoZapisu, postepListy } from "./utils/listyKierowcy";
 import { tekstowy, zmieszaj, alfaZSufiksu } from "./utils/kolorTekstu";
 // ZlecenieUploadBtn — przycisk uploadu PDF zlecenia (wydzielone 2026-04-29 #5c krok 6)
 // Używane w 3 miejscach (FVTab, FrachtyTab, FrachtyModal). Nie lazy — używane stale.
@@ -2368,6 +2369,31 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
     }, (err) => console.error("kierowcyDocs onSnapshot error", err));
     return () => unsub();
   }, [isAdmin]);
+
+  // Listy kontrolne przyjęcia i zakończenia współpracy (etap 5): `zatrudnienia/{kierowcaId}`, tylko admin.
+  const [listyKierowcow, setListyKierowcow] = useState({});
+  useEffect(() => {
+    if (!isAdmin) return;
+    const unsub = onSnapshot(collection(db, "zatrudnienia"), (snap) => {
+      setListyKierowcow(Object.fromEntries(snap.docs.map(d => [d.id, d.data()])));
+    }, (err) => console.error("zatrudnienia onSnapshot error", err));
+    return () => unsub();
+  }, [isAdmin]);
+  // Zapis jednej listy (przyjęcie albo zakończenie) w całości — `merge`, żeby druga lista została nietknięta.
+  const zapiszListeKierowcy = async (k, rodzaj, pozycje) => {
+    if (!RODZAJ_LISTY[rodzaj]) return false;
+    try {
+      const lista = listaDoZapisu(pozycje);
+      await setDoc(doc(db, "zatrudnienia", k.id), { kierowcaId: k.id, [rodzaj]: lista, updatedAt: new Date().toISOString(), updatedBy: user?.email || "" }, { merge: true });
+      const p = postepListy(lista);
+      logAction("update", "zatrudnienia", { kierowcaId: k.id, kierowca: nazwaKierowcy(k), lista: rodzaj, odhaczone: `${p.zrobione}/${p.wszystkie}` });
+      return true;
+    } catch (e) {
+      console.error("zapiszListeKierowcy", e);
+      showToast(`⚠️ Lista się nie zapisała: ${e?.message || e}`);
+      return false;
+    }
+  };
 
   // Nowy kierowca (`id` puste) albo zmiana danych. Zwraca id kartoteki albo `false`.
   const zapiszKierowce = async (id, formularz) => {
@@ -4982,6 +5008,7 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
                       onEdytujDokument={updateKierowcaDoc} onUsunDokument={deleteKierowcaDoc}
                       onOryginal={pobierzOryginalKierowcy} onOdczytaj={odczytajSkanKierowcy} onZapiszOdczyt={zapiszOdczytKierowcy}
                       onZapiszUmowe={zapiszUmoweKierowcy} onOdczytajUmowe={odczytajPlikUmowy}
+                      listy={listyKierowcow} uzytkownik={user?.email || ""} onZapiszListe={zapiszListeKierowcy}
                       onOtwarto={(d) => logAction("read", "kierowcyDocs", { id: d.id, kierowcaId: d.kierowcaId, label: d.label, action: "otwarcie" })} />
                   </Suspense>
                 )}
