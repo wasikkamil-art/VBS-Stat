@@ -9155,3 +9155,9 @@ Plan całości (6 etapów) uzgodniony z userem tego dnia; zrobiony **tylko etap 
 - **Przyczyna 2 (wyszła przy okazji)**: reguła Storage `allow write: if isAdmin() && maxMB(25)` odmawia KASOWANIA (przy `delete` nie ma `request.resource`). Skutek: pliki tymczasowe do odczytu AI nie znikały (w `kierowcyDocs/` zostały 3: dwie kopie umowy Lukashchuka i zdjęcie HEIC) i plik usuwanego skanu też by został. Poprawione w `storage.rules` (osobne `allow delete`) — ⛔ **NIEWDROŻONE**, czeka na zgodę; 3 pliki tymczasowe też czekają na zgodę na skasowanie.
 - Ten sam błąd reguły ma `vehicleDocs` (panel Pojazdy): w Storage leżą 4 pliki `tmp_*`, razem ok. 10 MB — poza zakresem tego modułu, zgłoszone userowi, nie ruszane.
 - Sprawdzone: moduł konwersji na prawdziwym pliku usera (kopia lokalna usunięta po teście), plik niebędący HEIC przechodzi bez zmian, zepsuty HEIC daje czytelny błąd; lint 0 błędów, build zielony. ❌ Niesprawdzone: odczyt AI po poprawce na produkcji — commit bez pusha.
+
+## 2026-11-30 cd.19 — Reguła kasowania plików kierowców wdrożona, pliki tymczasowe usunięte
+
+- User: „Tak, wdróż i skasuj”. `firebase deploy --only storage` — udane (osobne `allow delete` dla `kierowcyDocs/`). Skryptem usunięte 3 pliki `tmp_*` (dwie kopie umowy Lukashchuka, zdjęcie HEIC przy Teperze); w `kierowcyDocs/` zostały tylko 2 pliki wskazane przez wpis umowy. Wpis w `auditLog`.
+- Poprawka HEIC jest na produkcji (push usera `21fea0c`, paczka `index-F1yXEOXy.js`). ❌ Niesprawdzone po zalogowaniu: odczyt zdjęcia z iPhone'a przez AI i to, czy plik tymczasowy faktycznie znika po odczycie.
+- Otwarte, poza tym modułem: ta sama wada reguły przy `vehicleDocs` (4 pliki `tmp_*`, ok. 10 MB) — czeka na decyzję usera.
