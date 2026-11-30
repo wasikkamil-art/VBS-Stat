@@ -228,6 +228,12 @@ service cloud.firestore {
       allow read, write: if isAdmin();
     }
 
+    // WYPŁATY KIEROWCÓW — kwoty z rachunków wpisywane ręcznie do zestawienia wynagrodzeń (dokument per
+    // kierowca i miesiąc). Decyzja usera 2026-11-30: „widoczne tylko dla Admina”.
+    match /kierowcyWyplaty/{wyplataId} {
+      allow read, write: if isAdmin();
+    }
+
     match /planyTras/{frachtId} {
       allow read: if canRead();
       allow create, update: if canEdit();

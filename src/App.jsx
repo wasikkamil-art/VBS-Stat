@@ -26,6 +26,7 @@ import { BEZTERMINOWO, DOKUMENT, daneKierowcy, nazwaKierowcy, poprawnaData, term
 import { czyCzytaAI, promptKierowcy, PROMPT_ROZPOZNANIA_KIEROWCY } from "./utils/odczytKierowcy";
 import { KIND_UMOWA, PROMPT_UMOWA, daneUmowy, nazwaUmowy } from "./utils/umowyKierowcy";
 import { RODZAJ_LISTY, listaDoZapisu, postepListy } from "./utils/listyKierowcy";
+import { idWyplaty } from "./utils/wyplatyKierowcow";
 import { tekstowy, zmieszaj, alfaZSufiksu } from "./utils/kolorTekstu";
 // ZlecenieUploadBtn — przycisk uploadu PDF zlecenia (wydzielone 2026-04-29 #5c krok 6)
 // Używane w 3 miejscach (FVTab, FrachtyTab, FrachtyModal). Nie lazy — używane stale.
@@ -63,6 +64,7 @@ const KalkulatorTras = lazy(() => import("./components/KalkulatorTras"));
 const PlanerZaladunku = lazy(() => import("./components/PlanerZaladunku"));
 const PojazdyPanel = lazy(() => import("./components/PojazdyPanel"));
 const KierowcyPanel = lazy(() => import("./components/KierowcyPanel"));
+const WyplatyKierowcow = lazy(() => import("./components/WyplatyKierowcow"));
 const ZadaniaAuta = lazy(() => import("./components/ZadaniaAuta"));
 const PaliwoTab = lazy(() => import("./components/PaliwoTab"));
 const AnalizyTab = lazy(() => import("./components/AnalizyTab"));
@@ -2391,6 +2393,38 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
     } catch (e) {
       console.error("zapiszListeKierowcy", e);
       showToast(`⚠️ Lista się nie zapisała: ${e?.message || e}`);
+      return false;
+    }
+  };
+
+  // Wypłaty kierowców (etap 6): `kierowcyWyplaty/{kierowcaId_RRRR-MM}` — kwoty z rachunku wpisywane ręcznie, tylko admin.
+  const [wyplatyKierowcow, setWyplatyKierowcow] = useState([]);
+  useEffect(() => {
+    if (!isAdmin) return;
+    const unsub = onSnapshot(collection(db, "kierowcyWyplaty"), (snap) => {
+      setWyplatyKierowcow(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    }, (err) => console.error("kierowcyWyplaty onSnapshot error", err));
+    return () => unsub();
+  }, [isAdmin]);
+  // `dane` przychodzą już oczyszczone (`daneWyplaty`). Wpis bez żadnej kwoty i bez uwag = usunięcie wypłaty z zestawienia.
+  const zapiszWyplateKierowcy = async (k, miesiac, dane) => {
+    const id = idWyplaty(k.id, miesiac);
+    try {
+      const pusty = [dane.brutto, dane.skladki, dane.netto, dane.faktura].every(x => x === "") && !dane.uwagi;
+      if (pusty) {
+        await deleteDoc(doc(db, "kierowcyWyplaty", id));
+        logAction("delete", "kierowcyWyplaty", { id, kierowca: nazwaKierowcy(k), miesiac });
+        showToast("Wpis wypłaty usunięty");
+      } else {
+        await setDoc(doc(db, "kierowcyWyplaty", id), { kierowcaId: k.id, miesiac, ...dane, updatedAt: new Date().toISOString(), updatedBy: user?.email || "" });
+        // Kwot nie wpisujemy do dziennika zmian — sam fakt, kto i za który miesiąc.
+        logAction("update", "kierowcyWyplaty", { id, kierowca: nazwaKierowcy(k), miesiac });
+        showToast(`✅ Wypłata zapisana: ${nazwaKierowcy(k)}, ${miesiac}`);
+      }
+      return true;
+    } catch (e) {
+      console.error("zapiszWyplateKierowcy", e);
+      showToast(`⚠️ Wypłata się nie zapisała: ${e?.message || e}`);
       return false;
     }
   };
@@ -4976,7 +5010,7 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
 
                 {/* Filter bar */}
                 <div className="flex flex-wrap items-center gap-2 mb-4">
-                  {dkSection !== "kartoteka" && (
+                  {dkSection !== "kartoteka" && dkSection !== "wyplaty" && (
                   <select value={dkFilter} onChange={e => setDkFilter(e.target.value)}
                     className="px-3 py-2 border border-gray-200 rounded-lg text-sm bg-white" style={{minWidth:200}}>
                     <option value="all">Wszyscy kierowcy</option>
@@ -4988,7 +5022,7 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
 
                   {/* Section tabs */}
                   <div className="flex flex-wrap gap-1 ml-auto">
-                    {[["kartoteka","🪪 Kartoteka i terminy"],["tankowania","⛽ Tankowania"],["dokumenty","📄 Dokumenty z trasy"],["statusy","🚛 Statusy"]].map(([k,l]) => (
+                    {[["kartoteka","🪪 Kartoteka i terminy"],["wyplaty","💶 Wypłaty i czas pracy"],["tankowania","⛽ Tankowania"],["dokumenty","📄 Dokumenty z trasy"],["statusy","🚛 Statusy"]].map(([k,l]) => (
                       <button key={k} onClick={() => setDkSection(k)}
                         className="px-3 py-2 rounded-lg text-sm font-medium transition-all"
                         style={{
@@ -5010,6 +5044,13 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
                       onZapiszUmowe={zapiszUmoweKierowcy} onOdczytajUmowe={odczytajPlikUmowy}
                       listy={listyKierowcow} uzytkownik={user?.email || ""} onZapiszListe={zapiszListeKierowcy}
                       onOtwarto={(d) => logAction("read", "kierowcyDocs", { id: d.id, kierowcaId: d.kierowcaId, label: d.label, action: "otwarcie" })} />
+                  </Suspense>
+                )}
+
+                {/* ── WYPŁATY I CZAS PRACY (etap 6, XII.2026) — zakładka jest w bloku tylko dla admina ── */}
+                {dkSection === "wyplaty" && (
+                  <Suspense fallback={<div className="bg-white rounded-2xl border border-gray-100 p-8 text-center text-sm text-gray-500">Ładowanie zestawienia…</div>}>
+                    <WyplatyKierowcow kierowcy={kierowcy} docs={kierowcyDocs} wyplaty={wyplatyKierowcow} pobierz={pobierzSegmentyKierowcy} onZapisz={zapiszWyplateKierowcy} />
                   </Suspense>
                 )}
 

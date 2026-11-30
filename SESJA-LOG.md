@@ -9122,3 +9122,15 @@ Plan całości (6 etapów) uzgodniony z userem tego dnia; zrobiony **tylko etap 
 ## 2026-11-30 cd.14 — Etap 5: reguła `zatrudnienia` wdrożona
 
 - User: „Wdrażaj”. `firebase deploy --only firestore:rules` — udane (plik reguł zgodny z commitem `de198d5`). Front etapu 5 czeka na `git push` usera. ❌ Zapis listy na produkcji i wydruk nadal niesprawdzone.
+
+## 2026-11-30 cd.15 — Panel kierowców, etap 6: wypłaty i czas pracy + wydruk zestawienia (KOD, reguła niewdrożona)
+
+- Etap 5 jest na produkcji (push usera, `bea54d0`). User: „rób etap 6”. To ostatni etap planu z 30.11.
+- **Wzór**: `Zestawienie_wynagrodzen_kierowcy_IX-X_2026.pdf` (wskazany przez usera). Logika `src/utils/wyplatyKierowcow.js` odtwarza go co do minuty i grosza — test na 5 wierszach wzoru: gotowość, godziny łącznie i sumy (789:11; 24 780,40 / 2790,29 / 19 400,00) zgodne.
+- **Dane**: `kierowcyWyplaty/{kierowcaId_RRRR-MM}` — brutto (ze składkami zleceniobiorcy), składki, netto, przy fakturze `faktura`, `umowaId`, uwagi. Reguła w `firestore.rules` (tylko admin) — ⛔ **NIEWDROŻONA**, czeka na akcept. Kwot nie zapisuję w `auditLog` (tylko kto i za który miesiąc).
+- **Widok** (`src/components/WyplatyKierowcow.jsx`, nowa sekcja „Wypłaty i czas pracy” w Panelu kierowców, w bloku tylko dla admina): wybór miesiąca (domyślnie poprzedni), godziny z karty same z `driverActivities` (ten sam potok co „Raport czasu pracy”), stawka z umowy, kwoty wpisywane w wierszu. Liczone: łącznie = brutto ÷ stawka (do minuty), gotowość = łącznie − karta. Gdy w miesiącu obowiązują dwie umowy (celowe zachodzenie), w formularzu wybiera się tę z rachunku; domyślnie wcześniejsza.
+- Ostrzeżenia: brak umowy w miesiącu; brak stawki przy umowie; **rachunek niższy niż godziny z karty × stawka** (gotowość ujemna, z kwotą różnicy); GPS widzi pracę poza kartą; netto + składki > brutto. Dni bez zapisu karty celowo NIE są ostrzeżeniem (weekend bez karty wygląda jak brak odczytu) — zamiast tego informacja „dni z pracą na karcie / ostatni zapis”.
+- Kierowca na fakturę: osobna tabela (kwota faktury netto + godziny z karty), bez stawki i gotowości, nie wchodzi na wydruk — moje założenie zgłoszone userowi 30.11, niepotwierdzone wprost.
+- **Wydruk „Drukuj zestawienie”**: strona zbiorcza A4 poziomo (kolumny i 4 przypisy jak we wzorze, podpisy sporządzającego i Zleceniodawcy, „nie świadczył usług — brak wynagrodzenia” przy umowie bez godzin i wypłaty) + załącznik dzienny A4 pionowo na kierowcę. Jeden miesiąc na wydruk (wzór obejmował dwa naraz).
+- Sprawdzone: 6 skryptów z asercjami; atrapa `?widok=wyplaty` z UDAWANYMI godzinami z karty (wpis, błąd kwoty, wypłata za niska, faktura, usunięcie wpisu, zmiana miesiąca, treść i układ bloku do druku); lint 0 błędów, build zielony.
+- ❌ Niesprawdzone: prawdziwe godziny z kart w tym widoku (czy zgadzają się ze wzorem IX–X na produkcyjnych danych), zapis na produkcji (reguła niewdrożona), podgląd wydruku w przeglądarce i mieszana orientacja stron (poziomo + pionowo działa w Chrome; Safari jej nie obsługuje).

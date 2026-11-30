@@ -1,0 +1,347 @@
+// Wypłaty i czas pracy kierowców — zestawienie miesięczne (etap 6 panelu kierowców, XII.2026). TYLKO ADMIN.
+//
+// Wzór wskazał user: `Zestawienie_wynagrodzen_kierowcy_IX-X_2026.pdf`. Godziny z karty przychodzą same
+// (pliki DDD → `raportMiesiaca`, ten sam potok co „Raport czasu pracy”), kwoty z rachunku wpisuje admin,
+// a gotowość do świadczenia usług i godziny łącznie wylicza `wierszZestawienia`. Wydruk: strona zbiorcza
+// (pozioma, z podpisami) + ewidencja dzienna z karty jako załącznik (pionowa, strona na kierowcę).
+//
+// Komponent jest prezentacyjny: `pobierz(email, odIso, doIso)` oddaje surowe segmenty `driverActivities`
+// (w atrapie — dane z pliku), zapis idzie przez `onZapisz`.
+import { useEffect, useMemo, useState } from "react";
+import { POLE } from "./czesciKarty";
+import { nazwaKierowcy } from "../utils/kierowcy";
+import { raportMiesiaca, zakresZapytania, listaMiesiecy } from "../utils/raportCzasuPracy";
+import {
+  ZLECENIODAWCA, nazwaMiesiaca, idWyplaty, fmtHM, fmtKwota, daneWyplaty, bladWyplaty, umowyWMiesiacu, umowaDoWyplaty, opisUmowy,
+  wierszZestawienia, sumyZestawienia, wspolnaStawka,
+} from "../utils/wyplatyKierowcow";
+import { nazwaUmowy, okresUmowy } from "../utils/umowyKierowcy";
+
+const PIERWSZY_MIESIAC = "2026-09";
+const CIEMNY = { background: "#111827" };
+const BIALE = { background: "#fff" };
+const naPole = (n) => (typeof n === "number" ? String(n).replace(".", ",") : "");
+const hm = (min) => (min == null ? "—" : fmtHM(min));
+const hmDnia = (min) => (min > 0 ? fmtHM(min) : "—");
+
+function FormularzWyplaty({ wiersz, umowy, wyplata, onZapisz, onAnuluj }) {
+  const [f, setF] = useState({ brutto: naPole(wyplata?.brutto), skladki: naPole(wyplata?.skladki), netto: naPole(wyplata?.netto), faktura: naPole(wyplata?.faktura), umowaId: wiersz.umowa?.id || "", uwagi: wyplata?.uwagi || "" });
+  const [zapis, setZapis] = useState(false);
+  const [blad, setBlad] = useState("");
+  const ustaw = (pole) => (e) => setF(p => ({ ...p, [pole]: e.target.value }));
+  const naFakture = umowy.find(u => u.id === f.umowaId)?.rodzajUmowy === "faktura" || (!f.umowaId && wiersz.naFakture);
+  const zapisz = async (e) => {
+    e.preventDefault();
+    const b = bladWyplaty(f, naFakture);
+    setBlad(b);
+    if (b) return;
+    setZapis(true);
+    const ok = await onZapisz(daneWyplaty(f));
+    setZapis(false);
+    if (ok !== false) onAnuluj();
+  };
+  return (
+    <form onSubmit={zapisz} className="grid sm:grid-cols-6 gap-2 p-3 rounded-xl border border-gray-200 bg-gray-50">
+      {umowy.length > 1 && (
+        <label className="text-xs text-gray-600 sm:col-span-6">Umowa, której dotyczy rachunek (w tym miesiącu obowiązują {umowy.length})
+          <select value={f.umowaId} onChange={ustaw("umowaId")} className={POLE} style={BIALE}>
+            {umowy.map(u => <option key={u.id} value={u.id}>{nazwaUmowy(u)} · {okresUmowy(u)}</option>)}
+          </select>
+        </label>
+      )}
+      {naFakture ? (
+        <label className="text-xs text-gray-600 sm:col-span-2">Kwota faktury netto (zł)
+          <input type="text" inputMode="decimal" value={f.faktura} onChange={ustaw("faktura")} className={POLE} style={BIALE} autoComplete="off" />
+        </label>
+      ) : (
+        <>
+          <label className="text-xs text-gray-600 sm:col-span-2">Wynagrodzenie brutto (zł)
+            <input type="text" inputMode="decimal" value={f.brutto} onChange={ustaw("brutto")} className={POLE} style={BIALE} autoComplete="off" placeholder="np. 4706,92" />
+          </label>
+          <label className="text-xs text-gray-600 sm:col-span-2">w tym składki zleceniobiorcy (zł)
+            <input type="text" inputMode="decimal" value={f.skladki} onChange={ustaw("skladki")} className={POLE} style={BIALE} autoComplete="off" />
+          </label>
+          <label className="text-xs text-gray-600 sm:col-span-2">Do wypłaty netto (zł)
+            <input type="text" inputMode="decimal" value={f.netto} onChange={ustaw("netto")} className={POLE} style={BIALE} autoComplete="off" />
+          </label>
+        </>
+      )}
+      <label className={`text-xs text-gray-600 ${naFakture ? "sm:col-span-4" : "sm:col-span-6"}`}>Uwagi
+        <input type="text" value={f.uwagi} onChange={ustaw("uwagi")} className={POLE} style={BIALE} />
+      </label>
+      {!naFakture && <p className="sm:col-span-6 text-xs text-gray-500">Brutto to kwota razem ze składkami zleceniobiorcy (na rachunku do zlecenia: poz. „brutto” + poz. „składki”). Puste pola i „Zapisz” usuwają wpis wypłaty z zestawienia.</p>}
+      {blad && <p role="alert" className="sm:col-span-6 text-sm text-red-800 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{blad}</p>}
+      <div className="sm:col-span-6 flex justify-end gap-2">
+        <button type="button" onClick={onAnuluj} className="px-3 py-1.5 rounded-lg text-sm font-medium text-gray-700 bg-gray-200">Anuluj</button>
+        <button type="submit" disabled={zapis} className="px-4 py-1.5 rounded-lg text-sm font-semibold text-white disabled:opacity-60" style={CIEMNY}>{zapis ? "Zapisuję…" : "Zapisz"}</button>
+      </div>
+    </form>
+  );
+}
+
+const TH = "py-2 pr-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider whitespace-nowrap";
+const TD = "py-2 pr-3 whitespace-nowrap";
+const NUM = `${TD} text-right tabular-nums`;
+
+export default function WyplatyKierowcow({ kierowcy = [], docs = [], wyplaty = [], pobierz, onZapisz, teraz }) {
+  const now = useMemo(() => teraz || new Date(), [teraz]);
+  const miesiace = useMemo(() => listaMiesiecy(PIERWSZY_MIESIAC, now), [now]);
+  // Wypłaty rozlicza się po zamknięciu miesiąca, więc startujemy od poprzedniego.
+  const [miesiac, setMiesiac] = useState(() => miesiace[1] || miesiace[0]);
+  const [godziny, setGodziny] = useState({});   // { "RRRR-MM": { kierowcaId: raport | null } }
+  const [edytowany, setEdytowany] = useState(null);
+  const [rok, mies] = miesiac.split("-").map(Number);
+
+  // Godziny z karty dla wybranego miesiąca: raz na miesiąc, wynik zostaje w pamięci komponentu.
+  useEffect(() => {
+    if (godziny[miesiac] || !pobierz) return undefined;
+    let aktualny = true;
+    const { odIso, doIso } = zakresZapytania(rok, mies);
+    Promise.all(kierowcy.map(async (k) => {
+      if (!k.email) return [k.id, null];
+      try { return [k.id, raportMiesiaca(await pobierz(k.email, odIso, doIso), rok, mies, now)]; }
+      catch (e) { console.error("wypłaty: godziny z karty", k.id, e); return [k.id, { blad: e?.message || String(e) }]; }
+    })).then(pary => { if (aktualny) setGodziny(g => ({ ...g, [miesiac]: Object.fromEntries(pary) })); });
+    return () => { aktualny = false; };
+  }, [miesiac, rok, mies, kierowcy, pobierz, now, godziny]);
+
+  const zaladowane = godziny[miesiac];
+  const wiersze = useMemo(() => {
+    if (!zaladowane) return [];
+    return [...kierowcy].sort((a, b) => nazwaKierowcy(a).localeCompare(nazwaKierowcy(b), "pl")).map(k => {
+      const umowy = umowyWMiesiacu(docs, k.id, miesiac);
+      const wyplata = wyplaty.find(w => w.id === idWyplaty(k.id, miesiac)) || null;
+      const raport = zaladowane[k.id];
+      const karta = raport && !raport.blad ? raport.suma : null;
+      const w = wierszZestawienia({ k, umowa: umowaDoWyplaty(umowy, wyplata), karta, wyplata });
+      return { ...w, k, umowy, wyplata, raport: raport && !raport.blad ? raport : null, bladGodzin: raport?.blad || (!k.email ? "kierowca nie ma e-maila konta — nie da się dopasować karty" : "") };
+    }).filter(w => w.umowy.length || w.wyplata || (w.kartaMin || 0) > 0);
+  }, [zaladowane, kierowcy, docs, wyplaty, miesiac]);
+
+  const zlecenia = wiersze.filter(w => !w.naFakture), faktury = wiersze.filter(w => w.naFakture);
+  const sumy = sumyZestawienia(zlecenia);
+  const stawka = wspolnaStawka(zlecenia);
+  const doDruku = zlecenia.filter(w => w.umowa);
+  const zalaczniki = doDruku.filter(w => w.raport && !w.bezUslug);
+
+  const drukuj = () => {
+    const src = document.getElementById("zestawienie-wyplat-print");
+    if (!src) return;
+    const holder = document.createElement("div");
+    holder.id = "zestawienie-wyplat-portal"; holder.innerHTML = src.innerHTML;
+    document.body.appendChild(holder); document.body.classList.add("zestawienie-wyplat-printing");
+    const sprzatnij = () => { document.body.classList.remove("zestawienie-wyplat-printing"); holder.remove(); window.removeEventListener("afterprint", sprzatnij); };
+    window.addEventListener("afterprint", sprzatnij);
+    const obrazy = [...holder.querySelectorAll("img")];
+    const gotowy = (i) => (i.complete ? Promise.resolve() : new Promise(r => { i.addEventListener("load", r, { once: true }); i.addEventListener("error", r, { once: true }); }));
+    Promise.race([Promise.all(obrazy.map(gotowy)), new Promise(r => setTimeout(r, 1500))]).then(() => { try { window.print(); } finally { setTimeout(sprzatnij, 500); } });
+  };
+
+  const formularz = (w) => edytowany === w.kierowcaId && (
+    <tr><td colSpan={13} className="pb-3">
+      <FormularzWyplaty wiersz={w} umowy={w.umowy} wyplata={w.wyplata} onZapisz={(dane) => onZapisz(w.k, miesiac, dane)} onAnuluj={() => setEdytowany(null)} />
+    </td></tr>
+  );
+  // Ostatni dzień miesiąca z zapisem pracy na karcie — informacja, nie alarm (patrz `wierszZestawienia`).
+  const ostatniZapis = (w) => { const d = w.raport ? [...w.raport.dni].reverse().find(x => x.razem > 0) : null; return d ? `${String(d.dzienMies).padStart(2, "0")}.${String(mies).padStart(2, "0")}` : ""; };
+  const uwagi = (w) => (w.ostrzezenia.length > 0 || w.bladGodzin || ostatniZapis(w)) && (
+    <tr><td colSpan={13} className="pb-2">
+      {ostatniZapis(w) && <p className="text-xs text-gray-500 mb-1">Dni z pracą na karcie: {w.raport.suma.dniPracy} · ostatni zapis pracy w tym miesiącu: {ostatniZapis(w)}</p>}
+      <ul className="space-y-1">
+        {w.bladGodzin && <li className="text-xs rounded-md px-2 py-1 border" style={{ background: "#fffbeb", borderColor: "#fde68a", color: "#78350f" }}>Godzin z karty nie ma: {w.bladGodzin}.</li>}
+        {w.ostrzezenia.map((o, i) => <li key={i} className="text-xs rounded-md px-2 py-1 border" style={o.waga === "pilne" ? { background: "#fef2f2", borderColor: "#fecaca", color: "#991b1b" } : { background: "#fffbeb", borderColor: "#fde68a", color: "#78350f" }}>{o.tekst}</li>)}
+      </ul>
+    </td></tr>
+  );
+  const przycisk = (w) => (
+    <button type="button" onClick={() => setEdytowany(e => (e === w.kierowcaId ? null : w.kierowcaId))} aria-expanded={edytowany === w.kierowcaId}
+      className="text-xs font-semibold text-blue-700 underline underline-offset-2" aria-label={`${w.wpisano ? "Zmień" : "Wpisz"} wypłatę: ${nazwaKierowcy(w.k)}`}>{w.wpisano ? "zmień" : "wpisz wypłatę"}</button>
+  );
+
+  return (
+    <div>
+      <style>{`
+        #zestawienie-wyplat-portal { display: none; }
+        @media print {
+          @page { size: A4 portrait; margin: 10mm; }
+          @page zbiorcza { size: A4 landscape; margin: 8mm; }
+          html, body { height: auto !important; overflow: visible !important; background: #fff !important; }
+          body.zestawienie-wyplat-printing > *:not(#zestawienie-wyplat-portal) { display: none !important; }
+          body.zestawienie-wyplat-printing #zestawienie-wyplat-portal { display: block !important; }
+          #zestawienie-wyplat-portal, #zestawienie-wyplat-portal * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+          .zw-zbiorcza { page: zbiorcza; }
+          .zw-zalacznik { break-before: page; }
+        }
+        .zw-doc { font-family: Arial, Helvetica, sans-serif; color: #0f172a; font-size: 10px; }
+        .zw-doc h1 { font-size: 17px; font-weight: 700; margin: 0; }
+        .zw-doc .zw-pod { color: #475569; font-size: 10.5px; margin-top: 2px; }
+        .zw-doc table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        .zw-doc th { background: #0f172a; color: #fff; font-weight: 600; padding: 5px 5px; text-align: right; font-size: 9px; line-height: 1.2; vertical-align: bottom; }
+        .zw-doc th.l, .zw-doc td.l { text-align: left; }
+        .zw-doc td { border-bottom: 1px solid #cbd5e1; padding: 4px 5px; text-align: right; white-space: nowrap; }
+        .zw-doc tr.zw-suma td { font-weight: 700; border-top: 2px solid #0f172a; border-bottom: none; }
+        .zw-doc .zw-przypisy { margin-top: 10px; color: #334155; font-size: 9px; line-height: 1.45; }
+        .zw-doc .zw-podpisy { display: grid; grid-template-columns: 1fr 1fr; gap: 60px; margin-top: 34px; break-inside: avoid; }
+        .zw-doc .zw-podpisy div { border-top: 1px solid #0f172a; padding-top: 4px; }
+        .zw-zalacznik td, .zw-zalacznik th { padding: 3px 6px; }
+      `}</style>
+
+      <div className="flex flex-wrap items-center gap-3 mb-4">
+        <h1 className="text-xl font-bold text-gray-900 flex-1">Wypłaty i czas pracy</h1>
+        <label className="text-xs text-gray-600">Miesiąc
+          <select value={miesiac} onChange={e => { setMiesiac(e.target.value); setEdytowany(null); }} className="block mt-1 px-3 py-2 rounded-lg text-sm bg-white border border-gray-200">
+            {miesiace.map(m => <option key={m} value={m}>{nazwaMiesiaca(m)}</option>)}
+          </select>
+        </label>
+        <button type="button" onClick={drukuj} disabled={!doDruku.length} className="self-end px-4 py-2 rounded-lg text-sm font-semibold text-white disabled:opacity-50" style={CIEMNY}>Drukuj zestawienie</button>
+      </div>
+
+      {!zaladowane ? (
+        <div className="bg-white rounded-2xl border border-gray-100 p-8 text-sm text-gray-600" role="status">Pobieram godziny z kart kierowców za {nazwaMiesiaca(miesiac)}…</div>
+      ) : (
+        <>
+          <div className="bg-white rounded-2xl border border-gray-100 p-5">
+            <h2 className="text-sm font-semibold text-gray-900 mb-1">Umowy zlecenia — {nazwaMiesiaca(miesiac)}</h2>
+            <p className="text-xs text-gray-500 mb-3">Godziny z karty wchodzą same z plików DDD. Kwoty wpisujesz z rachunku; gotowość i godziny łącznie liczą się z brutto i stawki.</p>
+            {zlecenia.length === 0 ? <p className="text-sm text-gray-500">W tym miesiącu nie ma kierowcy z umową zlecenia, wypłatą ani godzinami na karcie.</p> : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead><tr>
+                    <th className={TH}>Kierowca</th><th className={TH}>Umowa</th>
+                    <th className={`${TH} text-right`}>Jazda</th><th className={`${TH} text-right`}>Inna praca</th><th className={`${TH} text-right`}>Dyspoz.</th><th className={`${TH} text-right`}>Z karty</th>
+                    <th className={`${TH} text-right`}>Gotowość</th><th className={`${TH} text-right`}>Łącznie</th><th className={`${TH} text-right`}>Stawka</th>
+                    <th className={`${TH} text-right`}>Brutto</th><th className={`${TH} text-right`}>Składki</th><th className={`${TH} text-right`}>Netto</th><th className={TH}><span className="sr-only">Akcja</span></th>
+                  </tr></thead>
+                  {zlecenia.map(w => (
+                    <tbody key={w.kierowcaId} className="border-t border-gray-100">
+                      <tr>
+                        <td className={`${TD} font-semibold text-gray-900`}>{nazwaKierowcy(w.k)}</td>
+                        <td className={`${TD} text-gray-700`}>{w.umowa ? opisUmowy(w.umowa) : "—"}</td>
+                        <td className={NUM}>{hm(w.jazda)}</td><td className={NUM}>{hm(w.inna)}</td><td className={NUM}>{hm(w.dyspozycyjnosc)}</td><td className={`${NUM} font-semibold`}>{hm(w.kartaMin)}</td>
+                        <td className={NUM} style={w.gotowoscMin < 0 ? { color: "#991b1b", fontWeight: 700 } : undefined}>{hm(w.gotowoscMin)}</td>
+                        <td className={`${NUM} font-semibold`}>{hm(w.lacznieMin)}</td><td className={NUM}>{w.stawka ? fmtKwota(w.stawka) : "—"}</td>
+                        <td className={`${NUM} font-semibold`}>{fmtKwota(w.brutto)}</td><td className={NUM}>{fmtKwota(w.skladki)}</td><td className={NUM}>{fmtKwota(w.netto)}</td>
+                        <td className={TD}>{przycisk(w)}</td>
+                      </tr>
+                      {w.bezUslug && <tr><td colSpan={13} className="pb-2 text-xs text-gray-600">Brak godzin na karcie i brak wypłaty — na wydruku: „nie świadczył usług — brak wynagrodzenia”.</td></tr>}
+                      {uwagi(w)}
+                      {formularz(w)}
+                    </tbody>
+                  ))}
+                  <tfoot><tr className="border-t-2 border-gray-900 font-bold">
+                    <td className={TD} colSpan={2}>Razem</td>
+                    <td className={NUM}>{fmtHM(sumy.jazda)}</td><td className={NUM}>{fmtHM(sumy.inna)}</td><td className={NUM}>{fmtHM(sumy.dyspozycyjnosc)}</td><td className={NUM}>{fmtHM(sumy.kartaMin)}</td>
+                    <td className={NUM}>{fmtHM(sumy.gotowoscMin)}</td><td className={NUM}>{fmtHM(sumy.lacznieMin)}</td><td className={NUM} />
+                    <td className={NUM}>{fmtKwota(sumy.brutto)}</td><td className={NUM}>{fmtKwota(sumy.skladki)}</td><td className={NUM}>{fmtKwota(sumy.netto)}</td><td />
+                  </tr></tfoot>
+                </table>
+              </div>
+            )}
+          </div>
+
+          {faktury.length > 0 && (
+            <div className="bg-white rounded-2xl border border-gray-100 p-5 mt-4">
+              <h2 className="text-sm font-semibold text-gray-900 mb-1">Współpraca na fakturę — {nazwaMiesiaca(miesiac)}</h2>
+              <p className="text-xs text-gray-500 mb-3">Bez stawki godzinowej i gotowości. Te wiersze nie wchodzą na wydruk zestawienia zleceń.</p>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead><tr>
+                    <th className={TH}>Kierowca</th><th className={TH}>Umowa</th>
+                    <th className={`${TH} text-right`}>Jazda</th><th className={`${TH} text-right`}>Inna praca</th><th className={`${TH} text-right`}>Dyspoz.</th><th className={`${TH} text-right`}>Z karty</th>
+                    <th className={`${TH} text-right`}>Faktura netto</th><th className={TH}><span className="sr-only">Akcja</span></th>
+                  </tr></thead>
+                  {faktury.map(w => (
+                    <tbody key={w.kierowcaId} className="border-t border-gray-100">
+                      <tr>
+                        <td className={`${TD} font-semibold text-gray-900`}>{nazwaKierowcy(w.k)}</td>
+                        <td className={`${TD} text-gray-700`}>{opisUmowy(w.umowa)}</td>
+                        <td className={NUM}>{hm(w.jazda)}</td><td className={NUM}>{hm(w.inna)}</td><td className={NUM}>{hm(w.dyspozycyjnosc)}</td><td className={`${NUM} font-semibold`}>{hm(w.kartaMin)}</td>
+                        <td className={`${NUM} font-semibold`}>{fmtKwota(w.faktura)}</td><td className={TD}>{przycisk(w)}</td>
+                      </tr>
+                      {uwagi(w)}
+                      {formularz(w)}
+                    </tbody>
+                  ))}
+                </table>
+              </div>
+            </div>
+          )}
+          <p className="text-xs text-gray-500 mt-3">Gotowość do świadczenia usług to suma miesięczna poza zapisem karty — nie jest rozpisana na dni. Wypłaty widzi tylko administrator.</p>
+        </>
+      )}
+
+      {/* ═══ WYDRUK: strona zbiorcza (pozioma) + załączniki dzienne (pionowe) ═══ */}
+      {zaladowane && doDruku.length > 0 && (
+        <div id="zestawienie-wyplat-print" style={{ display: "none" }}>
+          <div className="zw-doc zw-zbiorcza">
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", borderBottom: "2.5px solid #0f172a", paddingBottom: 6 }}>
+              <div>
+                <h1>Zestawienie wynagrodzeń kierowców — {nazwaMiesiaca(miesiac)}</h1>
+                <div className="zw-pod">{[ZLECENIODAWCA, "umowy zlecenia", stawka && `stawka godzinowa ${fmtKwota(stawka)} zł brutto`, `sporządzono ${now.toLocaleDateString("pl-PL")}`].filter(Boolean).join(" · ")}</div>
+              </div>
+              <img src="/app-fleetstat.png" alt="FleetStat" style={{ height: 30 }} />
+            </div>
+            <table>
+              <thead><tr>
+                <th className="l">Zleceniobiorca</th><th className="l">Umowa zlecenia</th>
+                <th>Jazda</th><th>Inna<br />praca</th><th>Dyspozy-<br />cyjność</th><th>Razem<br />z karty</th>
+                <th>Gotowość do<br />świadczenia usług</th><th>Łącznie<br />godzin</th>{!stawka && <th>Stawka<br />zł/h brutto</th>}
+                <th>Wynagrodzenie<br />brutto (zł)</th><th>w tym składki<br />zleceniobiorcy (zł)</th><th>Do wypłaty<br />netto (zł)</th>
+              </tr></thead>
+              <tbody>
+                {doDruku.map(w => (w.bezUslug ? (
+                  <tr key={w.kierowcaId}><td className="l"><b>{nazwaKierowcy(w.k)}</b></td><td className="l">{opisUmowy(w.umowa)}</td><td className="l" colSpan={stawka ? 9 : 10} style={{ color: "#475569" }}>nie świadczył usług — brak wynagrodzenia</td></tr>
+                ) : (
+                  <tr key={w.kierowcaId}>
+                    <td className="l"><b>{nazwaKierowcy(w.k)}</b></td><td className="l">{opisUmowy(w.umowa)}</td>
+                    <td>{hm(w.jazda)}</td><td>{hm(w.inna)}</td><td>{hm(w.dyspozycyjnosc)}</td><td><b>{hm(w.kartaMin)}</b></td>
+                    <td>{hm(w.gotowoscMin)}</td><td><b>{hm(w.lacznieMin)}</b></td>{!stawka && <td>{w.stawka ? fmtKwota(w.stawka) : "—"}</td>}
+                    <td><b>{fmtKwota(w.brutto)}</b></td><td>{fmtKwota(w.skladki)}</td><td>{fmtKwota(w.netto)}</td>
+                  </tr>
+                )))}
+                <tr className="zw-suma">
+                  <td className="l" colSpan={2}>Razem</td>
+                  <td>{fmtHM(sumy.jazda)}</td><td>{fmtHM(sumy.inna)}</td><td>{fmtHM(sumy.dyspozycyjnosc)}</td><td>{fmtHM(sumy.kartaMin)}</td>
+                  <td>{fmtHM(sumy.gotowoscMin)}</td><td>{fmtHM(sumy.lacznieMin)}</td>{!stawka && <td />}
+                  <td>{fmtKwota(sumy.brutto)}</td><td>{fmtKwota(sumy.skladki)}</td><td>{fmtKwota(sumy.netto)}</td>
+                </tr>
+              </tbody>
+            </table>
+            <div className="zw-przypisy">
+              1. Godziny z karty kierowcy pochodzą z plików DDD odczytanych z kart kierowców (jazda, inna praca, dyspozycyjność). Ewidencja dzień po dniu stanowi załącznik do zestawienia.<br />
+              2. Gotowość do świadczenia usług to czas pozostawania w dyspozycji Zleceniodawcy poza zapisem karty kierowcy, podany łącznie za miesiąc.<br />
+              3. Łączna liczba godzin × stawka = wynagrodzenie brutto z rachunku do umowy zlecenia (zaokrąglenie godzin do pełnej minuty). Wynagrodzenie brutto obejmuje składki na ubezpieczenia społeczne finansowane przez zleceniobiorcę; kwota do wypłaty jest zgodna z rachunkiem i przelewem.<br />
+              4. Godziny podano w formacie godziny:minuty.
+            </div>
+            <div className="zw-podpisy"><div>data i podpis sporządzającego</div><div>data i podpis Zleceniodawcy</div></div>
+          </div>
+
+          {zalaczniki.map(w => (
+            <div key={w.kierowcaId} className="zw-doc zw-zalacznik">
+              <div style={{ borderBottom: "2.5px solid #0f172a", paddingBottom: 6 }}>
+                <h1>{nazwaKierowcy(w.k)} — {nazwaMiesiaca(miesiac)}</h1>
+                <div className="zw-pod">Załącznik do zestawienia wynagrodzeń · ewidencja dzienna z karty kierowcy (pliki DDD) · umowa zlecenia {opisUmowy(w.umowa)} · godziny w czasie polskim</div>
+              </div>
+              <table>
+                <thead><tr><th className="l">Dzień</th><th>Początek</th><th>Koniec</th><th>Jazda</th><th>Inna praca</th><th>Dyspozycyjność</th><th>Razem</th><th className="l">Źródło</th></tr></thead>
+                <tbody>
+                  {w.raport.dni.map(d => (
+                    <tr key={d.data} style={d.weekend ? { background: "#f8fafc" } : undefined}>
+                      <td className="l">{String(d.dzienMies).padStart(2, "0")}.{String(mies).padStart(2, "0")} {d.dzienTyg}</td>
+                      <td>{d.poczatek || "—"}</td><td>{d.koniec || "—"}</td>
+                      <td>{hmDnia(d.drive)}</td><td>{hmDnia(d.work)}</td><td>{hmDnia(d.avail)}</td><td><b>{hmDnia(d.razem)}</b></td>
+                      <td className="l">{d.razem > 0 ? (d.korekta ? "karta + korekta" : "karta") : d.zrodlo === "inne" ? "brak karty" : "—"}</td>
+                    </tr>
+                  ))}
+                  <tr className="zw-suma"><td className="l" colSpan={3}>Razem z karty kierowcy ({w.raport.suma.dniPracy} dni)</td><td>{fmtHM(w.jazda)}</td><td>{fmtHM(w.inna)}</td><td>{fmtHM(w.dyspozycyjnosc)}</td><td>{fmtHM(w.kartaMin)}</td><td /></tr>
+                  {w.gotowoscMin != null && <tr><td className="l" colSpan={6}>Gotowość do świadczenia usług — łącznie za miesiąc (poza zapisem karty)</td><td><b>{fmtHM(w.gotowoscMin)}</b></td><td /></tr>}
+                  {w.lacznieMin != null && <tr><td className="l" colSpan={6}><b>Łącznie godzin w miesiącu</b></td><td><b>{fmtHM(w.lacznieMin)}</b></td><td /></tr>}
+                </tbody>
+              </table>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
