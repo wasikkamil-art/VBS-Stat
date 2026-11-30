@@ -158,9 +158,7 @@ export function zapisZOdczytu(wybor) {
 // tam, gdzie należy” — jak w panelu aut. Jeden odczyt: rodzaj dokumentu + wszystkie pola naraz. ──
 export const RODZAJ_UMOWA = "umowa";
 
-export const PROMPT_ROZPOZNANIA_KIEROWCY = `To skan, zdjęcie lub PDF dokumentu dotyczącego kierowcy zawodowego w firmie transportowej.
-Najpierw rozpoznaj, CO to za dokument, potem przepisz z niego dane.
-Rodzaje (pole "rodzaj" — dokładnie jedna z wartości):
+const OPIS_RODZAJOW = `Rodzaje (pole "rodzaj" — dokładnie jedna z wartości):
 - "prawoJazdy" — prawo jazdy
 - "kod95" — karta kwalifikacji kierowcy albo świadectwo kwalifikacji zawodowej (osobny dokument, nie prawo jazdy)
 - "kartaKierowcy" — karta kierowcy do tachografu
@@ -171,9 +169,8 @@ Rodzaje (pole "rodzaj" — dokładnie jedna z wartości):
 - "oswiadczenie" — oświadczenie o powierzeniu pracy cudzoziemcowi albo zezwolenie na pracę
 - "swiadectwo" — świadectwo kierowcy (driver attestation)
 - "umowa" — umowa między firmą a kierowcą (zlecenia, o współpracy / świadczenie usług, o pracę, aneks)
-- "inne" — cokolwiek innego
-Odpowiedz TYLKO w formacie JSON (bez markdown):
-{
+- "inne" — cokolwiek innego`;
+const OPIS_POL = `{
   "rodzaj": "...",
   "coToJest": "krótki opis dokumentu po polsku, np. „prawo jazdy kat. C+E”, „umowa zlecenia”, „zaświadczenie o niekaralności”",
   "imie": "imię osoby z dokumentu, alfabetem łacińskim, albo null",
@@ -190,10 +187,56 @@ Odpowiedz TYLKO w formacie JSON (bez markdown):
     "do": "ostatni dzień obowiązywania YYYY-MM-DD; null, gdy czas nieokreślony albo końca nie podano",
     "stawkaGodzinowa": liczba — stawka brutto za godzinę w zł, jeśli umowa ją podaje, inaczej null
   }
-}
-Wskazówki do poszczególnych rodzajów:
+}`;
+const OPIS_WSKAZOWEK = `Wskazówki do poszczególnych rodzajów:
 ${Object.values(WSKAZOWKI).join("\n")}
 Przepisuj DOKŁADNIE z dokumentu, daty w formacie YYYY-MM-DD. Czego nie widać albo nie da się pewnie odczytać — null. NIE wyliczaj terminów samodzielnie.`;
+
+export const PROMPT_ROZPOZNANIA_KIEROWCY = `To skan, zdjęcie lub PDF dokumentu dotyczącego kierowcy zawodowego w firmie transportowej.
+Najpierw rozpoznaj, CO to za dokument, potem przepisz z niego dane.
+${OPIS_RODZAJOW}
+Odpowiedz TYLKO w formacie JSON (bez markdown):
+${OPIS_POL}
+${OPIS_WSKAZOWEK}`;
+
+/**
+ * Kilka plików naraz (user, 30.11.2026): AI ma samo połączyć przód i tył tego samego dokumentu w JEDEN dokument,
+ * a różne dokumenty zostawić osobno. Jedno zapytanie ze wszystkimi plikami, ponumerowanymi w kolejności wyboru.
+ */
+export const promptGrupowaniaKierowcy = (ile) => `Dostajesz ${ile} plików (zdjęcia lub PDF) ponumerowanych „Plik 1” … „Plik ${ile}” — to dokumenty kierowcy zawodowego w firmie transportowej, sfotografowane po kolei.
+ZADANIE 1 — pogrupuj pliki w dokumenty:
+- przód i tył TEGO SAMEGO dokumentu (ta sama karta: prawo jazdy, karta kierowcy, karta kwalifikacji, karta pobytu) to JEDEN dokument z dwiema stronami,
+- strona z samym opisem pól albo tabelą kategorii bez nazwiska to tył karty — dołącz ją do przodu, do którego pasuje wzorem i kolorem (zwykle zdjęcie tuż obok),
+- dwa RÓŻNE dokumenty nigdy nie trafiają do jednej grupy, nawet jeśli należą do tej samej osoby; dokumenty różnych osób też zostają osobno,
+- plik PDF jest zawsze osobnym dokumentem,
+- gdy nie masz pewności, zostaw plik jako osobny dokument.
+ZADANIE 2 — dla każdego dokumentu rozpoznaj rodzaj i przepisz dane ze WSZYSTKICH jego stron razem (np. ważność prawa jazdy z przodu, kategorie i kod 95 z tyłu).
+${OPIS_RODZAJOW}
+Odpowiedz TYLKO w formacie JSON (bez markdown): {"dokumenty": [ … ]}, gdzie każdy dokument to obiekt z polem "strony" (numery plików w kolejności przód → tył, np. [1, 2]) oraz polami:
+${OPIS_POL}
+Każdy numer pliku od 1 do ${ile} musi wystąpić dokładnie w jednym dokumencie.
+${OPIS_WSKAZOWEK}`;
+
+/**
+ * Odpowiedź grupowania → lista dokumentów [{ strony: [indeksy plików od 0], dane }] w kolejności pierwszej strony.
+ * Zasady bezpieczeństwa (AI się myli): każdy plik trafia do dokładnie jednego dokumentu; plik pominięty przez AI
+ * staje się osobnym dokumentem bez danych (`dane: null` → będzie rozpoznany pojedynczo); grupa z plikiem, który
+ * nie jest zdjęciem (PDF), jest rozbijana na pojedyncze pliki — PDF-a nie doklejamy do zdjęć.
+ */
+export function dokumentyZGrupowania(odp, ile, czyZdjecie = () => true) {
+  const zajete = new Set(), wynik = [];
+  for (const d of Array.isArray(odp?.dokumenty) ? odp.dokumenty : []) {
+    const strony = [...new Set((Array.isArray(d?.strony) ? d.strony : []).map(n => Number(n) - 1))].filter(i => Number.isInteger(i) && i >= 0 && i < ile && !zajete.has(i));
+    if (!strony.length) continue;
+    strony.forEach(i => zajete.add(i));
+    if (strony.length > 1 && !strony.every(czyZdjecie)) { for (const i of strony) wynik.push({ strony: [i], dane: null }); continue; }
+    const { strony: _pomijam, ...dane } = d;
+    wynik.push({ strony, dane });
+  }
+  for (let i = 0; i < ile; i++) if (!zajete.has(i)) wynik.push({ strony: [i], dane: null });
+  return wynik.sort((a, b) => a.strony[0] - b.strony[0]);
+}
+
 
 /** Rodzaj z odpowiedzi AI: jeden z pilnowanych dokumentów, "umowa" albo "inne" (także gdy AI zwróci coś spoza listy). */
 export function rodzajZRozpoznania(dane) {

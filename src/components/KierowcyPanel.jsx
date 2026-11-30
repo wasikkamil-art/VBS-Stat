@@ -16,7 +16,8 @@ import {
   BEZTERMINOWO, RODZAJE_SKANOW, DOKUMENT, GRUPY_DOKUMENTOW, RODZAJ_INNE, STATUSY, STATUS,
   KRAJE, nazwaKierowcy, pustyKierowca, bladKierowcy, autoKierowcy, terminyKierowcy, terminyWszystkich, licznikiTerminow,
 } from "../utils/kierowcy";
-import { RODZAJ_UMOWA, czyCzytaAI, propozycjaZOdczytu, zapisZOdczytu, rodzajZRozpoznania, umowaZRozpoznania, opisNowegoSkanu } from "../utils/odczytKierowcy";
+import { RODZAJ_UMOWA, czyCzytaAI, propozycjaZOdczytu, zapisZOdczytu, rodzajZRozpoznania, umowaZRozpoznania, opisNowegoSkanu, dokumentyZGrupowania } from "../utils/odczytKierowcy";
+import { zlozPdfZeZdjec, czyZdjecie } from "../utils/zlozPdf";
 import {
   KIND_UMOWA, RODZAJE_UMOW, pustaUmowa, bladUmowy, nazwaUmowy, okresUmowy, stanUmowy, dniDoKonca,
   umowyZDokumentow, biezacaUmowa, ostrzezeniaUmow, umowaZOdczytu,
@@ -581,14 +582,14 @@ const RODZAJE_NOWEGO = [...RODZAJE_SKANOW.filter(r => r.id !== RODZAJ_INNE.id), 
 const GRUPY_NOWEGO = [...new Set(RODZAJE_NOWEGO.map(r => r.grupa))];
 
 /** Nowy skan (nie umowa): pola odczytu do sprawdzenia + zapis. `key` = rodzaj, więc zmiana rodzaju przelicza propozycję. */
-function FormularzNowegoSkanu({ k, rodzaj, dane, plik, onZapisz, onAnuluj }) {
+function FormularzNowegoSkanu({ k, rodzaj, dane, nazwaPliku, onZapisz, onAnuluj }) {
   const propozycja = useMemo(() => propozycjaZOdczytu(k, { kind: rodzaj }, dane), [k, rodzaj, dane]);
   const [w, setW] = useState(() => wyborZPropozycji(propozycja));
   const [zapis, setZapis] = useState(false);
   const zapisz = async (e) => {
     e.preventDefault();
     setZapis(true);
-    const ok = await onZapisz({ kind: rodzaj, label: opisNowegoSkanu(rodzaj, dane, plik.name), ...zapisZOdczytu(w) });
+    const ok = await onZapisz({ kind: rodzaj, label: opisNowegoSkanu(rodzaj, dane, nazwaPliku), ...zapisZOdczytu(w) });
     setZapis(false);
     if (ok !== false) onAnuluj();
   };
@@ -608,15 +609,26 @@ function FormularzNowegoSkanu({ k, rodzaj, dane, plik, onZapisz, onAnuluj }) {
  * gdzie ma trafić — skan z terminem albo umowa. Rodzaj da się poprawić ręcznie. Plik zapisuje się dopiero po
  * zatwierdzeniu; „Nie zapisuj” niczego nie zostawia. `pozycja`: { klucz, plik, stan: "czytam" | "gotowe" | "blad", dane?, blad? }.
  */
-function OknoDokumentu({ k, pozycja, zostalo, onZapiszSkan, onZapiszUmowe, onClose }) {
-  const { plik, stan, dane } = pozycja;
+function OknoDokumentu({ k, pozycja, zostalo, onZapiszSkan, onZapiszUmowe, onRozdziel, onClose }) {
+  const { pliki, stan, dane } = pozycja;
   const [rodzaj, setRodzaj] = useState(() => (stan === "gotowe" ? rodzajZRozpoznania(dane) : ""));
+  const [bladPliku, setBladPliku] = useState("");
   useEffect(() => {
     const klawisz = (e) => { if (e.key === "Escape") onClose(); };
     window.addEventListener("keydown", klawisz);
     return () => window.removeEventListener("keydown", klawisz);
   }, [onClose]);
-  const tytul = `Nowy dokument: ${plik.name}`;
+  const kilka = pliki.length > 1;
+  const tytul = stan === "grupuje" ? `Nowe dokumenty: ${pliki.length} plików` : `Nowy dokument: ${pliki[0].name}${kilka ? ` + ${pliki.length - 1}` : ""}`;
+  // Przód i tył to jeden dokument: przy zapisie zdjęcia są sklejane w jeden PDF (strona na zdjęcie).
+  const plikDoZapisu = async () => {
+    setBladPliku("");
+    if (!kilka) return pliki[0];
+    try { return await zlozPdfZeZdjec(pliki, pliki[0].name.replace(/\.[^.]+$/, "")); }
+    catch (e) { console.error("składanie stron dokumentu", e); setBladPliku(e?.message || String(e)); return null; }
+  };
+  const zapiszSkan = async (wybor) => { const plik = await plikDoZapisu(); return plik ? onZapiszSkan(k, plik, wybor) : false; };
+  const zapiszUmowe = async (id, f) => { const plik = await plikDoZapisu(); return plik ? onZapiszUmowe(k, null, f, plik) : false; };
   return (
     <div className="fixed inset-0 z-40 flex items-end sm:items-center justify-center p-0 sm:p-4" style={{ background: "rgba(0,0,0,0.35)" }}>
       <div role="dialog" aria-modal="true" aria-label={tytul} className="w-full sm:max-w-2xl bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl flex flex-col" style={{ maxHeight: "92vh" }}>
@@ -626,22 +638,29 @@ function OknoDokumentu({ k, pozycja, zostalo, onZapiszSkan, onZapiszUmowe, onClo
           <button type="button" onClick={onClose} aria-label="Zamknij bez zapisu" className="w-8 h-8 rounded-lg bg-gray-100 text-gray-600 text-sm">✕</button>
         </div>
         <div className="p-5 overflow-y-auto">
+          {stan === "grupuje" && <p className="text-sm text-gray-600" role="status">Rozpoznaję {pliki.length} plików i łączę strony tych samych dokumentów… to może potrwać pół minuty.</p>}
           {stan === "czytam" && <p className="text-sm text-gray-600" role="status">Rozpoznaję dokument… to trwa kilkanaście sekund.</p>}
           {stan === "blad" && <p role="alert" className="text-sm text-red-800 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-4">Nie udało się odczytać pliku: {pozycja.blad}. Wybierz rodzaj i wpisz dane ręcznie — plik i tak się zapisze.</p>}
-          {stan !== "czytam" && (
+          {(stan === "gotowe" || stan === "blad") && (
             <>
+              {kilka && (
+                <div className="mb-4 rounded-lg border px-3 py-2 text-sm" style={{ background: "#eff6ff", borderColor: "#bfdbfe", color: "#1e3a8a" }}>
+                  <p><b>Połączono {pliki.length} strony w jeden dokument:</b> {pliki.map(p => p.name).join(", ")}. Zapiszą się jako jeden plik PDF.</p>
+                  <button type="button" onClick={onRozdziel} className="mt-1 text-xs font-semibold underline underline-offset-2">To osobne dokumenty — rozdziel</button>
+                </div>
+              )}
               <label className="block text-xs text-gray-600 mb-4">{stan === "gotowe" ? "Rozpoznano jako — popraw, jeśli to coś innego" : "Co to za dokument"}
                 <select value={rodzaj} onChange={e => setRodzaj(e.target.value)} className={POLE}>
                   {!rodzaj && <option value="">— wybierz —</option>}
                   {GRUPY_NOWEGO.map(g => <optgroup key={g} label={g}>{RODZAJE_NOWEGO.filter(r => r.grupa === g).map(r => <option key={r.id} value={r.id}>{r.label}</option>)}</optgroup>)}
                 </select>
               </label>
+              {bladPliku && <p role="alert" className="text-sm text-red-800 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-4">Nie zapisano: {bladPliku}. Możesz rozdzielić strony i zapisać je osobno.</p>}
               {rodzaj === RODZAJ_UMOWA && (
-                <FormularzUmowy u={null} plikStaly={plik} poczatkowe={dane ? umowaZOdczytu(umowaZRozpoznania(dane)) : null}
-                  onZapisz={(id, f) => onZapiszUmowe(k, null, f, plik)} onAnuluj={onClose} />
+                <FormularzUmowy u={null} plikStaly={pliki[0]} poczatkowe={dane ? umowaZOdczytu(umowaZRozpoznania(dane)) : null} onZapisz={zapiszUmowe} onAnuluj={onClose} />
               )}
               {rodzaj && rodzaj !== RODZAJ_UMOWA && (
-                <FormularzNowegoSkanu key={rodzaj} k={k} rodzaj={rodzaj} dane={dane || null} plik={plik} onZapisz={(wybor) => onZapiszSkan(k, plik, wybor)} onAnuluj={onClose} />
+                <FormularzNowegoSkanu key={rodzaj} k={k} rodzaj={rodzaj} dane={dane || null} nazwaPliku={pliki[0].name} onZapisz={zapiszSkan} onAnuluj={onClose} />
               )}
             </>
           )}
@@ -660,7 +679,7 @@ function Fakt({ etykieta, children }) {
   );
 }
 
-function KartaKierowcy({ k, docs, auto, dzis, pozostali, onZapiszKierowce, onUstawTermin, onRozpoznaj, onZapiszNowySkan, onEdytujDokument, onUsunDokument, onOryginal, onOtwarto, onOdczytaj, onZapiszOdczyt, onZapiszUmowe, onOdczytajUmowe, listy, uzytkownik, onZapiszListe, safeHref }) {
+function KartaKierowcy({ k, docs, auto, dzis, pozostali, onZapiszKierowce, onUstawTermin, onRozpoznaj, onRozpoznajWiele, onZapiszNowySkan, onEdytujDokument, onUsunDokument, onOryginal, onOtwarto, onOdczytaj, onZapiszOdczyt, onZapiszUmowe, onOdczytajUmowe, listy, uzytkownik, onZapiszListe, safeHref }) {
   const [edycja, setEdycja] = useState(false);
   const [odczyt, setOdczyt] = useState(null);
   // Umowy leżą w tej samej kolekcji co skany (rodzaj `umowa`), ale mają własną sekcję.
@@ -677,38 +696,67 @@ function KartaKierowcy({ k, docs, auto, dzis, pozostali, onZapiszKierowce, onUst
       setOdczyt(o => (o?.doc.id === d.id ? { doc: d, stan: "blad", blad: e?.message || String(e) } : o));
     }
   };
-  // „Wgraj dokument”: kolejka plików, każdy po kolei idzie do rozpoznania i do okna zatwierdzania.
-  // Rozpoznawanie startuje w obsłudze kliknięcia (i przy przejściu do następnego pliku), nie w efekcie.
+  // „Wgraj dokument”: kolejka DOKUMENTÓW do zatwierdzenia. Jeden plik = jeden dokument; przy kilku plikach naraz
+  // AI samo łączy przód i tył tej samej karty w jeden dokument (user, 30.11.2026), a różne dokumenty zostawia
+  // osobno. Każda pozycja ze stanem „czytam” albo „grupuje” ma odczyt już w toku — startuje on tu, w obsłudze
+  // kliknięcia, nie w efekcie. Pozycja: { klucz, pliki: [File…], stan, dane?, blad? }.
   const [kolejka, setKolejka] = useState([]);
   const plikRef = useRef(null);
+  const licznik = useRef(0);
+  const nowyKlucz = () => `d${Date.now()}-${licznik.current++}`;
   const rozpoznaj = async (poz) => {
     try {
-      const dane = await onRozpoznaj(k, poz.plik);
+      const dane = await onRozpoznaj(k, poz.pliki[0]);
       setKolejka(l => l.map(x => (x.klucz === poz.klucz ? { ...x, stan: "gotowe", dane } : x)));
     } catch (e) {
       console.error("rozpoznanie dokumentu kierowcy", e);
       setKolejka(l => l.map(x => (x.klucz === poz.klucz ? { ...x, stan: "blad", blad: e?.message || String(e) } : x)));
     }
   };
-  const wybranoPliki = (e) => {
-    const nowe = [...(e.target.files || [])].map((plik, i) => ({ klucz: `${Date.now()}-${i}`, plik, stan: "czytam" }));
-    e.target.value = "";
-    if (!nowe.length) return;
-    const bylaPusta = kolejka.length === 0;
-    setKolejka(l => [...l, ...nowe]);
-    if (bylaPusta) rozpoznaj(nowe[0]);
+  // Pojedyncze pliki: każdy jako osobna pozycja, odczyt rusza od razu.
+  const osobno = (pliki) => { const nowe = pliki.map(plik => ({ klucz: nowyKlucz(), pliki: [plik], stan: "czytam" })); nowe.forEach(rozpoznaj); return nowe; };
+  const pogrupuj = async (poz) => {
+    let nowe;
+    try {
+      const odp = await onRozpoznajWiele(k, poz.pliki);
+      nowe = dokumentyZGrupowania(odp, poz.pliki.length, i => czyZdjecie(poz.pliki[i])).flatMap(d => {
+        const pliki = d.strony.map(i => poz.pliki[i]);
+        return d.dane ? [{ klucz: nowyKlucz(), pliki, stan: "gotowe", dane: d.dane }] : osobno(pliki);   // bez danych → rozpoznaj pojedynczo
+      });
+    } catch (e) {
+      console.error("grupowanie dokumentów kierowcy — czytam pliki pojedynczo", e);
+      nowe = osobno(poz.pliki);
+    }
+    setKolejka(l => l.flatMap(x => (x.klucz === poz.klucz ? nowe : [x])));
   };
-  const nastepnyPlik = () => {
-    const reszta = kolejka.slice(1);
-    setKolejka(reszta);
-    if (reszta[0]) rozpoznaj(reszta[0]);
+  const wybranoPliki = (e) => {
+    const pliki = [...(e.target.files || [])];
+    e.target.value = "";
+    if (!pliki.length) return;
+    // Do 10 plików naraz idzie jednym zapytaniem z grupowaniem; większa paczka — każdy plik osobno.
+    if (pliki.length > 1 && pliki.length <= 10 && onRozpoznajWiele) {
+      const poz = { klucz: nowyKlucz(), pliki, stan: "grupuje" };
+      setKolejka(l => [...l, poz]);
+      pogrupuj(poz);
+    } else {
+      const nowe = osobno(pliki);
+      setKolejka(l => [...l, ...nowe]);
+    }
+  };
+  const nastepnyPlik = () => setKolejka(l => l.slice(1));
+  // „To osobne dokumenty”: strony z pierwszej pozycji wracają do kolejki jako pojedyncze pliki.
+  const rozdziel = () => {
+    const pierwsza = kolejka[0];
+    if (!pierwsza || pierwsza.pliki.length < 2) return;
+    const nowe = osobno(pierwsza.pliki);
+    setKolejka(l => [...nowe, ...l.slice(1)]);
   };
   const terminy = terminyKierowcy(k, dzis);
   return (
     <div className="bg-white rounded-2xl border border-gray-100 overflow-hidden">
       {kolejka[0] && (
         <OknoDokumentu key={`${kolejka[0].klucz}-${kolejka[0].stan}`} k={k} pozycja={kolejka[0]} zostalo={kolejka.length - 1}
-          onZapiszSkan={onZapiszNowySkan} onZapiszUmowe={onZapiszUmowe} onClose={nastepnyPlik} />
+          onZapiszSkan={onZapiszNowySkan} onZapiszUmowe={onZapiszUmowe} onRozdziel={rozdziel} onClose={nastepnyPlik} />
       )}
       {odczyt && <OknoOdczytu key={`${odczyt.doc.id}-${odczyt.stan}`} odczyt={odczyt} onZapisz={(d, zapis) => onZapiszOdczyt(k, d, zapis)} onPonow={czytaj} onClose={() => setOdczyt(null)} />}
       <header className="px-5 py-4" style={{ background: KOLOR.granat, borderBottom: `4px solid ${KOLOR.zolty}` }}>
@@ -759,13 +807,13 @@ function KartaKierowcy({ k, docs, auto, dzis, pozostali, onZapiszKierowce, onUst
 
       <Sekcja tytul="Skany dokumentów" licznik={skany.length}>
         <ListaSkanow docs={skany} onEdytuj={onEdytujDokument} onUsun={onUsunDokument} onOryginal={onOryginal} onOtwarto={onOtwarto} onOdczytaj={onOdczytaj ? czytaj : null} safeHref={safeHref} />
-        <p className="text-xs text-gray-500 mt-2">Nowy dokument wgrywasz przyciskiem „Wgraj dokument” u góry karty — prawo jazdy, paszport, orzeczenie czy umowę. Aplikacja sama rozpozna, co to jest, odczyta daty i pokaże je do sprawdzenia; zapisuje się dopiero po Twoim zatwierdzeniu. Skany widzi tylko administrator.</p>
+        <p className="text-xs text-gray-500 mt-2">Nowy dokument wgrywasz przyciskiem „Wgraj dokument” u góry karty — prawo jazdy, paszport, orzeczenie czy umowę. Możesz wybrać kilka zdjęć naraz: przód i tył tej samej karty aplikacja połączy w jeden dokument, różne dokumenty zostawi osobno. Rozpozna, co to jest, odczyta daty i pokaże je do sprawdzenia; zapisuje się dopiero po Twoim zatwierdzeniu. Skany widzi tylko administrator.</p>
       </Sekcja>
     </div>
   );
 }
 
-export default function KierowcyPanel({ kierowcy = [], docs = [], vehicles = [], isAdmin = false, dzis, onZapiszKierowce, onUstawTermin, onRozpoznaj, onZapiszNowySkan, onEdytujDokument, onUsunDokument, onOryginal, onOtwarto, onOdczytaj, onZapiszOdczyt, onZapiszUmowe, onOdczytajUmowe, listy = {}, uzytkownik = "", onZapiszListe, safeHref }) {
+export default function KierowcyPanel({ kierowcy = [], docs = [], vehicles = [], isAdmin = false, dzis, onZapiszKierowce, onUstawTermin, onRozpoznaj, onRozpoznajWiele, onZapiszNowySkan, onEdytujDokument, onUsunDokument, onOryginal, onOtwarto, onOdczytaj, onZapiszOdczyt, onZapiszUmowe, onOdczytajUmowe, listy = {}, uzytkownik = "", onZapiszListe, safeHref }) {
   const teraz = useMemo(() => dzis ?? new Date().setHours(0, 0, 0, 0), [dzis]);
   const [zakonczeni, setZakonczeni] = useState(false);
   const [szukaj, setSzukaj] = useState("");
@@ -864,7 +912,7 @@ export default function KierowcyPanel({ kierowcy = [], docs = [], vehicles = [],
         ) : aktywny ? (
           <KartaKierowcy key={aktywny.id} k={aktywny} docs={docsWg[aktywny.id] || []} auto={autoKierowcy(aktywny, vehicles)} dzis={teraz}
             pozostali={kierowcy.filter(x => x.id !== aktywny.id)}
-            onZapiszKierowce={onZapiszKierowce} onUstawTermin={onUstawTermin} onRozpoznaj={onRozpoznaj} onZapiszNowySkan={onZapiszNowySkan}
+            onZapiszKierowce={onZapiszKierowce} onUstawTermin={onUstawTermin} onRozpoznaj={onRozpoznaj} onRozpoznajWiele={onRozpoznajWiele} onZapiszNowySkan={onZapiszNowySkan}
             onEdytujDokument={onEdytujDokument} onUsunDokument={onUsunDokument} onOryginal={onOryginal} onOtwarto={onOtwarto}
             onOdczytaj={onOdczytaj} onZapiszOdczyt={onZapiszOdczyt} onZapiszUmowe={onZapiszUmowe} onOdczytajUmowe={onOdczytajUmowe}
             listy={listy[aktywny.id] || null} uzytkownik={uzytkownik} onZapiszListe={onZapiszListe} safeHref={safeHref} />

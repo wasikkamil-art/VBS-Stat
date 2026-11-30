@@ -9174,3 +9174,12 @@ Plan całości (6 etapów) uzgodniony z userem tego dnia; zrobiony **tylko etap 
 - **Sprostowanie mojego wcześniejszego opisu**: sprawdziłem, gdzie aplikacja w ogóle woła `deleteObject` — tylko `vehicleDocs`, `kierowcyDocs` i skaner dokumentów (`docs/`, porzucone pozycje kolejki). W `payments`, `costs`, `documents`, `sprawy`, `imi`, `driverPhotos`, `driverDocs` i `chat` aplikacja NIE kasuje plików wcale, więc tam sama reguła niczego nie zmienia: plik po usunięciu wpisu zostaje, bo kod go nie usuwa. To osobna luka w kodzie (do zrobienia per moduł), nie w regułach.
 - `driverPhotos`, `driverDocs`, `chat` zostawione bez zmian — kto ma tam prawo kasować (kierowca? każdy zalogowany?) to decyzja usera.
 - ❌ Niesprawdzone po zalogowaniu: czy anulowanie pozycji w skanerze dokumentów usuwa teraz plik z `docs/`. Ile sierot leży dziś w poszczególnych katalogach — nie liczyłem.
+
+## 2026-11-30 cd.22 — „Wgraj dokument”: przód i tył jako JEDEN dokument (AI grupuje zdjęcia)
+
+- User zapytał, czy tył dokumentu będzie osobnym dokumentem; wybrał wariant „łączenie stron”, z zastrzeżeniem: dwa RÓŻNE dokumenty wgrane naraz nie mogą się skleić.
+- **Jak działa**: przy 2–10 plikach naraz wszystkie idą JEDNYM zapytaniem (`promptGrupowaniaKierowcy`); AI zwraca listę dokumentów ze stronami (przód → tył) i danymi odczytanymi ze wszystkich stron razem. Okno pokazuje każdy dokument osobno; przy połączonym: „Połączono 2 strony w jeden dokument: …” + przycisk **„To osobne dokumenty — rozdziel”**. Przy zapisie strony są sklejane w jeden PDF (`src/utils/zlozPdf.js`, istniejący `pdfZJpg`, bez nowej biblioteki), dalej znak wodny i oryginał jak zwykle.
+- Bezpieczniki (`dokumentyZGrupowania`): każdy plik w dokładnie jednym dokumencie; plik pominięty przez AI albo grupa z PDF-em → czytane pojedynczo; błąd grupowania → wszystkie pliki pojedynczo, jak dotąd. Ponad 10 plików naraz → każdy osobno.
+- Skutek dla prawa jazdy: z przodu i tyłu razem wychodzi jeden wpis, termin = wcześniejsza z dat (kat. C/CE), a kod 95 z tyłu trafia do swojego terminu — bez ręcznego zaznaczania „cofającej” daty.
+- Sprawdzone: skrypt z asercjami (w tym układ 7 zdjęć usera: 4 dokumenty); atrapa z UDAWANYM grupowaniem — 5 zdjęć → 3 dokumenty, zapis połączonego jako PDF, „rozdziel”, błąd grupowania; `zlozPdfZeZdjec` daje poprawny 2-stronicowy PDF (strony wyrenderowane czytnikiem z aplikacji). Lint 0 błędów, build zielony.
+- ❌ Niesprawdzone: czy PRAWDZIWE AI dobrze paruje przód z tyłem (zwłaszcza tyły bez nazwiska) — to pokaże dopiero pierwsze wgranie na produkcji. Commit bez pusha.

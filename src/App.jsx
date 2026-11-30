@@ -23,7 +23,7 @@ import { nbpRateInfo } from "./utils/nbp";
 import { pierwszaRataLeasingu } from "./utils/leasing";
 import { nalozZnakWodny, tekstZnaku, czyDaSieOznaczyc } from "./utils/znakWodny";
 import { BEZTERMINOWO, DOKUMENT, daneKierowcy, nazwaKierowcy, poprawnaData, terminZeSkanu } from "./utils/kierowcy";
-import { czyCzytaAI, promptKierowcy, PROMPT_ROZPOZNANIA_KIEROWCY } from "./utils/odczytKierowcy";
+import { czyCzytaAI, promptKierowcy, PROMPT_ROZPOZNANIA_KIEROWCY, promptGrupowaniaKierowcy } from "./utils/odczytKierowcy";
 import { KIND_UMOWA, PROMPT_UMOWA, daneUmowy, nazwaUmowy } from "./utils/umowyKierowcy";
 import { RODZAJ_LISTY, listaDoZapisu, postepListy } from "./utils/listyKierowcy";
 import { idWyplaty } from "./utils/wyplatyKierowcow";
@@ -2635,6 +2635,33 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
   const odczytajPlikUmowy = (k, oryginal) => odczytajPlikKierowcy(k, oryginal, PROMPT_UMOWA, 600, "odczyt-ai-umowy");
   // Jedno miejsce wgrywania (user, 30.11.2026): AI rozpoznaje rodzaj dokumentu i czyta wszystkie pola naraz.
   const rozpoznajPlikKierowcy = (k, oryginal) => odczytajPlikKierowcy(k, oryginal, PROMPT_ROZPOZNANIA_KIEROWCY, 1100, "rozpoznanie-ai");
+  // Kilka plików naraz: wszystkie idą JEDNYM zapytaniem, żeby AI mogło połączyć przód i tył tej samej karty
+  // w jeden dokument (user, 30.11.2026). Pliki tymczasowe znikają po odczycie; odpowiedź porządkuje
+  // `dokumentyZGrupowania` w panelu. Niczego nie zapisuje.
+  const rozpoznajPlikiKierowcy = async (k, oryginaly) => {
+    const tymczasowe = [];
+    try {
+      const content = [];
+      for (const [i, oryginal] of oryginaly.entries()) {
+        const plik = await przygotujPlikPojazdu(oryginal);
+        if (czyHeic(plik)) throw new Error(`„${oryginal.name}” to zdjęcie HEIC, którego nie udało się przerobić na JPG`);
+        const ext = (plik.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g, "");
+        const r = storageRef(storage, `kierowcyDocs/${k.id}/tmp_${uid()}.${ext}`);
+        await uploadBytes(r, plik, { contentType: plik.type || undefined });
+        tymczasowe.push(r);
+        content.push({ type: "text", text: `Plik ${i + 1}:` }, { type: czyPdf(plik) ? "document" : "image", source: { type: "url", url: await getDownloadURL(r) } });
+      }
+      content.push({ type: "text", text: promptGrupowaniaKierowcy(oryginaly.length) });
+      logAction("read", "kierowcyDocs", { kierowcaId: k.id, kierowca: nazwaKierowcy(k), pliki: oryginaly.map(o => o.name), action: "rozpoznanie-ai-wiele" });
+      const resp = await callClaude({ model: "claude-sonnet-4-6", max_tokens: Math.min(4000, 500 + 450 * oryginaly.length), messages: [{ role: "user", content }] });
+      if (!resp.ok) throw new Error(`skaner AI odpowiedział błędem ${resp.status}`);
+      const data = await resp.json();
+      const text = data.content?.find(b => b.type === "text")?.text || "";
+      return JSON.parse(text.replace(/```json|```/g, "").trim());
+    } finally {
+      for (const r of tymczasowe) { try { await deleteObject(r); } catch (e) { console.warn("kierowcyDocs: plik tymczasowy został w Storage", e); } }
+    }
+  };
   const pobierzOryginalKierowcy = async (d) => {
     if (!d.oryginalPath) return;
     const karta = window.open("", "_blank");
@@ -5040,7 +5067,7 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
                   <Suspense fallback={<div className="bg-white rounded-2xl border border-gray-100 p-8 text-center text-sm text-gray-500">Ładowanie kartoteki…</div>}>
                     <KierowcyPanel kierowcy={kierowcy} docs={kierowcyDocs} vehicles={vehicles} isAdmin safeHref={safeHref}
                       onZapiszKierowce={zapiszKierowce} onUstawTermin={ustawTerminKierowcy}
-                      onRozpoznaj={rozpoznajPlikKierowcy} onZapiszNowySkan={zapiszNowySkanKierowcy}
+                      onRozpoznaj={rozpoznajPlikKierowcy} onRozpoznajWiele={rozpoznajPlikiKierowcy} onZapiszNowySkan={zapiszNowySkanKierowcy}
                       onEdytujDokument={updateKierowcaDoc} onUsunDokument={deleteKierowcaDoc}
                       onOryginal={pobierzOryginalKierowcy} onOdczytaj={odczytajSkanKierowcy} onZapiszOdczyt={zapiszOdczytKierowcy}
                       onZapiszUmowe={zapiszUmoweKierowcy} onOdczytajUmowe={odczytajPlikUmowy}
