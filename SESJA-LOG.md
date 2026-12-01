@@ -9221,3 +9221,14 @@ Plan całości (6 etapów) uzgodniony z userem tego dnia; zrobiony **tylko etap 
 - Dane Mykoli (skrypt, `auditLog`, odczyt kontrolny): prawo jazdy **23.07.2041**, kategoria C/CE **01.06.2031**, skan „do 23.07.2041”.
 - Skutek dla pozostałych kierowców: na liście terminów pojawi się u każdego „Prawo jazdy — kategoria C/CE: brak daty” — do uzupełnienia przy wgrywaniu praw jazdy.
 - Testy (10 skryptów), lint, build zielone. Commit bez pusha. ❌ Niesprawdzone na produkcji: nowy układ okna odczytu i prawdziwy odczyt rewersu po zmianie wskazówek.
+
+## 2026-12-01 cd. — Koszt z dokumentu przez AI, Kierowcy w głównym menu, przycisk „Bez znaku”
+
+Prośba usera (1.12): (1) admin ma móc wydrukować dokument bez znaku wodnego, (2) panel kierowców wyjąć z grupy „Pojazdy” do głównego menu, (3) szybka akcja „wgraj dokument z kosztem” z odczytem AI, a w oknie „Dodaj koszt” AI zamiast wgrywania samego rachunku hotelowego.
+
+- **Koszt z dokumentu**: nowy `src/utils/kosztZDokumentu.js` (`promptKosztu`, `wynikOdczytuKosztu`). AI rozpoznaje typ: **faktura / paragon** → okno „koszt do zatwierdzenia” (to samo co w Pojazdach od 25.11: netto, kurs NBP z dnia faktury, podział na auta, `zrodlo:"skan"` → wpis do arkusza, pliku nie zapisujemy); **nocleg** → formularz kosztu jak dotąd (brutto, plik zostaje). Stary `parseHotelReceipt` usunięty — jeden odczyt zamiast dwóch.
+- `OknoKosztu` wydzielone z `PojazdyPanel.jsx` do `src/components/OknoKosztu.jsx` (ładowane leniwie, wspólne dla Pojazdów i Kosztów).
+- Pulpit → Szybkie akcje: „Wgraj dokument z kosztem (AI)” (kilka plików naraz, kolejka okien). Fakturę na koszt zatwierdza tylko admin (bez zmian); dyspozytor dostaje komunikat.
+- Menu boczne: „Kierowcy” jako osobna pozycja pod grupą „Pojazdy”. Uprawnień nie ruszałem.
+- „Bez znaku”: przycisk w wierszu skanu (Kierowcy — tylko admin; Pojazdy — jak dotąd admin i dyspozytor, wcześniej schowany pod ołówkiem). Otwiera oryginał w nowej karcie, stamtąd druk.
+- Sprawdzone: testy logiki (`test_koszt.mjs` + wcześniejsze), lint 0 błędów, build. **NIE sprawdzone po zalogowaniu**: odczyt AI na prawdziwej fakturze i rachunku hotelowym, kolejka kilku plików, wygląd menu i przycisków.

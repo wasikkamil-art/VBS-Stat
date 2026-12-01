@@ -273,6 +273,11 @@ function ListaSkanow({ docs, onEdytuj, onUsun, onOryginal, onOtwarto, onOdczytaj
                         <Ikona d={I.oko} /> Otwórz
                       </a>
                     : <span className="text-xs text-gray-500 px-2">bez pliku</span>}
+                  {onOryginal && d.oryginalPath && (
+                    <button type="button" onClick={() => onOryginal(d)} title="Otwiera oryginał bez znaku wodnego — do wydruku" className="flex items-center gap-1 text-xs font-medium text-gray-800 px-2 py-1.5 rounded-lg hover:bg-gray-100 whitespace-nowrap" aria-label={`Otwórz bez znaku wodnego: ${d.label}`}>
+                      <Ikona d={I.plik} /> Bez znaku
+                    </button>
+                  )}
                   {onOdczytaj && czyCzytaAI(d) && (
                     <button type="button" onClick={() => onOdczytaj(d)} className="flex items-center gap-1 text-xs font-medium text-gray-800 px-2 py-1.5 rounded-lg hover:bg-gray-100" aria-label={`Odczytaj dane ze skanu: ${d.label}`}>
                       <Ikona d={I.skan} /> Odczytaj dane

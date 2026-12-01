@@ -19,6 +19,7 @@ import { zmniejszPdf, czyPdf, fmtMB, LIMIT_PLIKU } from "./utils/zmniejszPdf";
 import { PROMPT_DOWOD, promptDokumentu, promptRozpoznania, pojazdZDokumentu } from "./utils/dowodRejestracyjny";
 import { rozpoznajPlik } from "./utils/podzielSkan";
 import { typPozycji, podzielKwote } from "./utils/dowodRejestracyjny";
+import { promptKosztu, wynikOdczytuKosztu } from "./utils/kosztZDokumentu";
 import { nbpRateInfo } from "./utils/nbp";
 import { pierwszaRataLeasingu } from "./utils/leasing";
 import { nalozZnakWodny, tekstZnaku, czyDaSieOznaczyc } from "./utils/znakWodny";
@@ -64,6 +65,7 @@ const KalkulatorTras = lazy(() => import("./components/KalkulatorTras"));
 const PlanerZaladunku = lazy(() => import("./components/PlanerZaladunku"));
 const PojazdyPanel = lazy(() => import("./components/PojazdyPanel"));
 const KierowcyPanel = lazy(() => import("./components/KierowcyPanel"));
+const OknoKosztu = lazy(() => import("./components/OknoKosztu"));
 const WyplatyKierowcow = lazy(() => import("./components/WyplatyKierowcow"));
 const ZadaniaAuta = lazy(() => import("./components/ZadaniaAuta"));
 const PaliwoTab = lazy(() => import("./components/PaliwoTab"));
@@ -1525,6 +1527,9 @@ function App({ user, role, appUsers = [], allowedTabs = null }) {
 
   const [showAddCost, setShowAddCost]         = useState(false);
   const [editCostId, setEditCostId]           = useState(null);
+  // Koszty z dokumentów odczytanych przez AI, czekające na zatwierdzenie: { typ: "faktura", pozycja } | { typ: "hotel", wstepne }.
+  const [kosztyAI, setKosztyAI]               = useState([]);
+  const [kosztAiBusy, setKosztAiBusy]         = useState(false);
   const [showCostsImport, setShowCostsImport]   = useState(false);
   const [showAddVehicle, setShowAddVehicle]   = useState(false);
   const [deleteVehicleModal, setDeleteVehicleModal] = useState(null); // { id, plate }
@@ -2060,6 +2065,38 @@ function App({ user, role, appUsers = [], allowedTabs = null }) {
       return false;
     }
   };
+  // Dokument kosztowy z „Dodaj koszt” albo z szybkiej akcji (user, 1.12.2026): AI rozpoznaje, czy to faktura /
+  // paragon (→ okno „koszt do zatwierdzenia”, jak w Pojazdach; pliku nie zapisujemy), czy rachunek za nocleg
+  // (→ formularz kosztu z kwotą brutto; plik zostaje przy koszcie). Do bazy nic nie idzie bez zatwierdzenia.
+  const odczytajDokumentKosztu = async (oryginal) => {
+    const plik = await przygotujPlikPojazdu(oryginal);
+    if (!/\.(pdf|jpe?g|png|webp)$/i.test(plik.name)) throw new Error(`„${oryginal.name}”: czytam PDF i zdjęcia (JPG, PNG, WEBP, HEIC)`);
+    const meta = await uploadCostFile(plik);
+    let zostaw = false;
+    try {
+      const w = wynikOdczytuKosztu(await zapytajODokument({ fileUrl: meta.fileUrl, fileType: plik.type, fileName: plik.name }, promptKosztu(kategorieKosztow), 1500));
+      logAction("read", "costs", { action: "odczyt-ai-kosztu", plik: oryginal.name, typ: w.typ });
+      if (w.typ === "hotel") { zostaw = true; return { typ: "hotel", wstepne: { h: w.hotel, meta } }; }
+      if (w.typ !== "faktura") throw new Error(`„${oryginal.name}”: AI nie znalazło tu faktury, paragonu ani rachunku — wpisz koszt ręcznie`);
+      if (!isAdmin) throw new Error(`„${oryginal.name}” to faktura — koszt z faktury zatwierdza tylko admin`);
+      return { typ: "faktura", pozycja: { doc: { id: `k${uid()}`, typ: "koszt", fileName: plik.name, podgladUrl: URL.createObjectURL(plik) }, dane: w.dane } };
+    } finally {
+      if (!zostaw) deleteObject(storageRef(storage, meta.filePath)).catch(e => console.warn("koszt z dokumentu: plik tymczasowy został w Storage", e));
+    }
+  };
+  // Szybka akcja na pulpicie: kilka plików naraz, każdy czeka potem w kolejce na zatwierdzenie.
+  const wgrajDokumentyKosztow = async (pliki) => {
+    if (!pliki.length || kosztAiBusy) return;
+    setKosztAiBusy(true);
+    try {
+      for (const plik of pliki) {
+        showToast(`⏳ „${plik.name}”: czytam dokument…`);
+        try { const w = await odczytajDokumentKosztu(plik); setKosztyAI(q => [...q, w]); }
+        catch (e) { console.error("wgrajDokumentyKosztow", e); showToast(`⚠️ ${e?.message || e}`); }
+      }
+    } finally { setKosztAiBusy(false); }
+  };
+  const nastepnyKosztAI = () => setKosztyAI(q => q.slice(1));
   // Dokument firmowy zatwierdzony przez admina: dopiero teraz plik idzie do Storage, a wpis do „Dok. firmowych”.
   const zapiszDokumentFirmowy = async (pozycja, opis) => {
     if (!isAdmin) { showToast("⚠️ Dokument firmowy zatwierdza tylko admin"); return false; }
@@ -3633,6 +3670,25 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
           toPLN={toPLN} toEUR={toEUR}
           onSave={addCost} onClose={() => setShowAddCost(false)}
           onAddCategory={addCategory}
+          onOdczytaj={odczytajDokumentKosztu}
+          onFaktura={(w) => { setShowAddCost(false); setKosztyAI(q => [...q, w]); }}
+        />
+      )}
+      {kosztyAI[0]?.typ === "faktura" && (
+        <Suspense fallback={null}>
+          <OknoKosztu key={kosztyAI[0].pozycja.doc.id} pojazdy={vehicles} kategorie={kategorieKosztow} pozycja={kosztyAI[0].pozycja} zostalo={kosztyAI.length - 1}
+            onKurs={kursKosztu} onKoszty={kosztyZFaktury} onZapisz={zapiszKosztZFaktury} onClose={nastepnyKosztAI} safeHref={safeHref} />
+        </Suspense>
+      )}
+      {kosztyAI[0]?.typ === "hotel" && !showAddCost && (
+        <AddCostModal key={kosztyAI[0].wstepne.meta.filePath}
+          vehicles={vehicles} categories={categories}
+          eurRate={eurRate} eurRateDate={eurRateDate} eurLoading={eurLoading}
+          toPLN={toPLN} toEUR={toEUR}
+          wstepne={kosztyAI[0].wstepne}
+          onSave={async (entry) => { await addCost(entry); nastepnyKosztAI(); }} onClose={nastepnyKosztAI}
+          onAddCategory={addCategory}
+          onOdczytaj={odczytajDokumentKosztu}
         />
       )}
       {showAddVehicle && <AddVehicleModal onSave={addVehicle} onClose={() => setShowAddVehicle(false)} />}
@@ -3687,6 +3743,7 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
           onSave={(entry) => updateCost({ ...entry, id: editCostId })}
           onClose={() => setEditCostId(null)}
           onAddCategory={addCategory}
+          onOdczytaj={odczytajDokumentKosztu}
         />
       )}
       {showExportModal && (
@@ -3727,7 +3784,7 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
               // renderze nowym typem i React przebudowywał CAŁY pasek boczny.
               const navCtx = { tab, setTab, canSeeTab };
 
-              const pojazdyChildren = ["vehicles","kierowcy","imi","serwis","docs","gps"];
+              const pojazdyChildren = ["vehicles","imi","serwis","docs","gps"];
               const pojazdyOpen = sidebarOpen.pojazdy === undefined
                 ? pojazdyChildren.includes(tab)
                 : sidebarOpen.pojazdy;
@@ -3758,13 +3815,15 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
                 {pojazdyOpen && (
                   <div className="space-y-0.5">
                     <NavBtn ctx={navCtx} indent id="vehicles" label="Dane pojazdów" icon={<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 3v4"/><path d="M8 3v4"/><path d="M2 11h20"/></svg>} />
-                    <NavBtn ctx={navCtx} indent id="kierowcy" label="Panel kierowców" icon={<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>} />
                     <NavBtn ctx={navCtx} indent id="imi" label="IMI / SIPSI" icon={<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>} />
                     <NavBtn ctx={navCtx} indent id="serwis" label="Serwis" icon={<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>} />
                     <NavBtn ctx={navCtx} indent id="docs" label="Dok. firmowe" icon={<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>} />
                     <NavBtn ctx={navCtx} indent id="gps" label="GPS / Monitoring" icon={<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3"/><path d="M12 19v3"/><path d="M2 12h3"/><path d="M19 12h3"/></svg>} />
                   </div>
                 )}
+
+                {/* Kierowcy — osobna pozycja menu, nie pod Pojazdami (user, 1.12.2026) */}
+                <NavBtn ctx={navCtx} id="kierowcy" label="Kierowcy" icon={<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>} />
 
                 <NavBtn ctx={navCtx} id="rent" label="Rentowność" icon={<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>} />
                 <NavBtn ctx={navCtx} id="analizy" label="Analizy" icon={<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>} />
@@ -4366,6 +4425,13 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
                       className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold text-gray-700 border border-gray-200 bg-white hover:bg-gray-50 transition-all">
                       <span className="w-5 flex items-center justify-center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="6" width="20" height="13" rx="2.5"/><path d="M2 10h20"/><path d="M6 15h4"/></svg></span> Dodaj koszt
                     </button>
+                    <label className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold text-gray-700 border border-gray-200 bg-white hover:bg-gray-50 transition-all"
+                      style={{ cursor: kosztAiBusy ? "wait" : "pointer", opacity: kosztAiBusy ? 0.6 : 1 }}>
+                      <span className="w-5 flex items-center justify-center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M12 18v-6"/><path d="M9 15l3-3 3 3"/></svg></span>
+                      {kosztAiBusy ? "AI czyta dokument…" : "Wgraj dokument z kosztem (AI)"}
+                      <input type="file" multiple accept="application/pdf,image/*,.heic,.heif" className="hidden" disabled={kosztAiBusy}
+                        onChange={(e) => { const pliki = [...(e.target.files || [])]; e.target.value = ""; wgrajDokumentyKosztow(pliki); }} />
+                    </label>
                     <button onClick={() => setTab("fv")}
                       className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold text-gray-700 border border-gray-200 bg-white hover:bg-gray-50 transition-all">
                       <span className="w-5 flex items-center justify-center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M9 8h6"/><path d="M14 12c0-1.5-3-1.5-3 0s3 1.5 3 0"/><path d="M9 17h3"/></svg></span> FV / Płatności
@@ -11187,63 +11253,6 @@ function UsersTab({ currentUid, showToast, vehicles }) {
 
 // Mały helper-wiersz w panelu detalu
 
-// ── AI: rachunek hotelowy (Booking / hotel PDF / zdjęcie) → JSON ──
-const HOTEL_AI_PROMPT = `Jesteś asystentem księgowym floty transportowej. Przeczytaj załączony rachunek/potwierdzenie hotelowe (np. z Booking.com) i zwróć WYŁĄCZNIE obiekt JSON (bez komentarza, bez markdown):
-
-{
-  "hotelName": "nazwa obiektu (string)",
-  "city": "miasto obiektu (string)",
-  "country": "kraj obiektu jako kod ISO2 wielkimi literami, np. FR, DE, PL, ES (string)",
-  "checkIn": "data zameldowania YYYY-MM-DD",
-  "checkOut": "data wymeldowania YYYY-MM-DD",
-  "nights": liczba nocy (liczba całkowita),
-  "paymentDate": "data zapłaty YYYY-MM-DD (jeśli jest)",
-  "amount": liczba (kwota zapłacona, BRUTTO jak na rachunku; kropka jako separator dziesiętny, bez waluty i separatorów tysięcy),
-  "currency": "kod waluty: EUR | PLN | inny ISO",
-  "guestName": "imię i nazwisko gościa (kierowcy) — string",
-  "bookingRef": "numer rezerwacji (string)",
-  "note": "opcjonalna uwaga lub pusty string"
-}
-
-Reguły:
-- Kwota = to co realnie zapłacono (brutto). NIE licz VAT, NIE zmieniaj kwoty.
-- Kraj podaj jako ISO2 na podstawie adresu obiektu (Francja=FR, Niemcy=DE, Polska=PL, Hiszpania=ES, Włochy=IT, Belgia=BE, Czechy=CZ, Austria=AT, Luksemburg=LU).
-- Jeśli liczba nocy nie jest podana, policz z dat (wymeldowanie − zameldowanie).
-- Jeśli pole nieobecne: pusty string "" lub 0 dla liczb.
-- Zwróć POPRAWNY JSON bez dodatkowego tekstu.`;
-
-// Parsuj rachunek hotelowy przez AI (URL-first ze Storage + fallback base64).
-async function parseHotelReceipt(file, fileUrl = null) {
-  if (file.size > 10 * 1024 * 1024) throw new Error(`${file.name}: plik za duży (max 10 MB)`);
-  const isPdf = file.type === "application/pdf";
-  const isImg = /^image\/(png|jpe?g|webp)$/.test(file.type);
-  if (!isPdf && !isImg) throw new Error(`${file.name}: nieobsługiwany format (PDF/JPG/PNG)`);
-  if (!fileUrl && file.size > 3 * 1024 * 1024)
-    throw new Error(`${file.name}: nie udało się wysłać pliku do magazynu, a jest za duży na odczyt bezpośredni. Spróbuj ponownie.`);
-  const source = fileUrl
-    ? { type: "url", url: fileUrl }
-    : { type: "base64", media_type: isPdf ? "application/pdf" : file.type,
-        data: await new Promise((resolve, reject) => {
-          const r = new FileReader();
-          r.onload = () => resolve(String(r.result).split(",")[1]);
-          r.onerror = reject; r.readAsDataURL(file);
-        }) };
-  const res = await callClaude({
-    model: "claude-haiku-4-5-20251001", max_tokens: 1200,
-    messages: [{ role: "user", content: [
-      { type: isPdf ? "document" : "image", source },
-      { type: "text", text: HOTEL_AI_PROMPT },
-    ] }],
-  });
-  if (!res.ok) throw new Error(`API ${res.status}: ${(await res.text()).slice(0,150)}`);
-  const resp = await res.json();
-  if (resp.error) throw new Error(resp.error.message || "Błąd API");
-  const txt = resp.content?.map(c => c.text || "").join("").trim().replace(/```json|```/g, "").trim();
-  if (!txt) throw new Error("Pusta odpowiedź AI");
-  try { return JSON.parse(txt); }
-  catch { throw new Error(`${file.name}: niepoprawny JSON z AI`); }
-}
-
 // Odległość Levenshtein (mała, do fuzzy-matchu nazwisk kierowców z transliteracji).
 function levDist(a, b) {
   const m = a.length, n = b.length;
@@ -11273,6 +11282,26 @@ function guessVehicleByGuest(guestName, vehicles) {
   return null;
 }
 
+// Rachunek za nocleg odczytany przez AI → pola formularza kosztu (kwota BRUTTO, data zapłaty) + opis pobytu.
+function kosztZHotelu(h, vehicles, eurRate, dzis) {
+  const isPLN = h.currency === "PLN", isEUR = h.currency === "EUR" || !h.currency;
+  const amt = Number(h.amount) || 0;
+  const patch = { category: "hotele", currency: isPLN ? "PLN" : "EUR", date: h.paymentDate || h.checkIn || dzis };
+  if (amt) {
+    patch.amountPLN = isPLN ? String(amt) : (eurRate ? (amt * eurRate).toFixed(2) : "");
+    patch.amountEUR = isPLN ? (eurRate ? (amt / eurRate).toFixed(2) : "") : String(amt);
+  }
+  const stay = (h.checkIn && h.checkOut) ? `${h.checkIn}→${h.checkOut}${h.nights ? ` (${h.nights} nocy)` : ""}` : "";
+  patch.note = [
+    [h.hotelName, [h.city, h.country].filter(Boolean).join(", ")].filter(Boolean).join(" · "),
+    stay, h.guestName, h.bookingRef ? `rez. ${h.bookingRef}` : "", (!isPLN && !isEUR) ? `⚠️ oryg. ${h.currency} ${amt}` : "",
+  ].filter(Boolean).join(" · ");
+  const g = guessVehicleByGuest(h.guestName, vehicles);
+  if (g) patch.vehicleId = g.vehicleId;
+  return { patch, hotel: { name: h.hotelName || "", city: h.city || "", country: (h.country || "").toUpperCase(),
+    checkIn: h.checkIn || "", checkOut: h.checkOut || "", nights: Number(h.nights) || null,
+    bookingRef: h.bookingRef || "", guest: h.guestName || "", _match: g } };
+}
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // IMI / SIPSI TAB
@@ -12773,8 +12802,10 @@ function AddDocModal({ vehicles, doc, onSave, onClose }) {
 // ═══════════════════════════════════════════════════════════════════════════════
 // MODAL: ADD COST
 // ═══════════════════════════════════════════════════════════════════════════════
-function AddCostModal({ vehicles, categories, eurRate, eurRateDate, eurLoading, toPLN, toEUR, onSave, onClose, onAddCategory, editRecord }) {
+function AddCostModal({ vehicles, categories, eurRate, eurRateDate, eurLoading, toPLN, toEUR, onSave, onClose, onAddCategory, editRecord, onOdczytaj, onFaktura, wstepne }) {
   const today = new Date().toISOString().split("T")[0];
+  // `wstepne` = rachunek za nocleg odczytany już przez AI (szybka akcja) — formularz startuje wypełniony.
+  const [zAI] = useState(() => (wstepne ? kosztZHotelu(wstepne.h, vehicles, eurRate, today) : null));
   const [form, setForm] = useState(editRecord ? {
     vehicleId: editRecord.vehicleId || vehicles[0]?.id || "",
     category:  editRecord.category || categories[0]?.id || "",
@@ -12793,14 +12824,15 @@ function AddCostModal({ vehicles, categories, eurRate, eurRateDate, eurLoading, 
     date:      today,
     note:      "",
     liters:    "",
+    ...(zAI ? zAI.patch : {}),
   });
   const [showNewCat, setShowNewCat] = useState(false);
   const [newCat, setNewCat]         = useState({ label: "", icon: "📋", color: PALETTE[0] });
   // Rachunek (np. hotelowy) + zaczytywanie AI
   const [file, setFile] = useState(editRecord?.fileUrl
     ? { fileUrl: editRecord.fileUrl, filePath: editRecord.filePath, fileName: editRecord.fileName, fileType: editRecord.fileType, fileSize: editRecord.fileSize }
-    : null);
-  const [hotel, setHotel]   = useState(editRecord?.hotel || null);
+    : (wstepne?.meta || null));
+  const [hotel, setHotel]   = useState(editRecord?.hotel || zAI?.hotel || null);
   const [aiBusy, setAiBusy] = useState(false);
   const [aiError, setAiError] = useState("");
 
@@ -12818,35 +12850,24 @@ function AddCostModal({ vehicles, categories, eurRate, eurRateDate, eurLoading, 
     }
   };
 
-  // Wgraj rachunek → upload do Storage → AI zaczytuje → autofill formularza (BRUTTO, data płatności).
+  // Wgraj dokument → AI rozpoznaje: nocleg wypełnia ten formularz (BRUTTO, data zapłaty, plik zostaje przy
+  // koszcie); faktura / paragon przechodzi do okna „koszt do zatwierdzenia” (netto, kurs z dnia faktury, auta).
   const handleReceipt = async (e) => {
     const f = e.target.files?.[0]; if (!f) return;
     setAiBusy(true); setAiError("");
     try {
-      const meta = await uploadCostFile(f);
-      setFile(meta);
-      const h = await parseHotelReceipt(f, meta.fileUrl);
-      set("category", "hotele");
-      const isPLN = h.currency === "PLN", isEUR = h.currency === "EUR" || !h.currency;
-      const cur = isPLN ? "PLN" : "EUR";
-      set("currency", cur);
-      const amt = Number(h.amount) || 0;
-      if (amt) handleAmountChange(cur === "PLN" ? "amountPLN" : "amountEUR", String(amt));
-      const d = h.paymentDate || h.checkIn || form.date;
-      if (d) set("date", d);
-      const stay = (h.checkIn && h.checkOut) ? `${h.checkIn}→${h.checkOut}${h.nights ? ` (${h.nights} nocy)` : ""}` : "";
-      const foreignCur = (!isPLN && !isEUR) ? `${h.currency} ${amt}` : "";
-      set("note", [
-        [h.hotelName, [h.city, h.country].filter(Boolean).join(", ")].filter(Boolean).join(" · "),
-        stay, h.guestName, h.bookingRef ? `rez. ${h.bookingRef}` : "", foreignCur ? `⚠️ oryg. ${foreignCur}` : "",
-      ].filter(Boolean).join(" · "));
-      const g = guessVehicleByGuest(h.guestName, vehicles);
-      if (g) set("vehicleId", g.vehicleId);
-      setHotel({ name: h.hotelName || "", city: h.city || "", country: (h.country || "").toUpperCase(),
-        checkIn: h.checkIn || "", checkOut: h.checkOut || "", nights: Number(h.nights) || null,
-        bookingRef: h.bookingRef || "", guest: h.guestName || "", _match: g });
+      const w = await onOdczytaj(f);
+      if (w.typ === "faktura") {
+        if (!onFaktura) throw new Error("To faktura — dodaj ją jako nowy koszt („+ Dodaj koszt”), nie przy edycji istniejącego.");
+        onFaktura(w);
+        return;
+      }
+      const z = kosztZHotelu(w.wstepne.h, vehicles, eurRate, form.date);
+      setFile(w.wstepne.meta);
+      setForm(p => ({ ...p, ...z.patch }));
+      setHotel(z.hotel);
     } catch (err) {
-      setAiError(err?.message || "Nie udało się odczytać rachunku");
+      setAiError(err?.message || "Nie udało się odczytać dokumentu");
     } finally { setAiBusy(false); e.target.value = ""; }
   };
 
@@ -12898,14 +12919,17 @@ function AddCostModal({ vehicles, categories, eurRate, eurRateDate, eurLoading, 
 
         <div className="px-6 py-5 space-y-4">
 
-          {/* WGRAJ RACHUNEK — AI autofill (hotele) */}
-          <div className="rounded-xl p-3" style={{ background: "#f0f9ff", border: "1px solid #bae6fd" }}>
+          {/* WGRAJ DOKUMENT — AI czyta fakturę, paragon albo rachunek za nocleg */}
+          {onOdczytaj && <div className="rounded-xl p-3" style={{ background: "#f0f9ff", border: "1px solid #bae6fd" }}>
             <div className="flex items-center justify-between gap-2">
-              <div className="text-xs font-semibold" style={{ color: "#0369a1" }}>📎 Wgraj rachunek hotelowy — AI wypełni koszt</div>
+              <div className="text-xs" style={{ color: "#075985" }}>
+                <div className="font-semibold">✨ Wgraj dokument — AI odczyta koszt</div>
+                <div>faktura, paragon, rachunek za nocleg · PDF albo zdjęcie</div>
+              </div>
               <label className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white cursor-pointer whitespace-nowrap transition-all"
-                style={{ background: aiBusy ? "#93c5fd" : "#0284c7" }}>
-                {aiBusy ? "⏳ Czytam…" : (file ? "Zmień plik" : "Wybierz plik")}
-                <input type="file" accept="application/pdf,image/png,image/jpeg,image/webp" className="hidden" disabled={aiBusy} onChange={handleReceipt} />
+                style={{ background: aiBusy ? "#64748b" : "#0369a1" }}>
+                {aiBusy ? "⏳ AI czyta…" : (file ? "Zmień dokument" : "Odczytaj przez AI")}
+                <input type="file" accept="application/pdf,image/*,.heic,.heif" className="hidden" disabled={aiBusy} onChange={handleReceipt} />
               </label>
             </div>
             {aiError && <div className="text-xs mt-2" style={{ color: "#b91c1c" }}>⚠️ {aiError}</div>}
@@ -12918,7 +12942,7 @@ function AddCostModal({ vehicles, categories, eurRate, eurRateDate, eurLoading, 
                 {file.fileUrl && <> · <a href={safeHref(file.fileUrl)} target="_blank" rel="noreferrer" style={{ color: "#0284c7" }}>podgląd</a></>}
               </div>
             )}
-          </div>
+          </div>}
 
           {/* POJAZD */}
           <MF label="Pojazd">
