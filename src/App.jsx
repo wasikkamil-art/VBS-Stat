@@ -67,6 +67,7 @@ const PojazdyPanel = lazy(() => import("./components/PojazdyPanel"));
 const KierowcyPanel = lazy(() => import("./components/KierowcyPanel"));
 const OknoKosztu = lazy(() => import("./components/OknoKosztu"));
 const WyplatyKierowcow = lazy(() => import("./components/WyplatyKierowcow"));
+const DelegowanieKierowcow = lazy(() => import("./components/DelegowanieKierowcow"));
 const ZadaniaAuta = lazy(() => import("./components/ZadaniaAuta"));
 const PaliwoTab = lazy(() => import("./components/PaliwoTab"));
 const AnalizyTab = lazy(() => import("./components/AnalizyTab"));
@@ -5124,7 +5125,7 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
 
                 {/* Filter bar */}
                 <div className="flex flex-wrap items-center gap-2 mb-4">
-                  {dkSection !== "kartoteka" && dkSection !== "wyplaty" && (
+                  {dkSection !== "kartoteka" && dkSection !== "wyplaty" && dkSection !== "delegowanie" && (
                   <select value={dkFilter} onChange={e => setDkFilter(e.target.value)}
                     className="px-3 py-2 border border-gray-200 rounded-lg text-sm bg-white" style={{minWidth:200}}>
                     <option value="all">Wszyscy kierowcy</option>
@@ -5136,7 +5137,7 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
 
                   {/* Section tabs */}
                   <div className="flex flex-wrap gap-1 ml-auto">
-                    {[["kartoteka","🪪 Kartoteka i terminy"],["wyplaty","💶 Wypłaty i czas pracy"],["tankowania","⛽ Tankowania"],["dokumenty","📄 Dokumenty z trasy"],["statusy","🚛 Statusy"]].map(([k,l]) => (
+                    {[["kartoteka","🪪 Kartoteka i terminy"],["wyplaty","💶 Wypłaty i czas pracy"],["delegowanie","🌍 Granice i delegowanie"],["tankowania","⛽ Tankowania"],["dokumenty","📄 Dokumenty z trasy"],["statusy","🚛 Statusy"]].map(([k,l]) => (
                       <button key={k} onClick={() => setDkSection(k)}
                         className="px-3 py-2 rounded-lg text-sm font-medium transition-all"
                         style={{
@@ -5166,6 +5167,13 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
                   <Suspense fallback={<div className="bg-white rounded-2xl border border-gray-100 p-8 text-center text-sm text-gray-500">Ładowanie zestawienia…</div>}>
                     <WyplatyKierowcow kierowcy={kierowcy} docs={kierowcyDocs} wyplaty={wyplatyKierowcow} pobierz={pobierzSegmentyKierowcy} onZapisz={zapiszWyplateKierowcy} onRachunek={wgrajRachunekKierowcy} safeHref={safeHref}
                       onPobranoPdf={(miesiac) => logAction("download", "kierowcyWyplaty", { miesiac, action: "zestawienie-pdf" })} />
+                  </Suspense>
+                )}
+
+                {/* ── GRANICE I DELEGOWANIE (XII.2026) — karty kierowców + raport granic; frachty tylko do rodzaju przewozu ── */}
+                {dkSection === "delegowanie" && (
+                  <Suspense fallback={<div className="bg-white rounded-2xl border border-gray-100 p-8 text-center text-sm text-gray-500">Ładowanie…</div>}>
+                    <DelegowanieKierowcow kierowcy={kierowcy} docs={kierowcyDocs} vehicles={vehicles} frachty={frachtyList} pobierz={pobierzSegmentyKierowcy} kursEur={eurRate} kursData={eurRateDate} />
                   </Suspense>
                 )}
 

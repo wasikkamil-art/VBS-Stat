@@ -9271,3 +9271,12 @@ User (1.12): „musi być jeszcze możliwość zaznaczenia, że jest np. kontrak
 
 User wgrał raport przekroczeń granic (IX.2026, 4 auta) i poprosił o przepisy i stawki do bazy wiedzy pod osobny moduł. Wynik: nowy plik `WIEDZA-DELEGOWANIE-KIEROWCOW.md` (dyrektywa 2020/1057 art. 1, ustawa o czasie pracy kierowców rozdz. 3b, ustawa o delegowaniu z 2023, PIT pkt 23d, tabela stawek 16 krajów ze źródłami i rozbieżnościami, czas w krajach z raportu, pytania otwarte, szkic modułu). **Kodu nie ruszałem — moduł nie jest zbudowany.** Najważniejsze otwarte: czy płaca sektorowa obejmuje zleceniobiorców (przepisy mówią o pracownikach). Stawki krajów są z blogów branżowych — do potwierdzenia urzędowo przed użyciem.
 - cd.9: user wkleił odpowiedzi na 10 pytań (autor nieznany). Zapisane w `WIEDZA-DELEGOWANIE-KIEROWCOW.md` §9 razem z rozbieżnościami w numerach artykułów (21b uchylony → 26f; niepełna doba w 26h, nie 26f ust. 2; definicja w art. 3 pkt 7, nie pkt 4). Teza główna: zleceniobiorca też jest kierowcą delegowanym → stawka kraju i IMI przy kabotażu i cross-trade. Modułu nadal nie budowałem.
+
+## 2026-12-01 cd.10 — Moduł „Granice i delegowanie” (pierwsza wersja, sam odczyt)
+
+User: odpowiedzi prawne pisało Gemini, kancelarii nie będzie; forma tylko zlecenie albo B2B; „gotowość” to wartość umowna dopisywana ręcznie; IMI jest zgłaszane, ale nierozliczane; moduł ma być osobny, na danych z DDD i przekroczeń granic, z frachtami do rozpoznania rodzaju przewozu.
+
+- Nowe: `src/utils/delegowanie.js` (parser raportu granic, okresy w krajach z wygładzaniem szumu, kursy z frachtów, podział godzin na delegowanie / wyłączone / nieprzypisane, dni za granicą, wyrównanie) i `src/components/DelegowanieKierowcow.jsx`; sekcja „🌍 Granice i delegowanie” w panelu Kierowcy (blok tylko dla admina). **Moduł niczego nie zapisuje** — raport granic żyje w pamięci przeglądarki.
+- Sprawdzone: test logiki (`test_deleg.mjs`), skrypt na prawdziwych danych września (karty + frachty + raport usera), lint, build, atrapa `?widok=delegowanie`. **NIE sprawdzone po zalogowaniu na produkcji.**
+- Wynik IX.2026: szacowane wyrównanie floty ok. 964 € (najwyżej ok. 1 080 €). Szczegóły i zasady: `WIEDZA-DELEGOWANIE-KIEROWCOW.md` §13–14.
+- Otwarte: zapis raportów w bazie (nowa kolekcja + reguła — po zgodzie usera), raporty za X i XI, potwierdzenie stawek krajów w źródłach urzędowych, dodatki układowe, co dalej z „gotowością” w zestawieniu wynagrodzeń.

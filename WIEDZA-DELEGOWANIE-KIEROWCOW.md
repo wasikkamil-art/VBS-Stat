@@ -278,3 +278,21 @@ Kontrola: Lukashchuk 153:29 = dokładnie tyle, ile w zestawieniu wynagrodzeń IX
 **Górna granica wyrównania (gdyby KAŻDA godzina pracy za granicą była delegowaniem — a nie jest, bo wyjazd z Polski, powrót i tranzyt są wyłączone):** przy stawce 31,40 zł ≈ 7,02 € (kurs 4,47) i stawkach z §4: Lukashchuk ok. 660 €, Teper ok. 520 €, Kolabau ok. 410 €, Iwansky ok. 280 € — **razem ok. 1 870 € (ok. 8 400 zł) za wrzesień**. Prawdziwa kwota jest niższa; ile — wymaga rozpoznania rodzaju przewozu (załadunki i rozładunki).
 
 **20 € PIT:** dni za granicą × 20 € to przychód wolny od podatku; u Lukashchuka we wrześniu ok. 447 € (ok. 2 000 zł) przychodu poza podatkiem. Dziś niestosowane.
+
+## 14. Moduł „Granice i delegowanie” — pierwsza wersja (1.12.2026)
+
+Kierowcy → „🌍 Granice i delegowanie” (tylko admin). Kod: `src/utils/delegowanie.js`, `src/components/DelegowanieKierowcow.jsx`.
+Wejście: raport przekroczeń granic (CSV wgrywany na ekranie, **nie zapisywany w bazie**), segmenty z kart (`driverActivities`, tylko zapis karty i korekty), frachty (tylko odczyt, do rodzaju przewozu), historia przypisań aut.
+
+Zasady liczenia:
+- kraj w danej minucie = kraj pobytu auta; skok przez granicę i z powrotem krótszy niż 30 minut jest wygładzany;
+- kraj punktu frachtu = prefiks kodu pocztowego, a gdy go nie ma — pozycja auta o planowanej godzinie (oznaczone przy kursie);
+- kurs trwa od końca poprzedniego kursu do swojego ostatniego rozładunku;
+- Polska wśród załadunków albo rozładunków → przewóz dwustronny (wyłączony; ostrzeżenie, gdy czynności dodatkowych więcej niż 1 w kursie z Polski / 2 w kursie do Polski); wszystkie punkty w jednym obcym kraju → kabotaż; inaczej → przewóz między krajami trzecimi;
+- delegowanie = godziny pracy (jazda + inna praca) w kraju załadunku lub rozładunku kursu kabotażowego / między krajami trzecimi; kraje przejazdu = tranzyt (wyłączone);
+- wyrównanie = godziny delegowania × (stawka kraju − stawka kierowcy w euro); dyspozycyjność pokazana osobno, nie wliczona;
+- dni za granicą wg pobytu auta, z ułamkami (do 8 h 1/3, 8–12 h 1/2).
+
+**Wynik za wrzesień 2026 (kurs 4,47, stawka 31,40 zł):** Lukashchuk ok. 415 €, Teper ok. 250 €, Iwansky ok. 170 €, Kolabau ok. 130 € (najwyżej 245 € — część godzin nieprzypisana) → **flota ok. 964 €, najwyżej ok. 1 080 € (ok. 4 300–4 800 zł)**.
+
+Znane ograniczenia: godziny we frachtach są planowane; frachty bez kraju przy punkcie i spoza zakresu raportu zostają „nierozpoznane”; stawki krajów niepotwierdzone urzędowo; dodatki z układów zbiorowych (noc, niedziela) niepoliczone; kurs euro bieżący, nie z miesiąca rozliczenia.
