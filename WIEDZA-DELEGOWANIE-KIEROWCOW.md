@@ -325,3 +325,36 @@ Nie znaleziono: kary za brak zgłoszenia kierowcy w IMI; urzędowej kwalifikacji
 **Wniosek dla modułu (Niemcy):** stawka i reguła „kraj załadunku albo rozładunku” są potwierdzone. Do doliczenia w przyszłości: dyspozycyjność w delegowaniu (wg BAG płatna) — dziś pokazana osobno, niewliczona.
 
 Źródła: https://www.gesetze-im-internet.de/milov5/BJNR10C0A0025.html · https://www.gesetze-im-internet.de/milog/__20.html · https://www.gesetze-im-internet.de/milog/__21.html · https://www.gesetze-im-internet.de/aentg_2009/__36.html · https://www.gesetze-im-internet.de/bgb/__611a.html · https://www.zoll.de/DE/Fachthemen/Arbeit/Mindestarbeitsbedingungen/Mindestlohngesetz-grenzueberschreitender-Personen-und-Gueterbefoerderung/mindestlohngesetz-grenzueberschreitender-personen-und-gueterbefoerderung_node.html · https://www.zoll.de/DE/Fachthemen/Arbeit/Mindestarbeitsbedingungen/Mindestlohn-Mindestlohngesetz/Berechnung-Zahlung-Mindestlohns/Sonstige-Lohnbestandteile-Zulagen-Zuschlaege/sonstige-lohnbestandteile-zulagen-zuschlaege_node.html · https://www.zoll.de/DE/Fachthemen/Arbeit/Anmeldungen-bei-Entsendung/anmeldungen-bei-entsendung_node.html · https://www.bundesarbeitsgericht.de/?p=1152470 · https://www.bmas.de/SharedDocs/Downloads/DE/Arbeitsrecht/ave-verzeichnis.pdf · https://transport.ec.europa.eu/transport-modes/road/mobility-package-i/posting-rules/questions-and-answers-posting-drivers-under-directive-eu-20201057_en
+
+## 16. Francja i Komisja Europejska — potwierdzenie w źródłach urzędowych (1.12.2026)
+
+Czytane: service-public.gouv.fr, legifrance.gouv.fr, ecologie.gouv.fr (ministerstwo transportu: strona o formalnościach, „Manuel sur le détachement des conducteurs routiers” 2022, „Informacje o wynagrodzeniu delegowanych kierowców” 2023), code.travail.gouv.fr, dwa dokumenty Q&A Komisji (DG MOVE, 16.02.2022 i 4.03.2022). Niedostępne: travail-emploi.gouv.fr (CAPTCHA), info.gouv.fr (403).
+
+**Francja**
+
+| Temat | Ustalenie | Status |
+|---|---|---|
+| SMIC 2026 | **12,02 € od 1.01 · 12,31 € od 1.06 · 12,51 € od 1.12.2026** (dekret 2026-1082 z 25.11.2026) | 12,31 i 12,51 potwierdzone urzędowo; 12,02 ze streszczenia strony urzędowej |
+| Układ zbiorowy (CCN transports routiers, towary) | siatka z 11.10.2023, rozszerzona (arrêté 19.12.2023): 138M 12,14 € · 150M 12,43 € przy zatrudnieniu; staż +2/4/6/8% po 2/5/10/15 latach | rozszerzenie potwierdzone; kwoty z kopii tekstu porozumienia |
+| Skutek | od 1.12.2026 wszystkie stawki „przy zatrudnieniu” są niższe od SMIC → **podłogą jest SMIC**. Nowe siatki zapowiedziane od 1.01.2027 (doniesienie prasowe, bez kwot) | wniosek z liczb |
+| Współczynnik | kierowca pojazdu powyżej 19 t = 138M; „wysoko wykwalifikowany” = 150M. Który dla zestawu z naczepą — nierozstrzygnięte | potwierdzone częściowo |
+| Co jest delegowaniem | kabotaż i przewóz międzynarodowy poza państwem siedziby; wyłączone: tranzyt, przewóz dwustronny, dodatkowe czynności (jedna „tam”, jedna „z powrotem” albo dwie z powrotem) | potwierdzone (ministerstwo transportu) |
+| Tachograf | zwolnienie dla dodatkowych czynności bezwarunkowe do 21.08.2023, potem tylko dla aut z tachografem inteligentnym V2 | potwierdzone |
+| Dodatki obowiązkowe | nadgodziny: kierowca dalekobieżny (co najmniej 6 odpoczynków dobowych w miesiącu poza domem) godziny 36–43 tygodniowo +25%, 44–56 +50%; **noc 21:00–6:00: +20% stawki 150M** (ok. 2,49 €/h); niedziela i święto: ryczałt 12,45 € (poniżej 3 h) albo 28,94 € | potwierdzone (dokumenty ministerstwa) |
+| Co się nie zalicza | zwrot wydatków faktycznie poniesionych; dodatek za delegowanie bez wykazania części płacowej = w całości zwrot kosztów (art. R1262-8 kodeksu pracy) | potwierdzone; wersja właściwa dla kierowców nierozstrzygnięta |
+| Zgłoszenie | **tylko IMI**, przed rozpoczęciem operacji, osobno dla każdego kierowcy; SIPSI już nie dla przewoźników z UE z autami powyżej 3,5 t | potwierdzone |
+| Sankcje (stan 2022) | brak zgłoszenia albo dokumentów: do 4 000 € na pracownika; niewypłacenie płacy minimalnej: do 4 000 € na pracownika (więcej przy powtórzeniu) | potwierdzone, kwoty mogły się zmienić |
+| Kto jest „salarié détaché” | przepis mówi o pracownikach; **oficjalnego francuskiego stanowiska o umowach cywilnoprawnych nie znaleziono** | nie znaleziono |
+
+**Komisja Europejska (Q&A — niewiążące, wiążąco interpretuje tylko TSUE)**
+- Pyt. 7: „only employed drivers are covered by Directive (EU) 2020/1057”.
+- Pyt. 2: art. 2 ust. 2 dyrektywy 96/71 stosuje się w pełni — **o tym, kto jest pracownikiem, decyduje prawo państwa przyjmującego**.
+- Pyt. 4: państwo może mieć własne przepisy dla kierowców na umowach cywilnoprawnych, ale nie są to przepisy wdrażające dyrektywę.
+- **Pyt. 21: samo złożenie zgłoszenia IMI „constitutes a declaration from the transport undertaking of the existence of an employment relationship”.** Zgłaszając kierowcę w IMI, przewoźnik oświadcza, że łączy ich stosunek pracy (w zgłoszeniu podaje się datę umowy o pracę i prawo właściwe).
+- Puste przejazdy (pyt. 7): tranzyt zawsze wyłączony; pusty przejazd wyłączony, gdy wiąże się z przewozem dwustronnym, a **objęty delegowaniem, gdy wiąże się z kabotażem albo przewozem między krajami trzecimi**. Pusty powrót do kraju siedziby po takim przewozie nie jest delegowaniem.
+- Początek i koniec: w kraju załadunku — od ruszenia do punktu załadunku (albo od wjazdu, gdy auto wjeżdża puste pod ten ładunek) do opuszczenia terytorium; w kraju rozładunku — od wjazdu do rozładunku; kraje pośrednie to tranzyt. Zgodne z regułą modułu.
+- Kierowca jest delegowany, dopóki pracuje albo pozostaje w dyspozycji pracodawcy (pyt. 17).
+
+**Zmiany w module po tych ustaleniach:** stawki zmienne w czasie (FR 12,02 / 12,31 / 12,51; DE 13,90 / 14,60) — moduł bierze stawkę z miesiąca rozliczenia. Nadal niepoliczone: francuskie dodatki za noc, niedzielę i nadgodziny oraz dyspozycyjność.
+
+Źródła: https://www.service-public.gouv.fr/particuliers/actualites/A17008 · https://www.legifrance.gouv.fr/jorf/id/JORFTEXT000048642564 · https://www.ecologie.gouv.fr/politiques-publiques/formalites-declaratives-applicables-detachement-transport-routier · https://www.ecologie.gouv.fr/sites/default/files/documents/PL_Informacje%20o%20wynagrodzeniu%20delegowanych%20kierowc%C3%B3w_2023.pdf · https://code.travail.gouv.fr/code-du-travail/r1262-8 · https://transport.ec.europa.eu/transport-modes/road/mobility-package-i/posting-rules_en · https://transport.ec.europa.eu/document/download/0c2d5fe5-141c-484a-adad-8a4ed967a43e_en?filename=Q%26A-posting-of-drivers.pdf

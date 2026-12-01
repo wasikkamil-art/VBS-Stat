@@ -13,8 +13,11 @@
 
 /** Stawki minimalne krajów w EUR/h, stan 2026. `pewne: false` = jedno źródło albo rozbieżne dane. */
 export const STAWKI_KRAJOW = {
-  DE: { eur: 13.90, opis: "ustawowa (MiLoG), od 1.01.2026 — potwierdzona urzędowo; od 1.01.2027: 14,60", pewne: true },
-  FR: { eur: 12.31, opis: "SMIC od 1.06.2026; układ zbiorowy może dawać więcej", pewne: true },
+  // `okresy`: stawka zmienia się w czasie — obowiązuje ostatni wpis z datą nie późniejszą niż miesiąc rozliczenia.
+  DE: { eur: 13.90, opis: "ustawowa (MiLoG) — potwierdzona urzędowo; brak układu zbiorowego dla transportu", pewne: true,
+    okresy: [{ od: "2026-01", eur: 13.90 }, { od: "2027-01", eur: 14.60 }] },
+  FR: { eur: 12.31, opis: "SMIC — potwierdzony urzędowo; stawki układowe na starcie są niższe od SMIC, dodatki (noc, nadgodziny) niepoliczone", pewne: true,
+    okresy: [{ od: "2026-01", eur: 12.02 }, { od: "2026-06", eur: 12.31 }, { od: "2026-12", eur: 12.51 }] },
   BE: { eur: 14.54, opis: "układ PC 140.03, najniższy poziom 2026", pewne: false },
   NL: { eur: 16.64, opis: "cao Beroepsgoederenvervoer, skala D start, od 1.01.2026", pewne: false },
   AT: { eur: 12.92, opis: "Kollektivvertrag, ciągnik z naczepą, najniższy staż", pewne: false },
@@ -214,10 +217,18 @@ const praca = (x) => x.drive + x.work;
  * Wiersze tabeli krajów z wyrównaniem. Do stawki kraju liczymy jazdę i inną pracę w delegowaniu
  * (dyspozycyjność pokazujemy osobno — to, czy jest płatna, zależy od kraju). `kursEur` = zł za 1 €.
  */
-export function wierszeKrajow(kraje, { stawkaPln = STAWKA_MINIMALNA_PL, kursEur, stawki = STAWKI_KRAJOW } = {}) {
+/** Stawka kraju obowiązująca w miesiącu „RRRR-MM” (bez miesiąca — stawka domyślna). */
+export function stawkaKraju(kraj, miesiac, stawki = STAWKI_KRAJOW) {
+  const st = stawki[kraj];
+  if (!st) return null;
+  const okres = miesiac && st.okresy ? [...st.okresy].reverse().find(o => o.od <= miesiac) : null;
+  return okres ? { ...st, eur: okres.eur, od: okres.od } : st;
+}
+
+export function wierszeKrajow(kraje, { stawkaPln = STAWKA_MINIMALNA_PL, kursEur, stawki = STAWKI_KRAJOW, miesiac = "" } = {}) {
   const bazaEur = kursEur > 0 ? stawkaPln / kursEur : null;
   return Object.entries(kraje).map(([kraj, k]) => {
-    const st = stawki[kraj] || null;
+    const st = stawkaKraju(kraj, miesiac, stawki);
     const roznica = st && bazaEur != null ? Math.max(0, st.eur - bazaEur) : null;
     const delegMin = praca(k.delegowanie);
     return {

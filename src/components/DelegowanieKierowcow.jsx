@@ -11,7 +11,7 @@ import { nazwaKierowcy } from "../utils/kierowcy";
 import { normalizeSegment, preferDddSegments } from "../utils/czasPracy";
 import { nazwaMiesiaca, umowyWMiesiacu, fmtKwota } from "../utils/wyplatyKierowcow";
 import {
-  STAWKI_KRAJOW, STAWKA_MINIMALNA_PL, ZWOLNIENIE_PIT_EUR, RODZAJE_PRZEWOZU, bezOdstepow, fmtHM,
+  STAWKI_KRAJOW, stawkaKraju, STAWKA_MINIMALNA_PL, ZWOLNIENIE_PIT_EUR, RODZAJE_PRZEWOZU, bezOdstepow, fmtHM,
   parsujRaportGranic, scalRaport, okresyWKrajach, kursyZFrachtow, rozliczGodziny, dniZaGranica, wierszeKrajow, kierowcyAuta,
 } from "../utils/delegowanie";
 
@@ -95,7 +95,7 @@ export default function DelegowanieKierowcow({ kierowcy = [], docs = [], vehicle
 
   const lista = wyniki[klucz];
   const policzone = (lista || []).filter(w => w.kraje).map(w => {
-    const wiersze = wierszeKrajow(w.kraje, { stawkaPln: w.stawkaPln, kursEur });
+    const wiersze = wierszeKrajow(w.kraje, { stawkaPln: w.stawkaPln, kursEur, miesiac });
     const suma = (pole) => wiersze.reduce((s, x) => s + (x[pole] || 0), 0);
     return { ...w, wiersze, wyrownanieEur: suma("wyrownanieEur"), wyrownanieMaxEur: suma("wyrownanieMaxEur"), pracaMin: suma("razemMin"), delegMin: suma("delegMin"), nieprzypisaneMin: wiersze.filter(x => x.kraj !== "PL").reduce((s, x) => s + x.nieprzypisaneMin, 0) };
   });
@@ -211,7 +211,7 @@ export default function DelegowanieKierowcow({ kierowcy = [], docs = [], vehicle
               </div>
             );
           })}
-          <p className="text-xs text-gray-500">Stawki krajów w tabeli: {Object.entries(STAWKI_KRAJOW).map(([k, s]) => `${k} ${fmtKwota(s.eur)} €`).join(" · ")}. Kraje bez stawki (np. CZ, HU, RO, BG) mają minimum niższe od naszej stawki — wyrównania nie liczymy.</p>
+          <p className="text-xs text-gray-500">Stawki krajów w tym miesiącu: {Object.keys(STAWKI_KRAJOW).map(k => `${k} ${fmtKwota(stawkaKraju(k, miesiac).eur)} €`).join(" · ")}. Kraje bez stawki (np. CZ, HU, RO, BG) mają minimum niższe od naszej stawki — wyrównania nie liczymy.</p>
         </>
       )}
     </div>
