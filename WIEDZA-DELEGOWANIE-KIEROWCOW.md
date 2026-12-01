@@ -11,7 +11,7 @@ Stan: **1.12.2026**. Zebrane z sieci na prośbę usera („znajdź dokładne prz
 1. **Nie każdy wjazd do kraju to delegowanie.** Płaca kraju przyjmującego należy się tylko za **kabotaż** i **cross-trade** (przewóz między dwoma krajami, z których żaden nie jest Polską). **Tranzyt** i **przewóz dwustronny** (z Polski / do Polski) są wyłączone.
 2. **Sam raport przekroczeń granic nie wystarczy.** Mówi, ile czasu auto było w kraju, ale nie mówi, czy to był tranzyt, przewóz dwustronny czy cross-trade. Do tego trzeba miejsc załadunku i rozładunku — a te mamy we frachtach.
 3. **Płaci się za czas pracy w danym kraju × stawka tego kraju**, i tylko jeśli wychodzi więcej niż to, co kierowca i tak dostał. Jeśli polskie wynagrodzenie za te godziny jest wyższe — nie ma wyrównania.
-4. **Dyrektywa i polska ustawa o delegowaniu mówią o PRACOWNIKACH (umowa o pracę).** Nasi kierowcy są dziś na zleceniach. Czy płaca sektorowa obejmuje zleceniobiorcę — **nierozstrzygnięte, pytanie do prawnika** (patrz §6).
+4. **Dyrektywa i polska ustawa o delegowaniu mówią o PRACOWNIKACH (umowa o pracę).** Nasi kierowcy są dziś na zleceniach. Odpowiedź, którą user dostał 1.12.2026 (§9): **zleceniobiorca też jest traktowany jak kierowca delegowany**, bo o tym, kto jest pracownikiem, decyduje prawo kraju przyjmującego. Źródło tej odpowiedzi nie jest mi znane — do potwierdzenia podpisaną opinią, zanim pójdą za tym pieniądze.
 5. **Niezależnie od delegowania** działa polska ulga: z podstawy ZUS wyłącza się **60 euro za każdy dzień pobytu za granicą**, a z PIT **20 euro za dzień** — także przy tranzycie i przewozie dwustronnym, i (PIT wprost, ZUS wg stanowiska ZUS) także przy zleceniu.
 
 ---
@@ -136,6 +136,36 @@ Czego raport **nie daje** i skąd to wziąć:
 4. **Jak porównywać:** osobno dla każdego kraju i okresu delegowania, czy łącznie za miesiąc?
 5. **20 euro PIT za dzień za granicą** — czy księgowa stosuje to dziś przy naszych zleceniach?
 6. **Tachografy inteligentne** — które nasze auta je mają (warunek zwolnienia dla dodatkowych załadunków po drodze).
+
+## 9. Odpowiedzi na pytania z §6 (wklejone przez usera 1.12.2026)
+
+Źródło: tekst wklejony przez usera bez podania autora. **Nie wiem, czy to podpisana opinia prawnika.** Poniżej skrót i to, co się zgadza albo nie zgadza z przepisami odczytanymi wyżej.
+
+| # | Pytanie | Odpowiedź | Podana podstawa |
+|---|---|---|---|
+| 1 | Zleceniobiorca = kierowca delegowany? | **Tak** — decyduje prawo kraju przyjmującego, nie polska nazwa umowy | art. 2 ust. 2 dyrektywy 96/71/WE |
+| 2 | Kraje wymagają swojej stawki wobec zleceniobiorcy? | **Tak** (DE, FR, NL, BE, AT, IT) — badają faktyczne podporządkowanie | MiLoG § 1 i 20, Code des transports, WagwEU, LSD-BG |
+| 3 | IMI przy kabotażu i cross-trade? | **Tak**, przed rozpoczęciem przewozu; przy kontroli umowa zlecenia, ewidencja czasu, rachunki, przelewy | art. 1 ust. 11 dyrektywy 2020/1057 |
+| 4 | Ryzyko uznania zlecenia za stosunek pracy? | **Tak**, w Polsce (PIP, ZUS, sąd) i za granicą | art. 22 § 1 i § 1¹ KP |
+| 5 | Które godziny płatne stawką kraju? | **Zależy od kraju.** Jazda i inna praca — wszędzie. Dyspozycyjność — w DE i FR wliczana. Odpoczynek — nie | dyrektywa 2002/15/WE |
+| 6 | Jak porównywać, co zaliczać? | Godziny przepracowane w danym kraju × stawka, bilans miesięczny. Zalicza się tylko wynagrodzenie; **zwroty kosztów i „diety wirtualne” nie wchodzą**. Dodatek nierozdzielony na płacę i zwrot kosztów = w całości zwrot kosztów | art. 3 ust. 7 dyrektywy 96/71/WE |
+| 7 | Dodatki z układów zbiorowych? | **Zależy od kraju.** DE: tylko stawka ustawowa. FR, NL, BE, AT, IT: także noc, niedziela, święta, nadgodziny, staż | dyrektywa 2018/957 |
+| 8 | 20 € PIT i 60 € ZUS przy zleceniu? | **Tak.** Niepełna doba: do 8 h 1/3, 8–12 h 1/2, ponad 12 h całość | art. 21 ust. 1 pkt 23d PIT, art. 26g |
+| 9 | Diety i ryczałty dla zleceniobiorcy? | **Nie.** Wolno zwracać udokumentowane koszty noclegu, dojazdu, sanitariatów | — |
+| 10 | Etat albo B2B? | Etat: delegowanie bez zmian, znika ryzyko z pkt 4, dochodzą urlopy i nadgodziny. B2B: wyłącza delegowanie tylko przy prawdziwej niezależności (własne auto, licencja, wielu kontrahentów); jazda naszym autem na naszej licencji = fikcyjne samozatrudnienie | art. 4 ust. 3 dyrektywy 2014/67/UE |
+
+**Rozbieżności z tekstami, które odczytałem (do wyjaśnienia z autorem odpowiedzi):**
+- Odpowiedź powołuje **art. 21b** ustawy o czasie pracy kierowców jako obowiązujący — w tekście jednolitym z 2024 r. jest on **uchylony**, a treść przeniesiona do art. 26f.
+- Regułę niepełnej doby odpowiedź przypisuje **art. 26f ust. 2** — w tekście z 2024 r. jest ona w **art. 26h**.
+- Definicję kierowcy delegowanego odpowiedź wskazuje w **art. 3 pkt 4** ustawy z 28.07.2023 — w odczytanym tekście to **art. 3 pkt 7**, i mówi on o zatrudnieniu z art. 22 § 1 KP.
+- „art. 26a” jako podstawa objęcia zleceniobiorców — **nie widziałem tego przepisu**, niesprawdzone.
+- Sama teza z pkt 1 (decyduje prawo kraju przyjmującego) jest zgodna z art. 2 ust. 2 dyrektywy 96/71/WE; tekstu tej dyrektywy w tej sesji nie odczytywałem.
+
+**Co z tego wynika dla nas, jeśli odpowiedzi 1–3 są trafne:**
+- Za godziny kabotażu i cross-trade należy się stawka kraju przyjmującego także naszym zleceniobiorcom; stawka 31,40 zł/h (ok. 7,4 €) jest niższa od stawek DE, FR, NL, BE, AT, IT.
+- Każdy taki przewóz wymaga zgłoszenia w IMI przed startem.
+- Nasza „gotowość do świadczenia usług” (godziny poza zapisem karty) nie jest przypisana do kraju — przy kontroli zagranicznej nie da się jej wykazać jako pracy w danym państwie.
+- Moduł ma liczyć wyrównania: godziny pracy w kraju (z karty) w okresach delegowania × stawka kraju − to, co wypłacono za te godziny.
 
 ## 7. Szkic modułu (do decyzji usera — nic nie zbudowane)
 
