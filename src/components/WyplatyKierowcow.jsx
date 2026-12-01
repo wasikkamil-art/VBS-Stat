@@ -150,17 +150,17 @@ function WierszZlecenia({ w, miesiac, drukowany, onDruk, onZapisz, onRachunek, s
         <td className={`${TD} font-semibold text-gray-900`}>{imie}</td>
         <td className={`${TD} text-gray-700`}>{w.umowa ? opisUmowy(w.umowa) : "—"}</td>
         <td className={NUM}>{hm(w.jazda)}</td><td className={NUM}>{hm(w.inna)}</td><td className={NUM}>{hm(w.dyspozycyjnosc)}</td><td className={`${NUM} font-semibold`}>{hm(w.kartaMin)}</td>
-        <td className={NUM}>{edycja
+        <td className={NUM} style={edycja ? undefined : NAD_POLEM}>{edycja
           ? <input type="text" inputMode="decimal" value={f.gotowosc} onChange={ustaw("gotowosc")} onKeyDown={enter} className={MALE} autoComplete="off" aria-label={`Gotowość, godziny: ${imie}`}
               placeholder={p.gotowoscMin != null && f.gotowosc === "" ? fmtHM(p.gotowoscMin) : "0:00"} title="Godziny gotowości w miesiącu, np. 20:30 albo 20,5" />
           : hm(w.gotowoscMin)}</td>
         <td className={`${NUM} font-semibold`}>{hm(p.lacznieMin)}</td><td className={NUM}>{w.stawka ? fmtKwota(w.stawka) : "—"}</td>
-        <td className={NUM}>{edycja
+        <td className={`${NUM} relative`} style={edycja ? undefined : NAD_POLEM}>{edycja
           ? <input type="text" inputMode="decimal" value={f.brutto} onChange={ustaw("brutto")} onKeyDown={enter} className={`${MALE} font-semibold`} autoComplete="off" aria-label={`Brutto — korekta ręczna: ${imie}`}
               placeholder={p.bruttoWyliczone != null ? fmtKwota(p.bruttoWyliczone) : "—"} title="Puste = liczy się samo z godzin i stawki. Wpisana kwota to korekta ręczna." />
-          : fmtKwota(w.brutto)}{p.skorygowano && <span aria-hidden="true"> *</span>}</td>
-        <td className={NUM}>{edycja ? <input type="text" inputMode="decimal" value={f.skladki} onChange={ustaw("skladki")} onKeyDown={enter} className={MALE} autoComplete="off" aria-label={`Składki zleceniobiorcy: ${imie}`} /> : fmtKwota(w.skladki)}</td>
-        <td className={NUM}>{edycja ? <input type="text" inputMode="decimal" value={f.netto} onChange={ustaw("netto")} onKeyDown={enter} className={MALE} autoComplete="off" aria-label={`Netto do wypłaty: ${imie}`} /> : fmtKwota(w.netto)}</td>
+          : fmtKwota(w.brutto)}{p.skorygowano && <span aria-hidden="true" className="absolute font-bold" style={{ right: 2, top: 6 }} title="Skorygowane ręcznie">*</span>}</td>
+        <td className={NUM} style={edycja ? undefined : NAD_POLEM}>{edycja ? <input type="text" inputMode="decimal" value={f.skladki} onChange={ustaw("skladki")} onKeyDown={enter} className={MALE} autoComplete="off" aria-label={`Składki zleceniobiorcy: ${imie}`} /> : fmtKwota(w.skladki)}</td>
+        <td className={NUM} style={edycja ? undefined : NAD_POLEM}>{edycja ? <input type="text" inputMode="decimal" value={f.netto} onChange={ustaw("netto")} onKeyDown={enter} className={MALE} autoComplete="off" aria-label={`Netto do wypłaty: ${imie}`} /> : fmtKwota(w.netto)}</td>
         <td className={TD}>
           {url && <a href={url} target="_blank" rel="noopener noreferrer" className="text-xs font-semibold text-blue-700 underline underline-offset-2 mr-2" title={f.rachunekNazwa}>otwórz</a>}
           {edycja && onRachunek && (
@@ -191,7 +191,13 @@ function WierszZlecenia({ w, miesiac, drukowany, onDruk, onZapisz, onRachunek, s
   );
 }
 
-const TH = "py-2 pr-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider whitespace-nowrap";
+const TH_BAZA = "py-2 pr-3 text-xs font-semibold text-gray-500 uppercase tracking-wider whitespace-nowrap";
+const TH = `${TH_BAZA} text-left`;
+// Nagłówek kolumny liczbowej: do prawej, jak cyfry pod nim (wcześniej `text-left` i `text-right` stały obok siebie).
+const TH_NUM = `${TH_BAZA} text-right`;
+// Kolumna z polem do wpisywania: cyfry w polu są odsunięte od krawędzi o wnętrze pola (8 px + ramka),
+// więc nagłówek dostaje to samo odsunięcie — tekst nagłówka kończy się dokładnie nad cyframi.
+const NAD_POLEM = { paddingRight: "calc(0.75rem + 9px)" };
 const TD = "py-2 pr-3 whitespace-nowrap";
 const NUM = `${TD} text-right tabular-nums`;
 
@@ -348,9 +354,9 @@ export default function WyplatyKierowcow({ kierowcy = [], docs = [], wyplaty = [
                 <table className="w-full text-sm">
                   <thead><tr>
                     <th className={TH}>Druk</th><th className={TH}>Kierowca</th><th className={TH}>Umowa</th>
-                    <th className={`${TH} text-right`}>Jazda</th><th className={`${TH} text-right`}>Inna praca</th><th className={`${TH} text-right`}>Dyspoz.</th><th className={`${TH} text-right`}>Z karty</th>
-                    <th className={`${TH} text-right`}>Gotowość</th><th className={`${TH} text-right`}>Łącznie</th><th className={`${TH} text-right`}>Stawka</th>
-                    <th className={`${TH} text-right`}>Brutto</th><th className={`${TH} text-right`}>Składki</th><th className={`${TH} text-right`}>Netto</th><th className={TH}>Rachunek</th><th className={TH}><span className="sr-only">Akcja</span></th>
+                    <th className={TH_NUM}>Jazda</th><th className={TH_NUM}>Inna praca</th><th className={TH_NUM}>Dyspoz.</th><th className={TH_NUM}>Z karty</th>
+                    <th className={TH_NUM} style={NAD_POLEM}>Gotowość</th><th className={TH_NUM}>Łącznie</th><th className={TH_NUM}>Stawka</th>
+                    <th className={TH_NUM} style={NAD_POLEM}>Brutto</th><th className={TH_NUM} style={NAD_POLEM}>Składki</th><th className={TH_NUM} style={NAD_POLEM}>Netto</th><th className={TH}>Rachunek</th><th className={TH}><span className="sr-only">Akcja</span></th>
                   </tr></thead>
                   {zlecenia.map(w => (
                     <WierszZlecenia key={`${w.kierowcaId}|${miesiac}|${w.wyplata?.updatedAt || ""}`} w={w} miesiac={miesiac}
@@ -360,8 +366,8 @@ export default function WyplatyKierowcow({ kierowcy = [], docs = [], wyplaty = [
                   <tfoot><tr className="border-t-2 border-gray-900 font-bold">
                     <td className={TD} colSpan={3}>Razem</td>
                     <td className={NUM}>{fmtHM(sumy.jazda)}</td><td className={NUM}>{fmtHM(sumy.inna)}</td><td className={NUM}>{fmtHM(sumy.dyspozycyjnosc)}</td><td className={NUM}>{fmtHM(sumy.kartaMin)}</td>
-                    <td className={NUM}>{fmtHM(sumy.gotowoscMin)}</td><td className={NUM}>{fmtHM(sumy.lacznieMin)}</td><td className={NUM} />
-                    <td className={NUM}>{fmtKwota(sumy.brutto)}</td><td className={NUM}>{fmtKwota(sumy.skladki)}</td><td className={NUM}>{fmtKwota(sumy.netto)}</td><td /><td />
+                    <td className={NUM} style={NAD_POLEM}>{fmtHM(sumy.gotowoscMin)}</td><td className={NUM}>{fmtHM(sumy.lacznieMin)}</td><td className={NUM} />
+                    <td className={NUM} style={NAD_POLEM}>{fmtKwota(sumy.brutto)}</td><td className={NUM} style={NAD_POLEM}>{fmtKwota(sumy.skladki)}</td><td className={NUM} style={NAD_POLEM}>{fmtKwota(sumy.netto)}</td><td /><td />
                   </tr></tfoot>
                 </table>
               </div>
@@ -376,8 +382,8 @@ export default function WyplatyKierowcow({ kierowcy = [], docs = [], wyplaty = [
                 <table className="w-full text-sm">
                   <thead><tr>
                     <th className={TH}>Kierowca</th><th className={TH}>Umowa</th>
-                    <th className={`${TH} text-right`}>Jazda</th><th className={`${TH} text-right`}>Inna praca</th><th className={`${TH} text-right`}>Dyspoz.</th><th className={`${TH} text-right`}>Z karty</th>
-                    <th className={`${TH} text-right`}>Faktura netto</th><th className={TH}><span className="sr-only">Akcja</span></th>
+                    <th className={TH_NUM}>Jazda</th><th className={TH_NUM}>Inna praca</th><th className={TH_NUM}>Dyspoz.</th><th className={TH_NUM}>Z karty</th>
+                    <th className={TH_NUM}>Faktura netto</th><th className={TH}><span className="sr-only">Akcja</span></th>
                   </tr></thead>
                   {faktury.map(w => (
                     <tbody key={w.kierowcaId} className="border-t border-gray-100">
