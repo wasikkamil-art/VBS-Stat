@@ -224,3 +224,25 @@ Nowe twierdzenia, których **nie potwierdziłem** w tekście:
 1. Prawo krajowe (ZUS/PIT): czy wobec zleceniobiorców stosuje się art. 26g w zw. z art. 26a ust. 1 ustawy o czasie pracy kierowców oraz art. 21 ust. 1 pkt 23d ustawy o PIT, i jak wygląda wyłączenie diet (ust. 15 / 15c)?
 2. Prawo unijne i zagraniczne (IMI, płaca): czy mimo definicji z polskiej ustawy z 28.07.2023 nasi zleceniobiorcy podlegają zgłoszeniu w IMI i stawkom DE, FR, NL, BE, AT, IT na mocy art. 2 ust. 2 dyrektywy 96/71/WE?
 (plus dwa wcześniejsze: konstrukcja wynagrodzenia i „gotowości”; audyt wzoru umowy zlecenia pod art. 22 § 1¹ KP — patrz §10)
+
+## 12. Odpowiedzi na cztery pytania (czwarta odpowiedź, wklejona przez usera 1.12.2026 — to samo, niezweryfikowane źródło)
+
+**1. ZUS i PIT przy zleceniu**
+- 60 € ZUS (art. 26g w zw. z art. 26a ust. 1): tak, ale tylko przy przychodzie miesięcznym powyżej 9 420 zł; podstawa po odliczeniu nie spada poniżej 9 420 zł. Ma nie dotyczyć składki zdrowotnej.
+- 20 € PIT (art. 21 ust. 1 pkt 23d): tak, **bez progu przychodu — działa od pierwszej złotówki**.
+- Niepełna doba: do 8 h 1/3 (20 € ZUS / 6,67 € PIT), 8–12 h 1/2 (30 € / 10 €), ponad 12 h całość.
+- Diety: zleceniobiorcy w transporcie międzynarodowym nie wolno wypłacać zwolnionych diet; kwota nazwana „dietą” jest w całości oskładkowana i opodatkowana.
+
+**2. IMI i stawki krajów:** tak dla obu — zgłoszenie przed przewozem (kabotaż, cross-trade) i pełna stawka kraju; w FR, NL, BE, AT, IT także dodatki z układów zbiorowych.
+
+**3. Zalecana konstrukcja wynagrodzenia**
+- **Stawka bazowa za każdą godzinę świadczenia usług** (jazda, inna praca, dyspozycyjność, udokumentowane oczekiwanie) — każda godzina przypisana do kraju na podstawie tachografu i GPS.
+- **Nie wydzielać ryczałtu za „gotowość nieprzypisaną do kraju”.**
+- **Osobny składnik „wyrównanie do wynagrodzenia zagranicznego”**: liczony dla każdego okresu delegowania i kraju jako różnica między minimum kraju (stawka + dodatki za godziny w tym kraju) a stawką bazową za te same godziny.
+- **Zwroty kosztów** (nocleg, sanitariaty) jako odrębna pozycja, nigdy w porównaniu ze stawką kraju.
+
+**4. Zapisy umowy zlecenia podnoszące ryzyko uznania za stosunek pracy:** polecenia przełożonego i „ciągła dyspozycja”, wyłączność, brak możliwości zastępstwa, słownictwo pracownicze (urlop, kary porządkowe), brak protokołów powierzenia mienia i rozliczenia zleceń.
+⚠️ Uwaga własna: o stosunku pracy decyduje **faktyczny sposób wykonywania pracy, nie brzmienie umowy** (art. 22 § 1¹ KP). Sama zmiana słów bez zmiany praktyki ryzyka nie usuwa.
+
+**Skutek dla tego, co już jest w FleetStat (zestawienie wynagrodzeń, etap 6):**
+Dzisiejszy model „godziny z karty + gotowość poza zapisem karty” jest dokładnie tym, czego odpowiedź każe unikać. Jeśli user przyjmie nową konstrukcję, w Wypłatach kolumnę „Gotowość” zastępują: godziny pracy rozbite na kraje i „wyrównanie” per kraj; zmienia się też wydruk i PDF. **Nic nie zmieniam do decyzji usera i opinii kancelarii.**
