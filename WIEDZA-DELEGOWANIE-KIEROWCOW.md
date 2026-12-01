@@ -296,3 +296,32 @@ Zasady liczenia:
 **Wynik za wrzesień 2026 (kurs 4,47, stawka 31,40 zł):** Lukashchuk ok. 415 €, Teper ok. 250 €, Iwansky ok. 170 €, Kolabau ok. 130 € (najwyżej 245 € — część godzin nieprzypisana) → **flota ok. 964 €, najwyżej ok. 1 080 € (ok. 4 300–4 800 zł)**.
 
 Znane ograniczenia: godziny we frachtach są planowane; frachty bez kraju przy punkcie i spoza zakresu raportu zostają „nierozpoznane”; stawki krajów niepotwierdzone urzędowo; dodatki z układów zbiorowych (noc, niedziela) niepoliczone; kurs euro bieżący, nie z miesiąca rozliczenia.
+
+## 15. Niemcy — potwierdzenie w źródłach urzędowych (1.12.2026)
+
+Czytane strony urzędowe: gesetze-im-internet.de (MiLoV5, MiLoG § 20 i 21, AEntG § 36, BGB § 611a), zoll.de, bmas.de, bundesregierung.de, bundesarbeitsgericht.de, Q&A Komisji Europejskiej. Cytaty krótkie; część treści znana ze streszczeń stron (zaznaczone).
+
+| Temat | Ustalenie | Status |
+|---|---|---|
+| Stawka | **13,90 € brutto/h od 1.01.2026, 14,60 € od 1.01.2027** (Fünfte Mindestlohnanpassungsverordnung z 5.11.2025, § 1) | potwierdzone urzędowo |
+| Pracodawca z zagranicy | MiLoG § 20: „Arbeitgeber mit Sitz im In- oder Ausland sind verpflichtet…” — płaca minimalna dla pracowników zatrudnionych w Niemczech | potwierdzone |
+| Tranzyt | MiLoG **nie stosuje się** do tranzytu przewoźnika z UE (bez załadunku i rozładunku; postój na tankowanie i odpoczynek nie szkodzi) | potwierdzone (Zoll) |
+| Przewóz dwustronny | **nie stosuje się**; 1 dodatkowa czynność w drodze „tam”, druga tylko w drodze powrotnej, gdy nie było żadnej „tam” | potwierdzone (Zoll, streszczenie) |
+| Tachograf inteligentny | wyjątki dla dodatkowych czynności działają **od 21.08.2023 tylko przy tachografie inteligentnym** | potwierdzone (Zoll, streszczenie) |
+| Kabotaż | **stosuje się** (AEntG § 36) | potwierdzone |
+| Przewóz między krajami trzecimi | **stosuje się, gdy punkt początkowy albo docelowy leży w Niemczech** (AEntG § 36 ust. 1 nr 2) — zgodne z regułą modułu | potwierdzone |
+| Kto jest pracownikiem | BGB § 611a: decyduje całokształt okoliczności i faktyczne wykonywanie umowy, **nazwa umowy nie ma znaczenia**. Zoll w kontrolach branży bada kierowców deklarujących samozatrudnienie | potwierdzone co do zasady; **brak urzędowego stanowiska wprost o polskiej umowie zlecenia** |
+| Które godziny | BAG 29.06.2016, 5 AZR 716/15: „Bereitschaftszeit ist mit dem gesetzlichen Mindestlohn zu vergüten” (sprawa ratownika, nie kierowcy). Q&A KE: delegowany, dopóki pracuje albo pozostaje w dyspozycji pracodawcy | częściowo — brak stanowiska wprost o oczekiwaniu kierowcy na załadunek |
+| Sposób sprawdzania | **miesięcznie**: wynagrodzenie brutto za miesiąc ≥ godziny faktycznie przepracowane × stawka (z wyroku BAG) | potwierdzone |
+| Ewidencja | zapisy tachografu wystarczają, jeśli pokazują początek, koniec i długość dziennej pracy w Niemczech | potwierdzone (Zoll FAQ) |
+| Co się zalicza | wszystkie świadczenia pieniężne „w stosunku wymiany” za pracę: nadgodziny, niedziele i święta, premie, dodatek stażowy, **dodatek za delegowanie w części będącej wynagrodzeniem** (w tym zapisana w umowie różnica do niemieckiej stawki) | potwierdzone (Zoll) |
+| Co się NIE zalicza | **dodatki za pracę nocną**, zwroty kosztów (dojazd, nocleg, wyżywienie — nazwa składnika bez znaczenia), świadczenia rzeczowe. Dodatek za delegowanie nierozdzielony na wynagrodzenie i zwrot kosztów jest **w całości** uznany za zwrot kosztów (AEntG § 2b) | potwierdzone (Zoll) |
+| Układ zbiorowy | **brak** powszechnie obowiązującego układu dla drogowego przewozu towarów (rejestr BMAS, stan 1.10.2026) → obowiązuje sama stawka ustawowa | potwierdzone |
+| Kary | do **500 000 €** za niewypłacenie albo nieterminową wypłatę; do 30 000 € za zgłoszenia, ewidencję, dokumenty (MiLoG § 21) | potwierdzone |
+| Zgłoszenie | przewoźnik z UE: **IMI** (postingdeclaration.eu), nie niemiecki Meldeportal; tylko przy kabotażu i przewozie między krajami trzecimi | potwierdzone (Zoll) |
+
+Nie znaleziono: kary za brak zgłoszenia kierowcy w IMI; urzędowej kwalifikacji polskiej umowy zlecenia; stanowiska o płatności za dyspozycyjność kierowcy ciężarówki.
+
+**Wniosek dla modułu (Niemcy):** stawka i reguła „kraj załadunku albo rozładunku” są potwierdzone. Do doliczenia w przyszłości: dyspozycyjność w delegowaniu (wg BAG płatna) — dziś pokazana osobno, niewliczona.
+
+Źródła: https://www.gesetze-im-internet.de/milov5/BJNR10C0A0025.html · https://www.gesetze-im-internet.de/milog/__20.html · https://www.gesetze-im-internet.de/milog/__21.html · https://www.gesetze-im-internet.de/aentg_2009/__36.html · https://www.gesetze-im-internet.de/bgb/__611a.html · https://www.zoll.de/DE/Fachthemen/Arbeit/Mindestarbeitsbedingungen/Mindestlohngesetz-grenzueberschreitender-Personen-und-Gueterbefoerderung/mindestlohngesetz-grenzueberschreitender-personen-und-gueterbefoerderung_node.html · https://www.zoll.de/DE/Fachthemen/Arbeit/Mindestarbeitsbedingungen/Mindestlohn-Mindestlohngesetz/Berechnung-Zahlung-Mindestlohns/Sonstige-Lohnbestandteile-Zulagen-Zuschlaege/sonstige-lohnbestandteile-zulagen-zuschlaege_node.html · https://www.zoll.de/DE/Fachthemen/Arbeit/Anmeldungen-bei-Entsendung/anmeldungen-bei-entsendung_node.html · https://www.bundesarbeitsgericht.de/?p=1152470 · https://www.bmas.de/SharedDocs/Downloads/DE/Arbeitsrecht/ave-verzeichnis.pdf · https://transport.ec.europa.eu/transport-modes/road/mobility-package-i/posting-rules/questions-and-answers-posting-drivers-under-directive-eu-20201057_en

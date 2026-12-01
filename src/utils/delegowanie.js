@@ -13,7 +13,7 @@
 
 /** Stawki minimalne krajów w EUR/h, stan 2026. `pewne: false` = jedno źródło albo rozbieżne dane. */
 export const STAWKI_KRAJOW = {
-  DE: { eur: 13.90, opis: "ustawowa (MiLoG), od 1.01.2026", pewne: true },
+  DE: { eur: 13.90, opis: "ustawowa (MiLoG), od 1.01.2026 — potwierdzona urzędowo; od 1.01.2027: 14,60", pewne: true },
   FR: { eur: 12.31, opis: "SMIC od 1.06.2026; układ zbiorowy może dawać więcej", pewne: true },
   BE: { eur: 14.54, opis: "układ PC 140.03, najniższy poziom 2026", pewne: false },
   NL: { eur: 16.64, opis: "cao Beroepsgoederenvervoer, skala D start, od 1.01.2026", pewne: false },
