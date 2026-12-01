@@ -27,7 +27,7 @@ import { BEZTERMINOWO, DOKUMENT, daneKierowcy, nazwaKierowcy, poprawnaData, term
 import { czyCzytaAI, promptKierowcy, PROMPT_ROZPOZNANIA_KIEROWCY, promptGrupowaniaKierowcy } from "./utils/odczytKierowcy";
 import { KIND_UMOWA, PROMPT_UMOWA, daneUmowy, nazwaUmowy } from "./utils/umowyKierowcy";
 import { RODZAJ_LISTY, listaDoZapisu, postepListy } from "./utils/listyKierowcy";
-import { idWyplaty } from "./utils/wyplatyKierowcow";
+import { idWyplaty, pustaWyplata } from "./utils/wyplatyKierowcow";
 import { tekstowy, zmieszaj, alfaZSufiksu } from "./utils/kolorTekstu";
 // ZlecenieUploadBtn — przycisk uploadu PDF zlecenia (wydzielone 2026-04-29 #5c krok 6)
 // Używane w 3 miejscach (FVTab, FrachtyTab, FrachtyModal). Nie lazy — używane stale.
@@ -2447,8 +2447,7 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
   const zapiszWyplateKierowcy = async (k, miesiac, dane) => {
     const id = idWyplaty(k.id, miesiac);
     try {
-      const pusty = [dane.brutto, dane.skladki, dane.netto, dane.faktura].every(x => x === "") && !dane.uwagi;
-      if (pusty) {
+      if (pustaWyplata(dane)) {
         await deleteDoc(doc(db, "kierowcyWyplaty", id));
         logAction("delete", "kierowcyWyplaty", { id, kierowca: nazwaKierowcy(k), miesiac });
         showToast("Wpis wypłaty usunięty");

@@ -65,7 +65,7 @@ export function definicjaPdfZestawienia({ miesiac, wiersze, sumy, stawka, sporza
     }
     body.push([L(nazwaKierowcy(w.k), { bold: true }), L(opisUmowy(w.umowa)), P(hm(w.jazda)), P(hm(w.inna)), P(hm(w.dyspozycyjnosc)), P(hm(w.kartaMin), { bold: true }),
       P(hm(w.gotowoscMin)), P(hm(w.lacznieMin), { bold: true }), ...(zeStawka ? [P(w.stawka ? fmtKwota(w.stawka) : "—")] : []),
-      P(fmtKwota(w.brutto), { bold: true }), P(fmtKwota(w.skladki)), P(fmtKwota(w.netto))]);
+      P(fmtKwota(w.brutto) + (w.skorygowano ? " *" : ""), { bold: true }), P(fmtKwota(w.skladki)), P(fmtKwota(w.netto))]);
   }
   const B = { bold: true };
   body.push([{ ...L("Razem", B), colSpan: 2 }, "", P(fmtHM(sumy.jazda), B), P(fmtHM(sumy.inna), B), P(fmtHM(sumy.dyspozycyjnosc), B), P(fmtHM(sumy.kartaMin), B),
@@ -84,6 +84,7 @@ export function definicjaPdfZestawienia({ miesiac, wiersze, sumy, stawka, sporza
       "2. Gotowość do świadczenia usług to czas pozostawania w dyspozycji Zleceniodawcy poza zapisem karty kierowcy, podany łącznie za miesiąc.",
       "3. Łączna liczba godzin × stawka = wynagrodzenie brutto z rachunku do umowy zlecenia (zaokrąglenie godzin do pełnej minuty). Wynagrodzenie brutto obejmuje składki na ubezpieczenia społeczne finansowane przez zleceniobiorcę; kwota do wypłaty jest zgodna z rachunkiem i przelewem.",
       "4. Godziny podano w formacie godziny:minuty.",
+      ...(wiersze.some(w => w.skorygowano) ? ["* Wynagrodzenie brutto ustalone kwotowo — odbiega od iloczynu łącznej liczby godzin i stawki."] : []),
     ] },
     { unbreakable: true, margin: [0, 40, 0, 0], columns: [
       { stack: [{ canvas: [{ type: "line", x1: 0, y1: 0, x2: 330, y2: 0, lineWidth: 0.8 }] }, { text: "data i podpis sporządzającego", margin: [0, 3, 0, 0] }] },

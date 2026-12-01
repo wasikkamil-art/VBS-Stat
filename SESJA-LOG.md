@@ -9234,3 +9234,13 @@ Prośba usera (1.12): (1) admin ma móc wydrukować dokument bez znaku wodnego, 
 - Sprawdzone: testy logiki (`test_koszt.mjs` + wcześniejsze), lint 0 błędów, build. **NIE sprawdzone po zalogowaniu**: odczyt AI na prawdziwej fakturze i rachunku hotelowym, kolejka kilku plików, wygląd menu i przycisków.
 - cd.: user — oryginał bez znaku przy dokumentach AUT **tylko admin**. Przycisk i handler ograniczone do admina w aplikacji. ⚠️ Reguła Storage `vehicleDocs` nadal pozwala dyspozytorowi czytać pliki `_oryginal` (blokada jest w interfejsie, nie w regułach) — zmiana reguł czeka na decyzję usera.
 - cd.2: user „Tak, zablokuj” — `storage.rules`: pliki `vehicleDocs/{auto}/…_oryginal.*` czyta tylko admin (dyspozytor nadal wgrywa i kasuje). Reguły wdrożone 1.12 (`firebase deploy --only storage`). **Nie sprawdzone kontem dyspozytora** — ani odmowa odczytu oryginału, ani to, że zwykłe wgrywanie/usuwanie dokumentów aut u dyspozytora działa jak przedtem.
+
+## 2026-12-01 cd.3 — Wypłaty kierowców: brutto liczy się samo, gotowość ręcznie, wybór kierowców do PDF
+
+Prośba usera (1.12): „powinna się przeliczać stawka + godziny, dodatkowo musimy mieć możliwość wpisywania ręcznie godzin gotowości i wypłata się liczy automatycznie + admin może korygować ją ręcznie; PDF — wybór kierowców”.
+
+- `src/utils/wyplatyKierowcow.js`: brutto = (godziny z karty + gotowość wpisana przez admina) × stawka z umowy — bez żadnego wpisu liczy się z samej karty. Nowe pole `gotowoscMin` w `kierowcyWyplaty` (minuty; formularz przyjmuje „20:30” albo „20,5”). Wpisane brutto = korekta ręczna: godziny zostają, wiersz ma gwiazdkę i ostrzeżenie z kwotą wyliczoną; na wydruku/PDF przypis „ustalone kwotowo”.
+- Wpisy „po staremu” (samo brutto bez gotowości) liczą się jak dotąd — gotowość wstecz z kwoty. Wzór IX–X dalej się zgadza (test).
+- **Składki i netto nadal wpisuje admin z rachunku** — nie liczymy ich (zależą od sytuacji zleceniobiorcy; nie zgadujemy).
+- Kolumna „Druk” w tabeli: odznaczony kierowca nie trafia na wydruk ani do PDF; sumy i stawka na dokumencie tylko z zaznaczonych. Przyciski pokazują „(2 z 3)”.
+- Sprawdzone: test logiki (nowe przypadki + wzór IX–X), lint, build, atrapa `?widok=wyplaty` (formularz, podgląd liczenia). **NIE sprawdzone po zalogowaniu**: zapis gotowości do bazy, PDF i wydruk z wyborem kierowców na prawdziwych danych.

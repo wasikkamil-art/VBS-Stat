@@ -7,6 +7,13 @@
 //   • stawka zł/h brutto — z umowy zlecenia,
 //   • wynagrodzenie brutto, składki zleceniobiorcy, netto do wypłaty — wpisuje RĘCZNIE admin (z rachunku),
 //   • łącznie godzin = brutto ÷ stawka (do pełnej minuty); gotowość do świadczenia usług = łącznie − karta.
+//
+// ZMIANA 1.12.2026 (user): „powinna się przeliczać stawka + godziny, dodatkowo musimy mieć możliwość wpisywania
+// ręcznie godzin gotowości i wypłata się liczy automatycznie + admin może korygować ją ręcznie”. Od teraz:
+//   • brutto = (godziny z karty + gotowość wpisana przez admina) × stawka — liczy się SAMO,
+//   • admin może wpisać własne brutto (korekta) — wtedy godziny zostają, a wiersz jest oznaczony jako skorygowany,
+//   • składki i netto nadal wpisuje admin z rachunku (nie zgadujemy ich — zależą od sytuacji zleceniobiorcy),
+//   • stary sposób (samo brutto bez gotowości → gotowość wyliczona wstecz) działa dalej dla wpisów sprzed zmiany.
 // Gotowość jest WYŁĄCZNIE sumą miesięczną „poza zapisem karty” — nie rozpisujemy jej na dni (nie ma
 // takiego zapisu, nie zmyślamy rekordu). Brutto = kwota ze składkami zleceniobiorcy (na rachunku: poz. 3 + poz. 2).
 //
@@ -38,10 +45,25 @@ export function kwota(x) {
   return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : "";
 }
 
-/** Formularz → pola do bazy; bez `undefined`. */
-export function daneWyplaty(f) {
-  return { brutto: kwota(f.brutto), skladki: kwota(f.skladki), netto: kwota(f.netto), faktura: kwota(f.faktura), umowaId: String(f.umowaId || ""), uwagi: String(f.uwagi ?? "").trim() };
+/** „20:30”, „20,5”, „20” → minuty; pusty albo nieczytelny wpis → "" (nie zero!). */
+export function godzinyNaMinuty(x) {
+  if (typeof x === "number") return Number.isFinite(x) && x >= 0 ? Math.round(x) : "";
+  const s = String(x ?? "").trim().replace(/\s/g, "");
+  if (s === "") return "";
+  const hm = /^(\d{1,4}):([0-5]\d)$/.exec(s);
+  if (hm) return Number(hm[1]) * 60 + Number(hm[2]);
+  if (!/^\d{1,4}([.,]\d{1,2})?$/.test(s)) return "";
+  return Math.round(Number(s.replace(",", ".")) * 60);
 }
+/** Brutto z godzin: minuty × stawka, do grosza. */
+export const bruttoZGodzin = (minuty, stawka) => Math.round((minuty / 60) * stawka * 100) / 100;
+
+/** Formularz → pola do bazy; bez `undefined`. `gotowosc` w formularzu to tekst („20:30”), w bazie minuty. */
+export function daneWyplaty(f) {
+  return { gotowoscMin: godzinyNaMinuty(f.gotowosc), brutto: kwota(f.brutto), skladki: kwota(f.skladki), netto: kwota(f.netto), faktura: kwota(f.faktura), umowaId: String(f.umowaId || ""), uwagi: String(f.uwagi ?? "").trim() };
+}
+/** Czy formularz jest pusty (zapis pustego usuwa wpis wypłaty). */
+export const pustaWyplata = (d) => [d.gotowoscMin, d.brutto, d.skladki, d.netto, d.faktura].every(x => x === "" || x == null) && !d.uwagi;
 
 export function bladWyplaty(f, naFakture) {
   const d = daneWyplaty(f);
@@ -50,6 +72,7 @@ export function bladWyplaty(f, naFakture) {
     if (wpisano(f[pole]) && d[pole] === "") return `${nazwa}: wpisz kwotę liczbą, np. 4706,92.`;
   }
   if (naFakture) return "";
+  if (wpisano(f.gotowosc) && d.gotowoscMin === "") return "Gotowość: wpisz godziny jako 20:30 albo 20,5.";
   if (d.brutto !== "" && d.netto !== "" && d.netto > d.brutto) return "Netto nie może być większe niż brutto.";
   if (d.brutto !== "" && d.skladki !== "" && d.skladki > d.brutto) return "Składki nie mogą być większe niż brutto.";
   return "";
@@ -87,16 +110,32 @@ export function wierszZestawienia({ k, umowa, karta, wyplata }) {
   const naFakture = umowa?.rodzajUmowy === "faktura";
   const stawka = !naFakture && typeof umowa?.stawka === "number" && umowa.stawka > 0 ? umowa.stawka : null;
   const w = wyplata || {};
-  const brutto = typeof w.brutto === "number" ? w.brutto : null;
+  const bruttoReczne = typeof w.brutto === "number" ? w.brutto : null;
+  const gotowoscWpisana = typeof w.gotowoscMin === "number" ? w.gotowoscMin : null;
   const kartaMin = karta ? karta.razem : null;
-  const lacznieMin = brutto != null && stawka ? Math.round((brutto / stawka) * 60) : null;
-  const gotowoscMin = lacznieMin != null && kartaMin != null ? lacznieMin - kartaMin : null;
+  // Liczenie z godzin: jest stawka i godziny z karty, a admin nie wpisał samego brutto „po staremu”.
+  // Miesiąc bez godzin na karcie i bez żadnego wpisu to „nie świadczył usług”, nie wypłata 0,00.
+  const zGodzin = !!stawka && kartaMin != null && (bruttoReczne == null || gotowoscWpisana != null) && (kartaMin > 0 || gotowoscWpisana != null);
+  let brutto = bruttoReczne, lacznieMin = null, gotowoscMin = null, bruttoWyliczone = null;
+  if (zGodzin) {
+    gotowoscMin = gotowoscWpisana ?? 0;
+    lacznieMin = kartaMin + gotowoscMin;
+    bruttoWyliczone = bruttoZGodzin(lacznieMin, stawka);
+    brutto = bruttoReczne ?? bruttoWyliczone;
+  } else if (bruttoReczne != null && stawka) {
+    lacznieMin = Math.round((bruttoReczne / stawka) * 60);
+    gotowoscMin = kartaMin != null ? lacznieMin - kartaMin : null;
+  }
+  const skorygowano = zGodzin && bruttoReczne != null && Math.abs(bruttoReczne - bruttoWyliczone) > 0.005;
   const ostrzezenia = [];
   if (!umowa) ostrzezenia.push({ waga: "pilne", tekst: "Brak umowy obowiązującej w tym miesiącu." });
   if (umowa && !naFakture && !stawka) ostrzezenia.push({ waga: "uwaga", tekst: "Przy umowie nie ma stawki za godzinę — nie da się policzyć godzin łącznie i gotowości." });
-  if (gotowoscMin != null && gotowoscMin < 0) {
-    const brak = Math.round(((kartaMin / 60) * stawka - brutto) * 100) / 100;
-    ostrzezenia.push({ waga: "pilne", tekst: `Rachunek jest niższy niż godziny z karty × stawka o ${fmtKwota(brak)} zł (z karty ${fmtHM(kartaMin)}, z rachunku wychodzi ${fmtHM(lacznieMin)}).` });
+  if (skorygowano) ostrzezenia.push({ waga: "uwaga", tekst: `Brutto skorygowane ręcznie: z godzin wychodzi ${fmtKwota(bruttoWyliczone)} zł (${fmtHM(lacznieMin)} × ${fmtKwota(stawka)}), wpisano ${fmtKwota(bruttoReczne)} zł.` });
+  if (zGodzin ? (brutto < bruttoZGodzin(kartaMin, stawka) - 0.005) : (gotowoscMin != null && gotowoscMin < 0)) {
+    const brak = Math.round((bruttoZGodzin(kartaMin, stawka) - brutto) * 100) / 100;
+    ostrzezenia.push({ waga: "pilne", tekst: zGodzin
+      ? `Wpisane brutto jest niższe niż godziny z karty × stawka o ${fmtKwota(brak)} zł (z karty ${fmtHM(kartaMin)} × ${fmtKwota(stawka)} = ${fmtKwota(bruttoZGodzin(kartaMin, stawka))} zł).`
+      : `Rachunek jest niższy niż godziny z karty × stawka o ${fmtKwota(brak)} zł (z karty ${fmtHM(kartaMin)}, z rachunku wychodzi ${fmtHM(lacznieMin)}).` });
   }
   // Dni bez zapisu i koniec zapisu przed końcem miesiąca NIE są ostrzeżeniem: karta wyjęta na weekend albo
   // urlop wygląda tak samo jak nieodczytana. Sygnałem brakującego odczytu jest praca, którą widzi GPS, a karta nie.
@@ -109,7 +148,8 @@ export function wierszZestawienia({ k, umowa, karta, wyplata }) {
     faktura: typeof w.faktura === "number" ? w.faktura : null, uwagi: w.uwagi || "",
     // „nie świadczył usług” — jak we wzorze: jest umowa, a w miesiącu nie ma ani godzin z karty, ani wypłaty.
     bezUslug: !!umowa && !naFakture && brutto == null && kartaMin === 0,
-    wpisano: naFakture ? typeof w.faktura === "number" : brutto != null,
+    zGodzin, skorygowano, bruttoWyliczone, bruttoReczne, gotowoscWpisana,
+    wpisano: naFakture ? typeof w.faktura === "number" : (bruttoReczne != null || gotowoscWpisana != null || typeof w.skladki === "number" || typeof w.netto === "number"),
     ostrzezenia,
   };
 }
