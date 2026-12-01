@@ -60,10 +60,60 @@ export const bruttoZGodzin = (minuty, stawka) => Math.round((minuty / 60) * staw
 
 /** Formularz → pola do bazy; bez `undefined`. `gotowosc` w formularzu to tekst („20:30”), w bazie minuty. */
 export function daneWyplaty(f) {
-  return { gotowoscMin: godzinyNaMinuty(f.gotowosc), brutto: kwota(f.brutto), skladki: kwota(f.skladki), netto: kwota(f.netto), faktura: kwota(f.faktura), umowaId: String(f.umowaId || ""), uwagi: String(f.uwagi ?? "").trim() };
+  return { gotowoscMin: godzinyNaMinuty(f.gotowosc), brutto: kwota(f.brutto), skladki: kwota(f.skladki), netto: kwota(f.netto), faktura: kwota(f.faktura), umowaId: String(f.umowaId || ""), uwagi: String(f.uwagi ?? "").trim(),
+    // Rachunek do umowy (plik w Storage `kierowcyDocs/{kierowcaId}/rachunek_…`) — przechodzi przez każdy zapis bez zmian.
+    rachunekUrl: String(f.rachunekUrl || ""), rachunekPath: String(f.rachunekPath || ""), rachunekNazwa: String(f.rachunekNazwa || "") };
 }
 /** Czy formularz jest pusty (zapis pustego usuwa wpis wypłaty). */
-export const pustaWyplata = (d) => [d.gotowoscMin, d.brutto, d.skladki, d.netto, d.faktura].every(x => x === "" || x == null) && !d.uwagi;
+export const pustaWyplata = (d) => [d.gotowoscMin, d.brutto, d.skladki, d.netto, d.faktura].every(x => x === "" || x == null) && !d.uwagi && !d.rachunekPath;
+
+// ── Rachunek do umowy zlecenia czytany przez AI (user, 1.12.2026: „wgraj rachunek też”) ──
+export const PROMPT_RACHUNKU = `To skan lub zdjęcie RACHUNKU do umowy zlecenia (zleceniobiorca: kierowca). Przepisz z niego dane.
+Odpowiedz TYLKO w formacie JSON (bez markdown):
+{
+  "numer": "numer rachunku albo null",
+  "data": "data wystawienia YYYY-MM-DD albo null",
+  "zleceniobiorca": "imię i nazwisko zleceniobiorcy albo null",
+  "liczbaGodzin": liczba godzin z rachunku jako liczba dziesiętna (np. 149.9) albo null, gdy rachunek jej nie podaje,
+  "stawka": stawka za godzinę (liczba) albo null,
+  "kwotaBrutto": kwota opisana na rachunku jako wynagrodzenie brutto (liczba) albo null,
+  "skladkiSpoleczne": suma składek na ubezpieczenia społeczne finansowanych przez zleceniobiorcę (liczba) albo null,
+  "doWyplaty": kwota do wypłaty / netto (liczba) albo null
+}
+Kwot NIE przeliczaj i nie zaokrąglaj — przepisz je tak, jak stoją na rachunku (kropka jako separator dziesiętny).
+Czego nie widać, nie zgaduj — zwróć null.`;
+
+const num = (x) => (typeof x === "number" && Number.isFinite(x) && x >= 0 ? Math.round(x * 100) / 100 : null);
+/**
+ * Propozycja pól wiersza z odczytu rachunku — do sprawdzenia przez admina, nic nie zapisuje.
+ * Składki i netto przepisujemy. Gotowość = godziny z rachunku − godziny z karty (gdy rachunek podaje godziny).
+ * Brutta NIE wpisujemy jako korekty, gdy zgadza się z godzinami × stawka (samo albo razem ze składkami —
+ * rachunki pokazują „brutto” na oba sposoby); gdy się nie zgadza, zostawiamy decyzję adminowi i mówimy, co widać.
+ */
+export function propozycjaZRachunku(odp, { kartaMin, stawka } = {}) {
+  const o = odp && typeof odp === "object" ? odp : {};
+  const brutto = num(o.kwotaBrutto), skladki = num(o.skladkiSpoleczne), netto = num(o.doWyplaty), godz = num(o.liczbaGodzin);
+  const pola = {}, uwagi = [];
+  if (skladki != null) pola.skladki = skladki;
+  if (netto != null) pola.netto = netto;
+  let lacznie = null;
+  if (godz != null && kartaMin != null) {
+    lacznie = Math.round(godz * 60);
+    if (lacznie >= kartaMin) { pola.gotowoscMin = lacznie - kartaMin; uwagi.push(`Rachunek: ${fmtHM(lacznie)} godzin − z karty ${fmtHM(kartaMin)} = gotowość ${fmtHM(pola.gotowoscMin)}.`); }
+    else { lacznie = null; uwagi.push(`Rachunek podaje ${String(godz).replace(".", ",")} h — mniej niż z karty (${fmtHM(kartaMin)}). Gotowości nie wpisuję.`); }
+  }
+  if (brutto != null) {
+    const kandydaci = [brutto, ...(skladki != null ? [Math.round((brutto + skladki) * 100) / 100] : [])];
+    const zGodzin = stawka && lacznie != null ? bruttoZGodzin(lacznie, stawka) : null;
+    // Godziny na rachunku są zaokrąglone do minuty, więc kwota może się różnić o wartość jednej minuty pracy.
+    const pasuje = zGodzin != null ? kandydaci.find(k => Math.abs(k - zGodzin) <= stawka / 60 + 0.005) : undefined;
+    if (pasuje != null && Math.abs(pasuje - zGodzin) <= 0.005) uwagi.push(`Kwota z rachunku zgadza się z godzinami × stawka (${fmtKwota(zGodzin)} zł).`);
+    else if (pasuje != null) { pola.brutto = pasuje; uwagi.push(`Brutto z rachunku ${fmtKwota(pasuje)} zł różni się od godzin × stawka (${fmtKwota(zGodzin)} zł) o zaokrąglenie godzin — wpisuję kwotę z rachunku.`); }
+    else uwagi.push(`Na rachunku brutto ${fmtKwota(brutto)} zł${skladki != null ? ` (ze składkami ${fmtKwota(kandydaci[1])} zł)` : ""}${zGodzin != null ? ` — z godzin wychodzi ${fmtKwota(zGodzin)} zł` : ""}. Brutta nie zmieniam: ustaw gotowość albo wpisz korektę.`);
+  }
+  if (!Object.keys(pola).length && !uwagi.length) uwagi.push("AI nie odczytało z rachunku kwot ani godzin — wpisz je ręcznie.");
+  return { pola, uwagi, numer: typeof o.numer === "string" ? o.numer.trim() : "" };
+}
 
 export function bladWyplaty(f, naFakture) {
   const d = daneWyplaty(f);
@@ -126,7 +176,8 @@ export function wierszZestawienia({ k, umowa, karta, wyplata }) {
     lacznieMin = Math.round((bruttoReczne / stawka) * 60);
     gotowoscMin = kartaMin != null ? lacznieMin - kartaMin : null;
   }
-  const skorygowano = zGodzin && bruttoReczne != null && Math.abs(bruttoReczne - bruttoWyliczone) > 0.005;
+  // Różnica do wartości jednej minuty pracy to zaokrąglenie godzin na rachunku (godziny podane do minuty), nie korekta.
+  const skorygowano = zGodzin && bruttoReczne != null && Math.abs(bruttoReczne - bruttoWyliczone) > stawka / 60 + 0.005;
   const ostrzezenia = [];
   if (!umowa) ostrzezenia.push({ waga: "pilne", tekst: "Brak umowy obowiązującej w tym miesiącu." });
   if (umowa && !naFakture && !stawka) ostrzezenia.push({ waga: "uwaga", tekst: "Przy umowie nie ma stawki za godzinę — nie da się policzyć godzin łącznie i gotowości." });
@@ -146,6 +197,7 @@ export function wierszZestawienia({ k, umowa, karta, wyplata }) {
     jazda: karta?.drive ?? null, inna: karta?.work ?? null, dyspozycyjnosc: karta?.avail ?? null, kartaMin,
     gotowoscMin, lacznieMin, brutto, skladki: typeof w.skladki === "number" ? w.skladki : null, netto: typeof w.netto === "number" ? w.netto : null,
     faktura: typeof w.faktura === "number" ? w.faktura : null, uwagi: w.uwagi || "",
+    rachunekUrl: w.rachunekUrl || "", rachunekNazwa: w.rachunekNazwa || "",
     // „nie świadczył usług” — jak we wzorze: jest umowa, a w miesiącu nie ma ani godzin z karty, ani wypłaty.
     bezUslug: !!umowa && !naFakture && brutto == null && kartaMin === 0,
     zGodzin, skorygowano, bruttoWyliczone, bruttoReczne, gotowoscWpisana,

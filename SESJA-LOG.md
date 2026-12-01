@@ -9244,3 +9244,13 @@ Prośba usera (1.12): „powinna się przeliczać stawka + godziny, dodatkowo mu
 - **Składki i netto nadal wpisuje admin z rachunku** — nie liczymy ich (zależą od sytuacji zleceniobiorcy; nie zgadujemy).
 - Kolumna „Druk” w tabeli: odznaczony kierowca nie trafia na wydruk ani do PDF; sumy i stawka na dokumencie tylko z zaznaczonych. Przyciski pokazują „(2 z 3)”.
 - Sprawdzone: test logiki (nowe przypadki + wzór IX–X), lint, build, atrapa `?widok=wyplaty` (formularz, podgląd liczenia). **NIE sprawdzone po zalogowaniu**: zapis gotowości do bazy, PDF i wydruk z wyborem kierowców na prawdziwych danych.
+
+## 2026-12-01 cd.4 — Wypłaty: pola wprost w tabeli + „wgraj rachunek” z odczytem AI
+
+User (1.12): „Gotowość musimy zrobić ręcznie, ale na głównej karcie, składki też i wgraj rachunek też”.
+
+- `WyplatyKierowcow.jsx`: nowy `WierszZlecenia` — gotowość, brutto (korekta), składki i netto to pola w wierszu; „Zapisz”/Enter zapisuje, „cofnij” odrzuca; łącznie i brutto przeliczają się na żywo. Rozwijany formularz został tylko na uwagi i wybór umowy.
+- Kolumna „Rachunek”: plik idzie do Storage `kierowcyDocs/{kierowca}/rachunek_{miesiac}_…` (reguły bez zmian — tylko admin), w wypłacie pola `rachunekUrl/Path/Nazwa`. AI (`PROMPT_RACHUNKU`) przepisuje godziny, brutto, składki, do wypłaty; `propozycjaZRachunku` PROPONUJE: składki, netto, gotowość = godziny z rachunku − karta, a brutto tylko gdy różni się od godzin × stawka o zaokrąglenie minuty. Nic nie zapisuje się bez „Zapisz”.
+- Korekta brutta oznaczana gwiazdką dopiero przy różnicy większej niż wartość jednej minuty pracy (rachunek IX–X: 4706,92 vs 4706,86 z godzin — to zaokrąglenie, nie korekta).
+- Podmiana rachunku albo wyczyszczenie wpisu kasuje stary plik. Rachunek wgrany i niezapisany zostaje w Storage jako sierota (do posprzątania, jeśli zacznie się zbierać).
+- Sprawdzone: testy (`test_rachunek.mjs`, `test_wyplaty.mjs`), lint, build, atrapa (pola w wierszu, podgląd na żywo). **NIE sprawdzone**: odczyt AI prawdziwego rachunku (nie miałem żadnego), zapis po zalogowaniu.

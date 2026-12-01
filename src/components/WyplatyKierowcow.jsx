@@ -13,7 +13,7 @@ import { nazwaKierowcy } from "../utils/kierowcy";
 import { raportMiesiaca, zakresZapytania, listaMiesiecy } from "../utils/raportCzasuPracy";
 import {
   ZLECENIODAWCA, nazwaMiesiaca, idWyplaty, fmtHM, fmtKwota, daneWyplaty, bladWyplaty, umowyWMiesiacu, umowaDoWyplaty, opisUmowy,
-  wierszZestawienia, sumyZestawienia, wspolnaStawka, godzinyNaMinuty, bruttoZGodzin,
+  wierszZestawienia, sumyZestawienia, wspolnaStawka, godzinyNaMinuty, bruttoZGodzin, propozycjaZRachunku,
 } from "../utils/wyplatyKierowcow";
 import { nazwaUmowy, okresUmowy } from "../utils/umowyKierowcy";
 import { pobierzPdfZestawienia } from "../utils/wyplatyPdf";
@@ -26,7 +26,8 @@ const hm = (min) => (min == null ? "—" : fmtHM(min));
 const hmDnia = (min) => (min > 0 ? fmtHM(min) : "—");
 
 function FormularzWyplaty({ wiersz, umowy, wyplata, onZapisz, onAnuluj }) {
-  const [f, setF] = useState({ gotowosc: typeof wyplata?.gotowoscMin === "number" ? fmtHM(wyplata.gotowoscMin) : "", brutto: naPole(wyplata?.brutto), skladki: naPole(wyplata?.skladki), netto: naPole(wyplata?.netto), faktura: naPole(wyplata?.faktura), umowaId: wiersz.umowa?.id || "", uwagi: wyplata?.uwagi || "" });
+  const [f, setF] = useState({ gotowosc: typeof wyplata?.gotowoscMin === "number" ? fmtHM(wyplata.gotowoscMin) : "", brutto: naPole(wyplata?.brutto), skladki: naPole(wyplata?.skladki), netto: naPole(wyplata?.netto), faktura: naPole(wyplata?.faktura), umowaId: wiersz.umowa?.id || "", uwagi: wyplata?.uwagi || "",
+    rachunekUrl: wyplata?.rachunekUrl || "", rachunekPath: wyplata?.rachunekPath || "", rachunekNazwa: wyplata?.rachunekNazwa || "" });
   const [zapis, setZapis] = useState(false);
   const [blad, setBlad] = useState("");
   const ustaw = (pole) => (e) => setF(p => ({ ...p, [pole]: e.target.value }));
@@ -95,11 +96,106 @@ function FormularzWyplaty({ wiersz, umowy, wyplata, onZapisz, onAnuluj }) {
   );
 }
 
+const MALE = "w-20 px-2 py-1 rounded-md text-sm text-right tabular-nums bg-white border border-gray-300";
+const szkicZWyplaty = (wyplata) => ({
+  gotowosc: typeof wyplata?.gotowoscMin === "number" ? fmtHM(wyplata.gotowoscMin) : "", brutto: naPole(wyplata?.brutto), skladki: naPole(wyplata?.skladki), netto: naPole(wyplata?.netto),
+  rachunekUrl: wyplata?.rachunekUrl || "", rachunekPath: wyplata?.rachunekPath || "", rachunekNazwa: wyplata?.rachunekNazwa || "",
+});
+
+/**
+ * Wiersz zlecenia z polami wprost w tabeli (user, 1.12.2026: „gotowość ręcznie, ale na głównej karcie, składki
+ * też i wgraj rachunek też”). Pola są szkicem — do bazy idą po „Zapisz” (albo Enter). Łącznie i brutto
+ * przeliczają się na żywo ze szkicu. Rachunek: plik + odczyt AI, który tylko PROPONUJE wartości pól.
+ */
+function WierszZlecenia({ w, miesiac, drukowany, onDruk, onZapisz, onRachunek, safeHref, wiecej, pod }) {
+  const [f, setF] = useState(() => szkicZWyplaty(w.wyplata));
+  const [stan, setStan] = useState({ zapis: false, czytam: false, blad: "", info: [] });
+  const ustaw = (pole) => (e) => setF(p => ({ ...p, [pole]: e.target.value }));
+  const pelne = (x) => daneWyplaty({ ...x, faktura: naPole(w.wyplata?.faktura), umowaId: w.wyplata?.umowaId || w.umowa?.id || "", uwagi: w.wyplata?.uwagi || "" });
+  const dane = pelne(f);
+  const zmienione = JSON.stringify(dane) !== JSON.stringify(pelne(szkicZWyplaty(w.wyplata)));
+  // Podgląd na żywo: ten sam rachunek co po zapisie, tylko ze szkicu.
+  const p = zmienione ? wierszZestawienia({ k: w.k, umowa: w.umowa, karta: w.raport ? w.raport.suma : null, wyplata: dane }) : w;
+  const zapisz = async () => {
+    const b = bladWyplaty(f, false);
+    if (b) { setStan(x => ({ ...x, blad: b })); return; }
+    setStan(x => ({ ...x, zapis: true, blad: "" }));
+    const ok = await onZapisz(w.k, miesiac, dane);
+    setStan(x => ({ ...x, zapis: false, info: ok === false ? x.info : [] }));
+  };
+  const enter = (e) => { if (e.key === "Enter") { e.preventDefault(); if (zmienione) zapisz(); } };
+  const rachunek = async (e) => {
+    const plik = e.target.files?.[0]; e.target.value = "";
+    if (!plik || !onRachunek) return;
+    setStan(x => ({ ...x, czytam: true, blad: "", info: [] }));
+    try {
+      const r = await onRachunek(w.k, miesiac, plik);
+      const prop = r.odczyt ? propozycjaZRachunku(r.odczyt, { kartaMin: w.kartaMin, stawka: w.stawka }) : { pola: {}, uwagi: [`Plik wgrany, ale AI nie odczytało rachunku${r.blad ? ` (${r.blad})` : ""} — wpisz kwoty ręcznie.`] };
+      setF(x => ({ ...x, ...r.plik,
+        ...(prop.pola.skladki != null ? { skladki: naPole(prop.pola.skladki) } : {}), ...(prop.pola.netto != null ? { netto: naPole(prop.pola.netto) } : {}),
+        ...(prop.pola.gotowoscMin != null ? { gotowosc: fmtHM(prop.pola.gotowoscMin) } : {}), ...(prop.pola.brutto != null ? { brutto: naPole(prop.pola.brutto) } : {}) }));
+      setStan(x => ({ ...x, czytam: false, info: [...prop.uwagi, "Sprawdź pola i kliknij „Zapisz” — bez zapisu rachunek nie zostanie przy wypłacie."] }));
+    } catch (err) { setStan(x => ({ ...x, czytam: false, blad: `Nie wgrano rachunku: ${err?.message || err}` })); }
+  };
+  const imie = nazwaKierowcy(w.k);
+  const edycja = !!w.umowa;
+  const url = f.rachunekUrl ? (safeHref ? safeHref(f.rachunekUrl) : f.rachunekUrl) : "";
+  return (
+    <tbody className="border-t border-gray-100">
+      <tr>
+        <td className={TD}>
+          <input type="checkbox" disabled={!w.umowa} checked={drukowany} onChange={onDruk}
+            aria-label={`Na wydruk i do PDF: ${imie}`} title={w.umowa ? "Na wydruk i do PDF" : "Bez umowy w tym miesiącu — nie wchodzi na wydruk"} />
+        </td>
+        <td className={`${TD} font-semibold text-gray-900`}>{imie}</td>
+        <td className={`${TD} text-gray-700`}>{w.umowa ? opisUmowy(w.umowa) : "—"}</td>
+        <td className={NUM}>{hm(w.jazda)}</td><td className={NUM}>{hm(w.inna)}</td><td className={NUM}>{hm(w.dyspozycyjnosc)}</td><td className={`${NUM} font-semibold`}>{hm(w.kartaMin)}</td>
+        <td className={NUM}>{edycja
+          ? <input type="text" inputMode="decimal" value={f.gotowosc} onChange={ustaw("gotowosc")} onKeyDown={enter} className={MALE} autoComplete="off" aria-label={`Gotowość, godziny: ${imie}`}
+              placeholder={p.gotowoscMin != null && f.gotowosc === "" ? fmtHM(p.gotowoscMin) : "0:00"} title="Godziny gotowości w miesiącu, np. 20:30 albo 20,5" />
+          : hm(w.gotowoscMin)}</td>
+        <td className={`${NUM} font-semibold`}>{hm(p.lacznieMin)}</td><td className={NUM}>{w.stawka ? fmtKwota(w.stawka) : "—"}</td>
+        <td className={NUM}>{edycja
+          ? <input type="text" inputMode="decimal" value={f.brutto} onChange={ustaw("brutto")} onKeyDown={enter} className={`${MALE} font-semibold`} autoComplete="off" aria-label={`Brutto — korekta ręczna: ${imie}`}
+              placeholder={p.bruttoWyliczone != null ? fmtKwota(p.bruttoWyliczone) : "—"} title="Puste = liczy się samo z godzin i stawki. Wpisana kwota to korekta ręczna." />
+          : fmtKwota(w.brutto)}{p.skorygowano && <span aria-hidden="true"> *</span>}</td>
+        <td className={NUM}>{edycja ? <input type="text" inputMode="decimal" value={f.skladki} onChange={ustaw("skladki")} onKeyDown={enter} className={MALE} autoComplete="off" aria-label={`Składki zleceniobiorcy: ${imie}`} /> : fmtKwota(w.skladki)}</td>
+        <td className={NUM}>{edycja ? <input type="text" inputMode="decimal" value={f.netto} onChange={ustaw("netto")} onKeyDown={enter} className={MALE} autoComplete="off" aria-label={`Netto do wypłaty: ${imie}`} /> : fmtKwota(w.netto)}</td>
+        <td className={TD}>
+          {url && <a href={url} target="_blank" rel="noopener noreferrer" className="text-xs font-semibold text-blue-700 underline underline-offset-2 mr-2" title={f.rachunekNazwa}>otwórz</a>}
+          {edycja && onRachunek && (
+            <label className="text-xs font-semibold text-gray-800 underline underline-offset-2" style={{ cursor: stan.czytam ? "wait" : "pointer" }}>
+              {stan.czytam ? "AI czyta…" : url ? "zmień" : "wgraj rachunek"}
+              <input type="file" accept="application/pdf,image/*,.heic,.heif" className="hidden" disabled={stan.czytam} onChange={rachunek} aria-label={`Wgraj rachunek: ${imie}`} />
+            </label>
+          )}
+        </td>
+        <td className={TD}>
+          {zmienione
+            ? <span className="flex items-center gap-2">
+                <button type="button" onClick={zapisz} disabled={stan.zapis} className="px-3 py-1 rounded-md text-xs font-semibold text-white disabled:opacity-60" style={CIEMNY}>{stan.zapis ? "Zapisuję…" : "Zapisz"}</button>
+                <button type="button" onClick={() => { setF(szkicZWyplaty(w.wyplata)); setStan({ zapis: false, czytam: false, blad: "", info: [] }); }} className="text-xs font-medium text-gray-700 underline">cofnij</button>
+              </span>
+            : wiecej}
+        </td>
+      </tr>
+      {(stan.blad || stan.info.length > 0) && (
+        <tr><td colSpan={15} className="pb-2">
+          {stan.blad && <p role="alert" className="text-xs rounded-md px-2 py-1 border mb-1" style={{ background: "#fef2f2", borderColor: "#fecaca", color: "#991b1b" }}>{stan.blad}</p>}
+          {stan.info.map((t, i) => <p key={i} className="text-xs rounded-md px-2 py-1 border mb-1" style={{ background: "#eff6ff", borderColor: "#bfdbfe", color: "#1e3a8a" }}>{t}</p>)}
+        </td></tr>
+      )}
+      {w.bezUslug && !zmienione && <tr><td colSpan={15} className="pb-2 text-xs text-gray-600">Brak godzin na karcie i brak wypłaty — na wydruku: „nie świadczył usług — brak wynagrodzenia”.</td></tr>}
+      {pod}
+    </tbody>
+  );
+}
+
 const TH = "py-2 pr-3 text-left text-xs font-semibold text-gray-500 uppercase tracking-wider whitespace-nowrap";
 const TD = "py-2 pr-3 whitespace-nowrap";
 const NUM = `${TD} text-right tabular-nums`;
 
-export default function WyplatyKierowcow({ kierowcy = [], docs = [], wyplaty = [], pobierz, onZapisz, onPobranoPdf, teraz }) {
+export default function WyplatyKierowcow({ kierowcy = [], docs = [], wyplaty = [], pobierz, onZapisz, onRachunek, onPobranoPdf, safeHref, teraz }) {
   const now = useMemo(() => teraz || new Date(), [teraz]);
   const miesiace = useMemo(() => listaMiesiecy(PIERWSZY_MIESIAC, now), [now]);
   // Wypłaty rozlicza się po zamknięciu miesiąca, więc startujemy od poprzedniego.
@@ -180,14 +276,14 @@ export default function WyplatyKierowcow({ kierowcy = [], docs = [], wyplaty = [
   };
 
   const formularz = (w) => edytowany === w.kierowcaId && (
-    <tr><td colSpan={14} className="pb-3">
+    <tr><td colSpan={15} className="pb-3">
       <FormularzWyplaty wiersz={w} umowy={w.umowy} wyplata={w.wyplata} onZapisz={(dane) => onZapisz(w.k, miesiac, dane)} onAnuluj={() => setEdytowany(null)} />
     </td></tr>
   );
   // Ostatni dzień miesiąca z zapisem pracy na karcie — informacja, nie alarm (patrz `wierszZestawienia`).
   const ostatniZapis = (w) => { const d = w.raport ? [...w.raport.dni].reverse().find(x => x.razem > 0) : null; return d ? `${String(d.dzienMies).padStart(2, "0")}.${String(mies).padStart(2, "0")}` : ""; };
   const uwagi = (w) => (w.ostrzezenia.length > 0 || w.bladGodzin || ostatniZapis(w)) && (
-    <tr><td colSpan={14} className="pb-2">
+    <tr><td colSpan={15} className="pb-2">
       {ostatniZapis(w) && <p className="text-xs text-gray-500 mb-1">Dni z pracą na karcie: {w.raport.suma.dniPracy} · ostatni zapis pracy w tym miesiącu: {ostatniZapis(w)}</p>}
       <ul className="space-y-1">
         {w.bladGodzin && <li className="text-xs rounded-md px-2 py-1 border" style={{ background: "#fffbeb", borderColor: "#fde68a", color: "#78350f" }}>Godzin z karty nie ma: {w.bladGodzin}.</li>}
@@ -197,7 +293,7 @@ export default function WyplatyKierowcow({ kierowcy = [], docs = [], wyplaty = [
   );
   const przycisk = (w) => (
     <button type="button" onClick={() => setEdytowany(e => (e === w.kierowcaId ? null : w.kierowcaId))} aria-expanded={edytowany === w.kierowcaId}
-      className="text-xs font-semibold text-blue-700 underline underline-offset-2" aria-label={`${w.wpisano ? "Zmień" : "Wpisz"} wypłatę: ${nazwaKierowcy(w.k)}`}>{w.wpisano ? "zmień" : w.naFakture ? "wpisz fakturę" : "gotowość / korekta"}</button>
+      className="text-xs font-semibold text-blue-700 underline underline-offset-2" aria-label={`${w.wpisano ? "Zmień" : "Wpisz"} wypłatę: ${nazwaKierowcy(w.k)}`}>{w.naFakture ? (w.wpisano ? "zmień" : "wpisz fakturę") : "uwagi / umowa"}</button>
   );
 
   return (
@@ -246,7 +342,7 @@ export default function WyplatyKierowcow({ kierowcy = [], docs = [], wyplaty = [
         <>
           <div className="bg-white rounded-2xl border border-gray-100 p-5">
             <h2 className="text-sm font-semibold text-gray-900 mb-1">Umowy zlecenia — {nazwaMiesiaca(miesiac)}</h2>
-            <p className="text-xs text-gray-500 mb-3">Godziny z karty wchodzą same z plików DDD. Brutto liczy się samo: (godziny z karty + wpisana gotowość) × stawka z umowy. Składki i netto wpisujesz z rachunku; brutto możesz skorygować ręcznie. Pole „Druk” wybiera, kto trafi na wydruk i do PDF.</p>
+            <p className="text-xs text-gray-500 mb-3">Godziny z karty wchodzą same z plików DDD. Brutto liczy się samo: (godziny z karty + gotowość) × stawka z umowy. Gotowość, składki i netto wpisujesz wprost w wierszu i klikasz „Zapisz”; wpisane brutto to korekta ręczna. „Wgraj rachunek” zapisuje plik, a AI proponuje z niego wartości. Pole „Druk” wybiera, kto trafi na wydruk i do PDF.</p>
             {zlecenia.length === 0 ? <p className="text-sm text-gray-500">W tym miesiącu nie ma kierowcy z umową zlecenia, wypłatą ani godzinami na karcie.</p> : (
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
@@ -254,33 +350,18 @@ export default function WyplatyKierowcow({ kierowcy = [], docs = [], wyplaty = [
                     <th className={TH}>Druk</th><th className={TH}>Kierowca</th><th className={TH}>Umowa</th>
                     <th className={`${TH} text-right`}>Jazda</th><th className={`${TH} text-right`}>Inna praca</th><th className={`${TH} text-right`}>Dyspoz.</th><th className={`${TH} text-right`}>Z karty</th>
                     <th className={`${TH} text-right`}>Gotowość</th><th className={`${TH} text-right`}>Łącznie</th><th className={`${TH} text-right`}>Stawka</th>
-                    <th className={`${TH} text-right`}>Brutto</th><th className={`${TH} text-right`}>Składki</th><th className={`${TH} text-right`}>Netto</th><th className={TH}><span className="sr-only">Akcja</span></th>
+                    <th className={`${TH} text-right`}>Brutto</th><th className={`${TH} text-right`}>Składki</th><th className={`${TH} text-right`}>Netto</th><th className={TH}>Rachunek</th><th className={TH}><span className="sr-only">Akcja</span></th>
                   </tr></thead>
                   {zlecenia.map(w => (
-                    <tbody key={w.kierowcaId} className="border-t border-gray-100">
-                      <tr>
-                        <td className={TD}>
-                          <input type="checkbox" disabled={!w.umowa} checked={!!w.umowa && !pominieci.includes(w.kierowcaId)} onChange={() => przelaczDruk(w.kierowcaId)}
-                            aria-label={`Na wydruk i do PDF: ${nazwaKierowcy(w.k)}`} title={w.umowa ? "Na wydruk i do PDF" : "Bez umowy w tym miesiącu — nie wchodzi na wydruk"} />
-                        </td>
-                        <td className={`${TD} font-semibold text-gray-900`}>{nazwaKierowcy(w.k)}</td>
-                        <td className={`${TD} text-gray-700`}>{w.umowa ? opisUmowy(w.umowa) : "—"}</td>
-                        <td className={NUM}>{hm(w.jazda)}</td><td className={NUM}>{hm(w.inna)}</td><td className={NUM}>{hm(w.dyspozycyjnosc)}</td><td className={`${NUM} font-semibold`}>{hm(w.kartaMin)}</td>
-                        <td className={NUM} style={w.gotowoscMin < 0 ? { color: "#991b1b", fontWeight: 700 } : undefined}>{hm(w.gotowoscMin)}</td>
-                        <td className={`${NUM} font-semibold`}>{hm(w.lacznieMin)}</td><td className={NUM}>{w.stawka ? fmtKwota(w.stawka) : "—"}</td>
-                        <td className={`${NUM} font-semibold`} title={w.skorygowano ? "Skorygowane ręcznie" : w.zGodzin && w.bruttoReczne == null ? "Wyliczone z godzin i stawki" : undefined}>{fmtKwota(w.brutto)}{w.skorygowano && <span aria-hidden="true"> *</span>}</td><td className={NUM}>{fmtKwota(w.skladki)}</td><td className={NUM}>{fmtKwota(w.netto)}</td>
-                        <td className={TD}>{przycisk(w)}</td>
-                      </tr>
-                      {w.bezUslug && <tr><td colSpan={14} className="pb-2 text-xs text-gray-600">Brak godzin na karcie i brak wypłaty — na wydruku: „nie świadczył usług — brak wynagrodzenia”.</td></tr>}
-                      {uwagi(w)}
-                      {formularz(w)}
-                    </tbody>
+                    <WierszZlecenia key={`${w.kierowcaId}|${miesiac}|${w.wyplata?.updatedAt || ""}`} w={w} miesiac={miesiac}
+                      drukowany={!!w.umowa && !pominieci.includes(w.kierowcaId)} onDruk={() => przelaczDruk(w.kierowcaId)}
+                      onZapisz={onZapisz} onRachunek={onRachunek} safeHref={safeHref} wiecej={przycisk(w)} pod={<>{uwagi(w)}{formularz(w)}</>} />
                   ))}
                   <tfoot><tr className="border-t-2 border-gray-900 font-bold">
                     <td className={TD} colSpan={3}>Razem</td>
                     <td className={NUM}>{fmtHM(sumy.jazda)}</td><td className={NUM}>{fmtHM(sumy.inna)}</td><td className={NUM}>{fmtHM(sumy.dyspozycyjnosc)}</td><td className={NUM}>{fmtHM(sumy.kartaMin)}</td>
                     <td className={NUM}>{fmtHM(sumy.gotowoscMin)}</td><td className={NUM}>{fmtHM(sumy.lacznieMin)}</td><td className={NUM} />
-                    <td className={NUM}>{fmtKwota(sumy.brutto)}</td><td className={NUM}>{fmtKwota(sumy.skladki)}</td><td className={NUM}>{fmtKwota(sumy.netto)}</td><td />
+                    <td className={NUM}>{fmtKwota(sumy.brutto)}</td><td className={NUM}>{fmtKwota(sumy.skladki)}</td><td className={NUM}>{fmtKwota(sumy.netto)}</td><td /><td />
                   </tr></tfoot>
                 </table>
               </div>

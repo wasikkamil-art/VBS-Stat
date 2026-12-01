@@ -27,7 +27,7 @@ import { BEZTERMINOWO, DOKUMENT, daneKierowcy, nazwaKierowcy, poprawnaData, term
 import { czyCzytaAI, promptKierowcy, PROMPT_ROZPOZNANIA_KIEROWCY, promptGrupowaniaKierowcy } from "./utils/odczytKierowcy";
 import { KIND_UMOWA, PROMPT_UMOWA, daneUmowy, nazwaUmowy } from "./utils/umowyKierowcy";
 import { RODZAJ_LISTY, listaDoZapisu, postepListy } from "./utils/listyKierowcy";
-import { idWyplaty, pustaWyplata } from "./utils/wyplatyKierowcow";
+import { idWyplaty, pustaWyplata, PROMPT_RACHUNKU } from "./utils/wyplatyKierowcow";
 import { tekstowy, zmieszaj, alfaZSufiksu } from "./utils/kolorTekstu";
 // ZlecenieUploadBtn — przycisk uploadu PDF zlecenia (wydzielone 2026-04-29 #5c krok 6)
 // Używane w 3 miejscach (FVTab, FrachtyTab, FrachtyModal). Nie lazy — używane stale.
@@ -2447,6 +2447,9 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
   const zapiszWyplateKierowcy = async (k, miesiac, dane) => {
     const id = idWyplaty(k.id, miesiac);
     try {
+      // Rachunek podmieniony albo wpis czyszczony → stary plik rachunku znika ze Storage.
+      const staryPlik = wyplatyKierowcow.find(w => w.id === id)?.rachunekPath || "";
+      if (staryPlik && staryPlik !== dane.rachunekPath) deleteObject(storageRef(storage, staryPlik)).catch(e => console.warn("wypłaty: stary rachunek został w Storage", e));
       if (pustaWyplata(dane)) {
         await deleteDoc(doc(db, "kierowcyWyplaty", id));
         logAction("delete", "kierowcyWyplaty", { id, kierowca: nazwaKierowcy(k), miesiac });
@@ -2463,6 +2466,23 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
       showToast(`⚠️ Wypłata się nie zapisała: ${e?.message || e}`);
       return false;
     }
+  };
+
+  // Rachunek do umowy zlecenia (user, 1.12.2026): plik idzie do `kierowcyDocs/{kierowca}/rachunek_…` (tylko admin),
+  // AI przepisuje z niego kwoty i godziny. Do wypłaty nic się nie zapisuje, dopóki admin nie kliknie „Zapisz” w wierszu.
+  const wgrajRachunekKierowcy = async (k, miesiac, oryginal) => {
+    const plik = await przygotujPlikPojazdu(oryginal);
+    if (!/\.(pdf|jpe?g|png|webp)$/i.test(plik.name)) throw new Error("rachunek wgraj jako PDF albo zdjęcie (JPG, PNG, WEBP, HEIC)");
+    const ext = (plik.name.split(".").pop() || "pdf").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const rachunekPath = `kierowcyDocs/${k.id}/rachunek_${miesiac}_${uid()}.${ext}`;
+    const r = storageRef(storage, rachunekPath);
+    await uploadBytes(r, plik, { contentType: plik.type || undefined });
+    const rachunekUrl = await getDownloadURL(r);
+    let odczyt = null, blad = "";
+    try { odczyt = await zapytajODokument({ fileUrl: rachunekUrl, fileType: plik.type, fileName: plik.name }, PROMPT_RACHUNKU, 700); }
+    catch (e) { console.error("wgrajRachunekKierowcy: odczyt AI", e); blad = e?.message || String(e); }
+    logAction("add", "kierowcyWyplaty", { action: "rachunek-wgrany", kierowca: nazwaKierowcy(k), miesiac, odczytAI: !!odczyt });
+    return { plik: { rachunekUrl, rachunekPath, rachunekNazwa: oryginal.name }, odczyt, blad };
   };
 
   // Nowy kierowca (`id` puste) albo zmiana danych. Zwraca id kartoteki albo `false`.
@@ -5144,7 +5164,7 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
                 {/* ── WYPŁATY I CZAS PRACY (etap 6, XII.2026) — zakładka jest w bloku tylko dla admina ── */}
                 {dkSection === "wyplaty" && (
                   <Suspense fallback={<div className="bg-white rounded-2xl border border-gray-100 p-8 text-center text-sm text-gray-500">Ładowanie zestawienia…</div>}>
-                    <WyplatyKierowcow kierowcy={kierowcy} docs={kierowcyDocs} wyplaty={wyplatyKierowcow} pobierz={pobierzSegmentyKierowcy} onZapisz={zapiszWyplateKierowcy}
+                    <WyplatyKierowcow kierowcy={kierowcy} docs={kierowcyDocs} wyplaty={wyplatyKierowcow} pobierz={pobierzSegmentyKierowcy} onZapisz={zapiszWyplateKierowcy} onRachunek={wgrajRachunekKierowcy} safeHref={safeHref}
                       onPobranoPdf={(miesiac) => logAction("download", "kierowcyWyplaty", { miesiac, action: "zestawienie-pdf" })} />
                   </Suspense>
                 )}
