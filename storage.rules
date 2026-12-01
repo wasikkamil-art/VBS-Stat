@@ -66,8 +66,10 @@ service firebase.storage {
     // Pliki dokumentów pojazdów: `vehicleDocs/{vehicleId}/{id}.{ext}` (nowy panel pojazdów).
     // Kasowanie osobno — przy `delete` nie ma `request.resource`, więc warunek z `maxMB` odmawiał i pliki
     // tymczasowe (skan na chwilę do odczytu AI) oraz pliki usuwanych dokumentów zostawały (naprawione 30.11.2026).
-    match /vehicleDocs/{allPaths=**} {
-      allow read:           if canEdit();
+    // Oryginał bez znaku wodnego (`…_oryginal.{ext}`) czyta TYLKO admin (decyzja usera 2026-12-01);
+    // dyspozytor nadal go wgrywa i kasuje razem z dokumentem, ale nie otworzy po ścieżce.
+    match /vehicleDocs/{vehicleId}/{plik} {
+      allow read:           if canEdit() && (isAdmin() || !plik.matches('.*_oryginal[.][^.]*'));
       allow create, update: if canEdit() && maxMB(25);
       allow delete:         if canEdit();
     }
