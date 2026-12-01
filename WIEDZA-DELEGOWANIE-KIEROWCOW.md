@@ -246,3 +246,35 @@ Nowe twierdzenia, których **nie potwierdziłem** w tekście:
 
 **Skutek dla tego, co już jest w FleetStat (zestawienie wynagrodzeń, etap 6):**
 Dzisiejszy model „godziny z karty + gotowość poza zapisem karty” jest dokładnie tym, czego odpowiedź każe unikać. Jeśli user przyjmie nową konstrukcję, w Wypłatach kolumnę „Gotowość” zastępują: godziny pracy rozbite na kraje i „wyrównanie” per kraj; zmienia się też wydruk i PDF. **Nic nie zmieniam do decyzji usera i opinii kancelarii.**
+
+## 13. Ustalenia usera (1.12.2026) i pierwszy pomiar
+
+**Jak jest dziś (słowa usera):**
+- IMI: zgłoszenia są robione (przykłady w FleetStat, moduł IMI), ale **nic się na ich podstawie nie rozlicza**; kontroli płacowej za granicą nie było, czasem ktoś prosi o wydruk z IMI.
+- Trasy: wyjazd z bazy po pauzie = załadunek w Polsce, rozładunek w UE; powrót na koniec 28 dni = załadunek w UE, rozładunek w Polsce. Pomiędzy — przewozy w UE. **Kabotaż się zdarza, najczęściej Francja.**
+- Frachty w FleetStat mają wszystkie załadunki i rozładunki.
+- Kierowca jeździ zwykle jednym autem.
+- **„Gotowość” to wartość umowna dopisywana ręcznie, żeby podnieść wypłatę kierowcy, który jeździł mało** — nie jest to zmierzony czas oczekiwania.
+- Kierowca dostaje stawkę za godzinę pracy z tachografu.
+- Poza rachunkiem nic nie jest wypłacane; kierowcy mają karty firmowe ze środkami, z których korzystają wg potrzeb.
+- Zwolnienie 20 € PIT za dzień za granicą **nie jest stosowane**.
+- Tachografy: user zakłada, że wszystkie inteligentne (odczyt DDD przez Bluetooth) — **niepotwierdzone na tabliczkach**.
+- Odpowiedzi prawne z §9–12 pisało **Gemini**. Kancelarii nie będzie: temat rozwiązujemy sami na źródłach z sieci, szukając do skutku.
+- Forma: **tylko umowa zlecenia albo B2B**, umowy o pracę nie będzie.
+- Moduł: **osobny, zawierający tylko dane z DDD i z przekroczeń granic.**
+
+**Pomiar — wrzesień 2026, godziny pracy z karty (jazda + inna praca) wg kraju pobytu auta**
+Skrypt tylko do odczytu: segmenty `driverActivities` (karta + korekty) przycięte do okresów pobytu auta w kraju z raportu przekroczeń granic.
+
+| Auto · kierowca | Praca razem | Poza Polską | Główne kraje | Dni za granicą (po ułamkach) |
+|---|---|---|---|---|
+| WGM 0507M · Lukashchuk | 153:29 | 135:08 | FR 53:17, ES 33:21, DE 21:23, PL 18:21, BE 12:14 | 22,33 |
+| TK 314CL · Teper | 140:28 | 104:35 | FR 42:46, PL 35:53, DE 30:28, CZ 15:31, AT 10:39 | 17,33 |
+| WGM 5367K · Kolabau | 111:01 | 104:45 | DE 26:46, AT 23:22, HU 12:39, RO 11:37, BG 11:31 | 13,5 |
+| WGM 0475M · Iwansky | 50:25 | 40:00 | DE 31:46, PL 9:25, FR 5:02, BE 3:15 | 14 |
+
+Kontrola: Lukashchuk 153:29 = dokładnie tyle, ile w zestawieniu wynagrodzeń IX. Kolabau 111:01 wobec 111:49 w zestawieniu — 48 minut różnicy, do wyjaśnienia.
+
+**Górna granica wyrównania (gdyby KAŻDA godzina pracy za granicą była delegowaniem — a nie jest, bo wyjazd z Polski, powrót i tranzyt są wyłączone):** przy stawce 31,40 zł ≈ 7,02 € (kurs 4,47) i stawkach z §4: Lukashchuk ok. 660 €, Teper ok. 520 €, Kolabau ok. 410 €, Iwansky ok. 280 € — **razem ok. 1 870 € (ok. 8 400 zł) za wrzesień**. Prawdziwa kwota jest niższa; ile — wymaga rozpoznania rodzaju przewozu (załadunki i rozładunki).
+
+**20 € PIT:** dni za granicą × 20 € to przychód wolny od podatku; u Lukashchuka we wrześniu ok. 447 € (ok. 2 000 zł) przychodu poza podatkiem. Dziś niestosowane.
