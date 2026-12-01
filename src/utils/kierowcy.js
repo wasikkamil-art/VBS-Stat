@@ -54,8 +54,17 @@ export const dniDo = (data, dzis) => (poprawnaData(data) ? Math.round((Date.pars
 
 export const nazwaKierowcy = (k) => `${k?.imie || ""} ${k?.nazwisko || ""}`.trim() || k?.email || "bez nazwiska";
 
+// Forma współpracy z kierowcą (user, 1.12.2026: „możliwość zaznaczenia, że jest np. kontrakt B2B lub umowa o pracę”).
+// Te same identyfikatory mają rodzaje umów w `umowyKierowcy.js` — forma w kartotece działa, gdy umowy nie ma w panelu.
+export const FORMY_WSPOLPRACY = [
+  { id: "zlecenie", label: "Umowa zlecenia" },
+  { id: "faktura", label: "Kontrakt B2B (faktura)" },
+  { id: "etat", label: "Umowa o pracę" },
+];
+export const FORMA_WSPOLPRACY = Object.fromEntries(FORMY_WSPOLPRACY.map(f => [f.id, f]));
+
 export function pustyKierowca() {
-  return { imie: "", nazwisko: "", telefon: "", email: "", nrKarty: "", status: "pracuje", cudzoziemiec: false, obywatelstwo: "" };
+  return { imie: "", nazwisko: "", telefon: "", email: "", nrKarty: "", status: "pracuje", cudzoziemiec: false, obywatelstwo: "", forma: "" };
 }
 
 /** Dane z formularza → to, co idzie do bazy. Żadnego `undefined` (Firestore odrzuca cały zapis). */
@@ -67,6 +76,7 @@ export function daneKierowcy(f) {
     status: STATUS[f.status] ? f.status : "pracuje",
     cudzoziemiec: !!f.cudzoziemiec,
     obywatelstwo: t(f.obywatelstwo),
+    forma: FORMA_WSPOLPRACY[f.forma] ? f.forma : "",
   };
 }
 

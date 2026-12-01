@@ -19,7 +19,7 @@
 //
 // Dane: `kierowcyWyplaty/{kierowcaId_RRRR-MM}` — tylko admin. Kierowca na FAKTURĘ nie ma stawki godzinowej
 // ani gotowości: u niego wpisuje się kwotę faktury, a na wydruk zestawienia zleceń nie trafia.
-import { poprawnaData } from "./kierowcy.js";
+import { poprawnaData, FORMA_WSPOLPRACY } from "./kierowcy.js";
 import { KIND_UMOWA } from "./umowyKierowcy.js";
 
 // Nazwa zleceniodawcy w nagłówku wydruku — jak we wzorze usera.
@@ -157,8 +157,10 @@ export function opisUmowy(u) {
  * `pracaSpozaTacho`) albo null, gdy godzin nie udało się pobrać.
  */
 export function wierszZestawienia({ k, umowa, karta, wyplata }) {
-  const naFakture = umowa?.rodzajUmowy === "faktura";
-  const stawka = !naFakture && typeof umowa?.stawka === "number" && umowa.stawka > 0 ? umowa.stawka : null;
+  // Rodzaj rozliczenia: z umowy w panelu, a gdy jej nie ma — z formy współpracy zaznaczonej w kartotece.
+  const rodzaj = umowa?.rodzajUmowy || (FORMA_WSPOLPRACY[k?.forma] ? k.forma : "");
+  const naFakture = rodzaj === "faktura", naEtacie = rodzaj === "etat";
+  const stawka = !naFakture && !naEtacie && typeof umowa?.stawka === "number" && umowa.stawka > 0 ? umowa.stawka : null;
   const w = wyplata || {};
   const bruttoReczne = typeof w.brutto === "number" ? w.brutto : null;
   const gotowoscWpisana = typeof w.gotowoscMin === "number" ? w.gotowoscMin : null;
@@ -179,8 +181,10 @@ export function wierszZestawienia({ k, umowa, karta, wyplata }) {
   // Różnica do wartości jednej minuty pracy to zaokrąglenie godzin na rachunku (godziny podane do minuty), nie korekta.
   const skorygowano = zGodzin && bruttoReczne != null && Math.abs(bruttoReczne - bruttoWyliczone) > stawka / 60 + 0.005;
   const ostrzezenia = [];
-  if (!umowa) ostrzezenia.push({ waga: "pilne", tekst: "Brak umowy obowiązującej w tym miesiącu." });
-  if (umowa && !naFakture && !stawka) ostrzezenia.push({ waga: "uwaga", tekst: "Przy umowie nie ma stawki za godzinę — nie da się policzyć godzin łącznie i gotowości." });
+  if (!umowa) ostrzezenia.push(rodzaj && rodzaj !== "zlecenie"
+    ? { waga: "uwaga", tekst: `W panelu nie ma umowy na ten miesiąc — forma z kartoteki: ${FORMA_WSPOLPRACY[rodzaj].label}.` }
+    : { waga: "pilne", tekst: "Brak umowy obowiązującej w tym miesiącu." });
+  if (umowa && !naFakture && !naEtacie && !stawka) ostrzezenia.push({ waga: "uwaga", tekst: "Przy umowie nie ma stawki za godzinę — nie da się policzyć godzin łącznie i gotowości." });
   if (skorygowano) ostrzezenia.push({ waga: "uwaga", tekst: `Brutto skorygowane ręcznie: z godzin wychodzi ${fmtKwota(bruttoWyliczone)} zł (${fmtHM(lacznieMin)} × ${fmtKwota(stawka)}), wpisano ${fmtKwota(bruttoReczne)} zł.` });
   if (zGodzin ? (brutto < bruttoZGodzin(kartaMin, stawka) - 0.005) : (gotowoscMin != null && gotowoscMin < 0)) {
     const brak = Math.round((bruttoZGodzin(kartaMin, stawka) - brutto) * 100) / 100;
@@ -193,13 +197,13 @@ export function wierszZestawienia({ k, umowa, karta, wyplata }) {
   if (karta && karta.pracaSpozaTacho >= 30) ostrzezenia.push({ waga: "uwaga", tekst: `GPS widzi jeszcze ${fmtHM(karta.pracaSpozaTacho)} pracy poza zapisem karty (niewliczone).` });
   if (brutto != null && typeof w.skladki === "number" && typeof w.netto === "number" && w.netto + w.skladki > brutto + 0.005) ostrzezenia.push({ waga: "uwaga", tekst: "Netto i składki razem przekraczają brutto — sprawdź kwoty z rachunkiem." });
   return {
-    kierowcaId: k.id, naFakture, umowa, stawka,
+    kierowcaId: k.id, rodzaj, naFakture, naEtacie, umowa, stawka,
     jazda: karta?.drive ?? null, inna: karta?.work ?? null, dyspozycyjnosc: karta?.avail ?? null, kartaMin,
     gotowoscMin, lacznieMin, brutto, skladki: typeof w.skladki === "number" ? w.skladki : null, netto: typeof w.netto === "number" ? w.netto : null,
     faktura: typeof w.faktura === "number" ? w.faktura : null, uwagi: w.uwagi || "",
     rachunekUrl: w.rachunekUrl || "", rachunekNazwa: w.rachunekNazwa || "",
     // „nie świadczył usług” — jak we wzorze: jest umowa, a w miesiącu nie ma ani godzin z karty, ani wypłaty.
-    bezUslug: !!umowa && !naFakture && brutto == null && kartaMin === 0,
+    bezUslug: !!umowa && !naFakture && !naEtacie && brutto == null && kartaMin === 0,
     zGodzin, skorygowano, bruttoWyliczone, bruttoReczne, gotowoscWpisana,
     wpisano: naFakture ? typeof w.faktura === "number" : (bruttoReczne != null || gotowoscWpisana != null || typeof w.skladki === "number" || typeof w.netto === "number"),
     ostrzezenia,

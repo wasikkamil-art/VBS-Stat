@@ -9,7 +9,7 @@
 // (w atrapie — dane z pliku), zapis idzie przez `onZapisz`.
 import { useEffect, useMemo, useState } from "react";
 import { POLE, KOLOR } from "./czesciKarty";
-import { nazwaKierowcy } from "../utils/kierowcy";
+import { nazwaKierowcy, FORMA_WSPOLPRACY } from "../utils/kierowcy";
 import { raportMiesiaca, zakresZapytania, listaMiesiecy } from "../utils/raportCzasuPracy";
 import {
   ZLECENIODAWCA, nazwaMiesiaca, idWyplaty, fmtHM, fmtKwota, daneWyplaty, bladWyplaty, umowyWMiesiacu, umowaDoWyplaty, opisUmowy,
@@ -34,7 +34,8 @@ function FormularzWyplaty({ wiersz, umowy, wyplata, onZapisz, onAnuluj }) {
   const [zapis, setZapis] = useState(false);
   const [blad, setBlad] = useState("");
   const ustaw = (pole) => (e) => setF(p => ({ ...p, [pole]: e.target.value }));
-  const naFakture = umowy.find(u => u.id === f.umowaId)?.rodzajUmowy === "faktura" || (!f.umowaId && wiersz.naFakture);
+  const rodzaj = umowy.find(u => u.id === f.umowaId)?.rodzajUmowy || wiersz.rodzaj;
+  const naFakture = rodzaj === "faktura", naEtacie = rodzaj === "etat";
   // Podgląd liczenia na żywo: godziny z karty + wpisana gotowość, razy stawka wybranej umowy.
   const stawka = (() => { const u = umowy.find(x => x.id === f.umowaId) || wiersz.umowa; return typeof u?.stawka === "number" && u.stawka > 0 ? u.stawka : null; })();
   const gotowosc = godzinyNaMinuty(f.gotowosc);
@@ -63,6 +64,18 @@ function FormularzWyplaty({ wiersz, umowy, wyplata, onZapisz, onAnuluj }) {
         <label className="text-xs text-gray-600 sm:col-span-2">Kwota faktury netto (zł)
           <input type="text" inputMode="decimal" value={f.faktura} onChange={ustaw("faktura")} className={POLE} style={BIALE} autoComplete="off" />
         </label>
+      ) : naEtacie ? (
+        <>
+          <label className="text-xs text-gray-600 sm:col-span-2">Wynagrodzenie brutto (zł)
+            <input type="text" inputMode="decimal" value={f.brutto} onChange={ustaw("brutto")} className={POLE} style={BIALE} autoComplete="off" />
+          </label>
+          <label className="text-xs text-gray-600 sm:col-span-2">Składki pracownika (zł)
+            <input type="text" inputMode="decimal" value={f.skladki} onChange={ustaw("skladki")} className={POLE} style={BIALE} autoComplete="off" />
+          </label>
+          <label className="text-xs text-gray-600 sm:col-span-2">Do wypłaty netto (zł)
+            <input type="text" inputMode="decimal" value={f.netto} onChange={ustaw("netto")} className={POLE} style={BIALE} autoComplete="off" />
+          </label>
+        </>
       ) : (
         <>
           <label className="text-xs text-gray-600 sm:col-span-3">Gotowość do świadczenia usług — godziny w miesiącu
@@ -89,7 +102,7 @@ function FormularzWyplaty({ wiersz, umowy, wyplata, onZapisz, onAnuluj }) {
       <label className={`text-xs text-gray-600 ${naFakture ? "sm:col-span-4" : "sm:col-span-6"}`}>Uwagi
         <input type="text" value={f.uwagi} onChange={ustaw("uwagi")} className={POLE} style={BIALE} />
       </label>
-      {!naFakture && <p className="sm:col-span-6 text-xs text-gray-500">Brutto to kwota razem ze składkami zleceniobiorcy. Składki i netto wpisujesz z rachunku — nie liczą się same. Puste pola i „Zapisz” usuwają wpis: zostaje samo brutto z godzin karty.</p>}
+      {!naFakture && !naEtacie && <p className="sm:col-span-6 text-xs text-gray-500">Brutto to kwota razem ze składkami zleceniobiorcy. Składki i netto wpisujesz z rachunku — nie liczą się same. Puste pola i „Zapisz” usuwają wpis: zostaje samo brutto z godzin karty.</p>}
       {blad && <p role="alert" className="sm:col-span-6 text-sm text-red-800 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{blad}</p>}
       <div className="sm:col-span-6 flex justify-end gap-2">
         <button type="button" onClick={onAnuluj} className="px-3 py-1.5 rounded-lg text-sm font-medium text-gray-700 bg-gray-200">Anuluj</button>
@@ -242,7 +255,9 @@ export default function WyplatyKierowcow({ kierowcy = [], docs = [], wyplaty = [
     }).filter(w => w.umowy.length || w.wyplata || (w.kartaMin || 0) > 0);
   }, [zaladowane, kierowcy, docs, wyplaty, miesiac]);
 
-  const zlecenia = wiersze.filter(w => !w.naFakture), faktury = wiersze.filter(w => w.naFakture);
+  const zlecenia = wiersze.filter(w => !w.naFakture && !w.naEtacie), faktury = wiersze.filter(w => w.naFakture), etaty = wiersze.filter(w => w.naEtacie);
+  // W kolumnie „Umowa”: umowa z panelu, a gdy jej nie ma — forma współpracy zaznaczona w kartotece.
+  const opisWiersza = (w) => (w.umowa ? opisUmowy(w.umowa) : w.rodzaj ? `${FORMA_WSPOLPRACY[w.rodzaj].label} — z kartoteki` : "—");
   const sumy = sumyZestawienia(zlecenia);
   const zUmowa = zlecenia.filter(w => w.umowa);
   const doDruku = zUmowa.filter(w => !pominieci.includes(w.kierowcaId));
@@ -302,7 +317,7 @@ export default function WyplatyKierowcow({ kierowcy = [], docs = [], wyplaty = [
   );
   const przycisk = (w) => (
     <button type="button" onClick={() => setEdytowany(e => (e === w.kierowcaId ? null : w.kierowcaId))} aria-expanded={edytowany === w.kierowcaId}
-      className="text-xs font-semibold text-[#2e3192] underline underline-offset-2" aria-label={`${w.wpisano ? "Zmień" : "Wpisz"} wypłatę: ${nazwaKierowcy(w.k)}`}>{w.naFakture ? (w.wpisano ? "zmień" : "wpisz fakturę") : "uwagi / umowa"}</button>
+      className="text-xs font-semibold text-[#2e3192] underline underline-offset-2" aria-label={`${w.wpisano ? "Zmień" : "Wpisz"} wypłatę: ${nazwaKierowcy(w.k)}`}>{w.naFakture ? (w.wpisano ? "zmień" : "wpisz fakturę") : w.naEtacie ? (w.wpisano ? "zmień" : "wpisz wypłatę") : "uwagi / umowa"}</button>
   );
 
   return (
@@ -384,7 +399,7 @@ export default function WyplatyKierowcow({ kierowcy = [], docs = [], wyplaty = [
           {faktury.length > 0 && (
             <div className={`${KARTA} mt-4`}>
               <header className="px-5 py-3" style={NAGLOWEK_KARTY}>
-                <h2 className="text-sm font-bold text-white">Współpraca na fakturę — {nazwaMiesiaca(miesiac)}</h2>
+                <h2 className="text-sm font-bold text-white">Kontrakt B2B (faktura) — {nazwaMiesiaca(miesiac)}</h2>
                 <p className="text-xs mt-0.5" style={{ color: "#dfe1f7" }}>Bez stawki godzinowej i gotowości. Te wiersze nie wchodzą na wydruk zestawienia zleceń.</p>
               </header>
               <div className="p-5">
@@ -399,9 +414,41 @@ export default function WyplatyKierowcow({ kierowcy = [], docs = [], wyplaty = [
                     <tbody key={w.kierowcaId} className="border-t border-gray-100">
                       <tr>
                         <td className={`${TD} font-semibold text-gray-900`}>{nazwaKierowcy(w.k)}</td>
-                        <td className={`${TD} text-gray-700`}>{opisUmowy(w.umowa)}</td>
+                        <td className={`${TD} text-gray-700`}>{opisWiersza(w)}</td>
                         <td className={NUM}>{hm(w.jazda)}</td><td className={NUM}>{hm(w.inna)}</td><td className={NUM}>{hm(w.dyspozycyjnosc)}</td><td className={`${NUM} font-semibold`}>{hm(w.kartaMin)}</td>
                         <td className={`${NUM} font-semibold`}>{fmtKwota(w.faktura)}</td><td className={TD}>{przycisk(w)}</td>
+                      </tr>
+                      {uwagi(w)}
+                      {formularz(w)}
+                    </tbody>
+                  ))}
+                </table>
+              </div>
+              </div>
+            </div>
+          )}
+          {etaty.length > 0 && (
+            <div className={`${KARTA} mt-4`}>
+              <header className="px-5 py-3" style={NAGLOWEK_KARTY}>
+                <h2 className="text-sm font-bold text-white">Umowa o pracę — {nazwaMiesiaca(miesiac)}</h2>
+                <p className="text-xs mt-0.5" style={{ color: "#dfe1f7" }}>Wynagrodzenie z listy płac wpisujesz ręcznie — bez stawki godzinowej i gotowości. Te wiersze nie wchodzą na wydruk zestawienia zleceń.</p>
+              </header>
+              <div className="p-5">
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead><tr>
+                    <th className={TH}>Kierowca</th><th className={TH}>Umowa</th>
+                    <th className={TH_NUM}>Jazda</th><th className={TH_NUM}>Inna praca</th><th className={TH_NUM}>Dyspoz.</th><th className={TH_NUM}>Z karty</th>
+                    <th className={TH_NUM}>Brutto</th><th className={TH_NUM}>Składki</th><th className={TH_NUM}>Netto</th><th className={TH}><span className="sr-only">Akcja</span></th>
+                  </tr></thead>
+                  {etaty.map(w => (
+                    <tbody key={w.kierowcaId} className="border-t border-gray-100">
+                      <tr>
+                        <td className={`${TD} font-semibold text-gray-900`}>{nazwaKierowcy(w.k)}</td>
+                        <td className={`${TD} text-gray-700`}>{opisWiersza(w)}</td>
+                        <td className={NUM}>{hm(w.jazda)}</td><td className={NUM}>{hm(w.inna)}</td><td className={NUM}>{hm(w.dyspozycyjnosc)}</td><td className={`${NUM} font-semibold`}>{hm(w.kartaMin)}</td>
+                        <td className={`${NUM} font-semibold`}>{fmtKwota(w.brutto)}</td><td className={NUM}>{fmtKwota(w.skladki)}</td><td className={NUM}>{fmtKwota(w.netto)}</td>
+                        <td className={TD}>{przycisk(w)}</td>
                       </tr>
                       {uwagi(w)}
                       {formularz(w)}

@@ -9256,3 +9256,13 @@ User (1.12): „Gotowość musimy zrobić ręcznie, ale na głównej karcie, sk�
 - Sprawdzone: testy (`test_rachunek.mjs`, `test_wyplaty.mjs`), lint, build, atrapa (pola w wierszu, podgląd na żywo). **NIE sprawdzone**: odczyt AI prawdziwego rachunku (nie miałem żadnego), zapis po zalogowaniu.
 - cd.5: user — „wyrównać, aby cyfry były idealnie pod nazwami kolumn”. Nagłówki liczbowe mają teraz samo `text-right` (wcześniej `text-left` i `text-right` naraz), a nad kolumnami z polami (gotowość, brutto, składki, netto) dostają odsunięcie równe wnętrzu pola; to samo w sumach i wierszach bez pól. Gwiazdka korekty nie przesuwa już pola. Zmierzone w atrapie na żywym DOM-ie: prawa krawędź nagłówka = cyfr w wierszu = sumy we wszystkich 10 kolumnach. Na produkcji po zalogowaniu nie oglądane.
 - cd.6: user — „dodaj takie same kolory jak w zakładce kartoteka i terminy, czyli kolory VBS”. Ekran wypłat: karty z granatowym nagłówkiem i żółtą kreską (`KOLOR` z `czesciKarty`), granatowe nagłówki kolumn, przyciski i linki, wiersz „Razem” na jasnym tle. Wydruk i PDF bez zmian. Obejrzane w atrapie; na produkcji po zalogowaniu nie.
+
+## 2026-12-01 cd.7 — Forma współpracy: zlecenie / kontrakt B2B / umowa o pracę
+
+User (1.12): „musi być jeszcze możliwość zaznaczenia, że jest np. kontrakt B2B lub umowa o pracę”. To cofa wcześniejsze „etatu nie dodawać bez pytania” — user sam o to poprosił.
+
+- `kierowcy.js`: `FORMY_WSPOLPRACY` (zlecenie, faktura = „Kontrakt B2B (faktura)”, etat = „Umowa o pracę”); nowe pole `forma` w kartotece kierowcy (lista w edycji danych, pokazane w nagłówku karty).
+- `umowyKierowcy.js`: rodzaje umów = te same trzy; „Umowa współpracy (faktura)” przemianowana na „Kontrakt B2B (faktura)”; AI przy wgrywaniu umowy rozpoznaje też umowę o pracę.
+- Wypłaty: rodzaj rozliczenia bierze się z umowy w panelu, a gdy jej nie ma — z formy w kartotece. Trzy sekcje: Umowy zlecenia (liczenie z godzin), Kontrakt B2B (kwota faktury), **Umowa o pracę** (brutto, składki, netto ręcznie z listy płac; bez stawki i gotowości; poza wydrukiem zestawienia zleceń). Kierowca z zaznaczoną formą B2B/etat bez umowy w panelu dostaje żółtą uwagę zamiast czerwonego „brak umowy”.
+- Sprawdzone: testy (`test_forma.mjs` + pozostałe), lint, build. **NIE obejrzane** ani w atrapie, ani po zalogowaniu (pole w edycji kierowcy, sekcja „Umowa o pracę”).
+- Do decyzji usera: czy umowa o pracę ma mieć własny wydruk/PDF; czy przy etacie pilnować czegoś więcej (wymiar etatu, urlopy).

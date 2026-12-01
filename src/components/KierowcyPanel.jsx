@@ -14,7 +14,7 @@ import { KOLOR, fmtData, POLE, Znaczek, Ikona, I } from "./czesciKarty";
 import ListyKierowcy from "./ListyKierowcy";
 import {
   BEZTERMINOWO, RODZAJE_SKANOW, DOKUMENT, GRUPY_DOKUMENTOW, RODZAJ_INNE, STATUSY, STATUS,
-  KRAJE, nazwaKierowcy, pustyKierowca, bladKierowcy, autoKierowcy, terminyKierowcy, terminyWszystkich, licznikiTerminow,
+  KRAJE, FORMY_WSPOLPRACY, FORMA_WSPOLPRACY, nazwaKierowcy, pustyKierowca, bladKierowcy, autoKierowcy, terminyKierowcy, terminyWszystkich, licznikiTerminow,
 } from "../utils/kierowcy";
 import { RODZAJ_UMOWA, czyCzytaAI, propozycjaZOdczytu, zapisZOdczytu, rodzajZRozpoznania, umowaZRozpoznania, opisNowegoSkanu, dokumentyZGrupowania, czyTaOsoba, kierowcaZDokumentu } from "../utils/odczytKierowcy";
 import { zlozPdfZeZdjec, czyZdjecie } from "../utils/zlozPdf";
@@ -135,6 +135,12 @@ function FormularzKierowcy({ k, pozostali, onZapisz, onAnuluj }) {
       <label className="text-xs text-gray-600 sm:col-span-2">Obywatelstwo
         <input type="text" list="kraje-kierowcy" value={f.obywatelstwo || ""} onChange={ustaw("obywatelstwo")} className={POLE} style={BIALE} autoComplete="off" />
         <datalist id="kraje-kierowcy">{KRAJE.map(kraj => <option key={kraj} value={kraj} />)}</datalist>
+      </label>
+      <label className="text-xs text-gray-600 sm:col-span-2">Forma współpracy
+        <select value={f.forma || ""} onChange={ustaw("forma")} className={POLE} style={BIALE}>
+          <option value="">— nie zaznaczono —</option>
+          {FORMY_WSPOLPRACY.map(x => <option key={x.id} value={x.id}>{x.label}</option>)}
+        </select>
       </label>
       <label className="text-xs text-gray-600 sm:col-span-2">Status
         <select value={f.status} onChange={ustaw("status")} className={POLE} style={BIALE}>
@@ -799,9 +805,10 @@ function KartaKierowcy({ k, docs, auto, dzis, pozostali, wszyscy, onZapiszKierow
             <Ikona d={I.olowek} /> {edycja ? "Zamknij edycję" : "Edytuj dane"}
           </button>
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mt-3">
+        <div className="grid grid-cols-2 sm:grid-cols-6 gap-3 mt-3">
           <Fakt etykieta="Auto">{auto?.plate}</Fakt>
           <Fakt etykieta="Obywatelstwo">{k.obywatelstwo}</Fakt>
+          <Fakt etykieta="Forma współpracy">{FORMA_WSPOLPRACY[k.forma]?.label}</Fakt>
           <Fakt etykieta="Telefon">{k.telefon}</Fakt>
           <Fakt etykieta="Karta kierowcy">{k.nrKarty}</Fakt>
           <Fakt etykieta="Konto">{k.email}</Fakt>

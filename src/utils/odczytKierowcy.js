@@ -228,7 +228,7 @@ const OPIS_POL = `{
   "kategoriaDo": "tylko prawo jazdy: YYYY-MM-DD albo null",
   "kod95Do": "tylko prawo jazdy: YYYY-MM-DD albo null",
   "umowa": tylko gdy rodzaj="umowa", inaczej null: {
-    "rodzaj": "zlecenie" — umowa zlecenia; "faktura" — umowa o współpracy / świadczenie usług rozliczana fakturą (B2B); null — inny rodzaj (np. umowa o pracę),
+    "rodzaj": "zlecenie" — umowa zlecenia; "faktura" — kontrakt B2B: umowa o współpracy / świadczenie usług rozliczana fakturą; "etat" — umowa o pracę; null — inny rodzaj,
     "od": "pierwszy dzień obowiązywania YYYY-MM-DD albo null (gdy umowa mówi „od dnia zawarcia” — data zawarcia)",
     "do": "ostatni dzień obowiązywania YYYY-MM-DD; null, gdy czas nieokreślony albo końca nie podano",
     "stawkaGodzinowa": liczba — stawka brutto za godzinę w zł, jeśli umowa ją podaje, inaczej null

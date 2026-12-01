@@ -1,20 +1,18 @@
 // umowyKierowcy — umowy przy kierowcy (etap 3 panelu kierowców, XII.2026). Czysta logika.
 //
 // Ustalenia z userem (30.11.2026): dwa rodzaje — umowa zlecenia oraz umowa współpracy rozliczana
-// fakturą („do fv też jest umowa, ale innych charakter”). Etatu NIE MA — nie dodawać bez pytania.
+// fakturą („do fv też jest umowa, ale innych charakter”). Od 1.12.2026 (user: „możliwość zaznaczenia, że jest
+// np. kontrakt B2B lub umowa o pracę”) dochodzi umowa o pracę, a „faktura” nazywa się „Kontrakt B2B”.
 // Umowy widzi tylko admin: leżą w `kierowcyDocs` (rodzaj dokumentu `umowa`), razem ze skanami,
 // więc obowiązują te same reguły dostępu. Dyspozytor nie dostaje ani umów, ani ostrzeżeń o nich.
 //
 // Pola umowy w dokumencie: `rodzajUmowy`, `number`, `issueDate` (data zawarcia), `od`, `do`
 // (pusty = czas nieokreślony), `stawka` (zł/h brutto, tylko zlecenie — potrzebna w etapie 6),
 // `notes` oraz pola pliku jak przy skanach.
-import { poprawnaData } from "./kierowcy.js";
+import { poprawnaData, FORMY_WSPOLPRACY } from "./kierowcy.js";
 
 export const KIND_UMOWA = "umowa";
-export const RODZAJE_UMOW = [
-  { id: "zlecenie", label: "Umowa zlecenia" },
-  { id: "faktura", label: "Umowa współpracy (faktura)" },
-];
+export const RODZAJE_UMOW = FORMY_WSPOLPRACY;
 export const RODZAJ_UMOWY = Object.fromEntries(RODZAJE_UMOW.map(r => [r.id, r]));
 
 const DZIEN = 86400000;
@@ -120,7 +118,7 @@ export const PROMPT_UMOWA = `To skan lub PDF umowy zawartej przez firmę transpo
 Odpowiedz TYLKO w formacie JSON (bez markdown):
 {
   "czyUmowa": true albo false,
-  "rodzaj": "zlecenie" — umowa zlecenia; "faktura" — umowa o współpracy / świadczenie usług rozliczana fakturą (B2B); null, gdy to inny rodzaj umowy (np. umowa o pracę),
+  "rodzaj": "zlecenie" — umowa zlecenia; "faktura" — kontrakt B2B: umowa o współpracy / świadczenie usług rozliczana fakturą; "etat" — umowa o pracę; null, gdy to inny rodzaj umowy,
   "coToJest": "gdy rodzaj=null albo czyUmowa=false: krótko, co to za dokument; inaczej null",
   "numer": "numer umowy, jeśli jest w dokumencie, inaczej null",
   "zawarta": "data zawarcia umowy YYYY-MM-DD albo null",
@@ -138,7 +136,7 @@ export function umowaZOdczytu(dane, obecna = pustaUmowa()) {
   const data = (x) => { const s = tekst(x).slice(0, 10); return poprawnaData(s) && s >= "2000-01-01" && s <= "2100-12-31" ? s : ""; };
   const uwagi = [];
   if (o.czyUmowa === false) uwagi.push(`To nie wygląda na umowę${tekst(o.coToJest) ? ` — AI rozpoznało: ${tekst(o.coToJest)}` : ""}.`);
-  else if (!RODZAJ_UMOWY[o.rodzaj]) uwagi.push(`AI nie rozpoznało w tym dokumencie umowy zlecenia ani umowy współpracy${tekst(o.coToJest) ? ` (${tekst(o.coToJest)})` : ""} — wybierz rodzaj sam.`);
+  else if (!RODZAJ_UMOWY[o.rodzaj]) uwagi.push(`AI nie rozpoznało w tym dokumencie umowy zlecenia, kontraktu B2B ani umowy o pracę${tekst(o.coToJest) ? ` (${tekst(o.coToJest)})` : ""} — wybierz rodzaj sam.`);
   const od = data(o.od) || data(o.zawarta);
   if (!od) uwagi.push("Nie udało się odczytać początku umowy — wpisz datę ręcznie.");
   const stawka = liczbaStawki(o.stawkaGodzinowa);
