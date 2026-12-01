@@ -8,7 +8,7 @@
 // Komponent jest prezentacyjny: `pobierz(email, odIso, doIso)` oddaje surowe segmenty `driverActivities`
 // (w atrapie — dane z pliku), zapis idzie przez `onZapisz`.
 import { useEffect, useMemo, useState } from "react";
-import { POLE } from "./czesciKarty";
+import { POLE, KOLOR } from "./czesciKarty";
 import { nazwaKierowcy } from "../utils/kierowcy";
 import { raportMiesiaca, zakresZapytania, listaMiesiecy } from "../utils/raportCzasuPracy";
 import {
@@ -19,7 +19,10 @@ import { nazwaUmowy, okresUmowy } from "../utils/umowyKierowcy";
 import { pobierzPdfZestawienia } from "../utils/wyplatyPdf";
 
 const PIERWSZY_MIESIAC = "2026-09";
-const CIEMNY = { background: "#111827" };
+// Kolory VBS — te same co w „Kartoteka i terminy” (user, 1.12.2026): granat, żółta kreska, jasne tło.
+const CIEMNY = { background: KOLOR.granat };
+const NAGLOWEK_KARTY = { background: KOLOR.granat, borderBottom: `4px solid ${KOLOR.zolty}` };
+const KARTA = "bg-white rounded-2xl border border-gray-100 overflow-hidden";
 const BIALE = { background: "#fff" };
 const naPole = (n) => (typeof n === "number" ? String(n).replace(".", ",") : "");
 const hm = (min) => (min == null ? "—" : fmtHM(min));
@@ -162,7 +165,7 @@ function WierszZlecenia({ w, miesiac, drukowany, onDruk, onZapisz, onRachunek, s
         <td className={NUM} style={edycja ? undefined : NAD_POLEM}>{edycja ? <input type="text" inputMode="decimal" value={f.skladki} onChange={ustaw("skladki")} onKeyDown={enter} className={MALE} autoComplete="off" aria-label={`Składki zleceniobiorcy: ${imie}`} /> : fmtKwota(w.skladki)}</td>
         <td className={NUM} style={edycja ? undefined : NAD_POLEM}>{edycja ? <input type="text" inputMode="decimal" value={f.netto} onChange={ustaw("netto")} onKeyDown={enter} className={MALE} autoComplete="off" aria-label={`Netto do wypłaty: ${imie}`} /> : fmtKwota(w.netto)}</td>
         <td className={TD}>
-          {url && <a href={url} target="_blank" rel="noopener noreferrer" className="text-xs font-semibold text-blue-700 underline underline-offset-2 mr-2" title={f.rachunekNazwa}>otwórz</a>}
+          {url && <a href={url} target="_blank" rel="noopener noreferrer" className="text-xs font-semibold text-[#2e3192] underline underline-offset-2 mr-2" title={f.rachunekNazwa}>otwórz</a>}
           {edycja && onRachunek && (
             <label className="text-xs font-semibold text-gray-800 underline underline-offset-2" style={{ cursor: stan.czytam ? "wait" : "pointer" }}>
               {stan.czytam ? "AI czyta…" : url ? "zmień" : "wgraj rachunek"}
@@ -191,7 +194,7 @@ function WierszZlecenia({ w, miesiac, drukowany, onDruk, onZapisz, onRachunek, s
   );
 }
 
-const TH_BAZA = "py-2 pr-3 text-xs font-semibold text-gray-500 uppercase tracking-wider whitespace-nowrap";
+const TH_BAZA = "py-2 pr-3 text-xs font-semibold text-[#2e3192] uppercase tracking-wider whitespace-nowrap";
 const TH = `${TH_BAZA} text-left`;
 // Nagłówek kolumny liczbowej: do prawej, jak cyfry pod nim (wcześniej `text-left` i `text-right` stały obok siebie).
 const TH_NUM = `${TH_BAZA} text-right`;
@@ -299,7 +302,7 @@ export default function WyplatyKierowcow({ kierowcy = [], docs = [], wyplaty = [
   );
   const przycisk = (w) => (
     <button type="button" onClick={() => setEdytowany(e => (e === w.kierowcaId ? null : w.kierowcaId))} aria-expanded={edytowany === w.kierowcaId}
-      className="text-xs font-semibold text-blue-700 underline underline-offset-2" aria-label={`${w.wpisano ? "Zmień" : "Wpisz"} wypłatę: ${nazwaKierowcy(w.k)}`}>{w.naFakture ? (w.wpisano ? "zmień" : "wpisz fakturę") : "uwagi / umowa"}</button>
+      className="text-xs font-semibold text-[#2e3192] underline underline-offset-2" aria-label={`${w.wpisano ? "Zmień" : "Wpisz"} wypłatę: ${nazwaKierowcy(w.k)}`}>{w.naFakture ? (w.wpisano ? "zmień" : "wpisz fakturę") : "uwagi / umowa"}</button>
   );
 
   return (
@@ -331,13 +334,13 @@ export default function WyplatyKierowcow({ kierowcy = [], docs = [], wyplaty = [
       `}</style>
 
       <div className="flex flex-wrap items-center gap-3 mb-4">
-        <h1 className="text-xl font-bold text-gray-900 flex-1">Wypłaty i czas pracy</h1>
+        <h1 className="text-xl font-bold flex-1" style={{ color: KOLOR.granat }}>Wypłaty i czas pracy</h1>
         <label className="text-xs text-gray-600">Miesiąc
           <select value={miesiac} onChange={e => { setMiesiac(e.target.value); setEdytowany(null); }} className="block mt-1 px-3 py-2 rounded-lg text-sm bg-white border border-gray-200">
             {miesiace.map(m => <option key={m} value={m}>{nazwaMiesiaca(m)}</option>)}
           </select>
         </label>
-        <button type="button" onClick={drukuj} disabled={!doDruku.length} className="self-end px-4 py-2 rounded-lg text-sm font-medium bg-gray-100 text-gray-900 disabled:opacity-50">Drukuj zestawienie{zUmowa.length > 0 && ` (${doDruku.length} z ${zUmowa.length})`}</button>
+        <button type="button" onClick={drukuj} disabled={!doDruku.length} className="self-end px-4 py-2 rounded-lg text-sm font-semibold bg-white disabled:opacity-50" style={{ color: KOLOR.granat, border: `1.5px solid ${KOLOR.granat}` }}>Drukuj zestawienie{zUmowa.length > 0 && ` (${doDruku.length} z ${zUmowa.length})`}</button>
         <button type="button" onClick={pobierzPdf} disabled={!doDruku.length || pdf.stan === "tworze"} className="self-end px-4 py-2 rounded-lg text-sm font-semibold text-white disabled:opacity-50" style={CIEMNY}>{pdf.stan === "tworze" ? "Tworzę PDF…" : `Pobierz PDF${zUmowa.length > 0 ? ` (${doDruku.length} z ${zUmowa.length})` : ""}`}</button>
       </div>
       {pdf.stan === "blad" && <p role="alert" className="mb-4 text-sm text-red-800 bg-red-50 border border-red-200 rounded-lg px-3 py-2">Nie udało się utworzyć PDF: {pdf.blad}. Możesz użyć „Drukuj zestawienie” i w oknie druku wybrać „Zapisz jako PDF”.</p>}
@@ -346,9 +349,12 @@ export default function WyplatyKierowcow({ kierowcy = [], docs = [], wyplaty = [
         <div className="bg-white rounded-2xl border border-gray-100 p-8 text-sm text-gray-600" role="status">Pobieram godziny z kart kierowców za {nazwaMiesiaca(miesiac)}…</div>
       ) : (
         <>
-          <div className="bg-white rounded-2xl border border-gray-100 p-5">
-            <h2 className="text-sm font-semibold text-gray-900 mb-1">Umowy zlecenia — {nazwaMiesiaca(miesiac)}</h2>
-            <p className="text-xs text-gray-500 mb-3">Godziny z karty wchodzą same z plików DDD. Brutto liczy się samo: (godziny z karty + gotowość) × stawka z umowy. Gotowość, składki i netto wpisujesz wprost w wierszu i klikasz „Zapisz”; wpisane brutto to korekta ręczna. „Wgraj rachunek” zapisuje plik, a AI proponuje z niego wartości. Pole „Druk” wybiera, kto trafi na wydruk i do PDF.</p>
+          <div className={KARTA}>
+            <header className="px-5 py-3" style={NAGLOWEK_KARTY}>
+              <h2 className="text-sm font-bold text-white">Umowy zlecenia — {nazwaMiesiaca(miesiac)}</h2>
+              <p className="text-xs mt-0.5" style={{ color: "#dfe1f7" }}>Godziny z karty wchodzą same z plików DDD. Brutto liczy się samo: (godziny z karty + gotowość) × stawka z umowy. Gotowość, składki i netto wpisujesz wprost w wierszu i klikasz „Zapisz”; wpisane brutto to korekta ręczna. „Wgraj rachunek” zapisuje plik, a AI proponuje z niego wartości. Pole „Druk” wybiera, kto trafi na wydruk i do PDF.</p>
+            </header>
+            <div className="p-5">
             {zlecenia.length === 0 ? <p className="text-sm text-gray-500">W tym miesiącu nie ma kierowcy z umową zlecenia, wypłatą ani godzinami na karcie.</p> : (
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
@@ -363,8 +369,8 @@ export default function WyplatyKierowcow({ kierowcy = [], docs = [], wyplaty = [
                       drukowany={!!w.umowa && !pominieci.includes(w.kierowcaId)} onDruk={() => przelaczDruk(w.kierowcaId)}
                       onZapisz={onZapisz} onRachunek={onRachunek} safeHref={safeHref} wiecej={przycisk(w)} pod={<>{uwagi(w)}{formularz(w)}</>} />
                   ))}
-                  <tfoot><tr className="border-t-2 border-gray-900 font-bold">
-                    <td className={TD} colSpan={3}>Razem</td>
+                  <tfoot><tr className="border-t-2 font-bold" style={{ borderColor: KOLOR.granat, background: KOLOR.tlo, color: KOLOR.granat }}>
+                    <td className={`${TD} pl-2`} colSpan={3}>Razem</td>
                     <td className={NUM}>{fmtHM(sumy.jazda)}</td><td className={NUM}>{fmtHM(sumy.inna)}</td><td className={NUM}>{fmtHM(sumy.dyspozycyjnosc)}</td><td className={NUM}>{fmtHM(sumy.kartaMin)}</td>
                     <td className={NUM} style={NAD_POLEM}>{fmtHM(sumy.gotowoscMin)}</td><td className={NUM}>{fmtHM(sumy.lacznieMin)}</td><td className={NUM} />
                     <td className={NUM} style={NAD_POLEM}>{fmtKwota(sumy.brutto)}</td><td className={NUM} style={NAD_POLEM}>{fmtKwota(sumy.skladki)}</td><td className={NUM} style={NAD_POLEM}>{fmtKwota(sumy.netto)}</td><td /><td />
@@ -372,12 +378,16 @@ export default function WyplatyKierowcow({ kierowcy = [], docs = [], wyplaty = [
                 </table>
               </div>
             )}
+            </div>
           </div>
 
           {faktury.length > 0 && (
-            <div className="bg-white rounded-2xl border border-gray-100 p-5 mt-4">
-              <h2 className="text-sm font-semibold text-gray-900 mb-1">Współpraca na fakturę — {nazwaMiesiaca(miesiac)}</h2>
-              <p className="text-xs text-gray-500 mb-3">Bez stawki godzinowej i gotowości. Te wiersze nie wchodzą na wydruk zestawienia zleceń.</p>
+            <div className={`${KARTA} mt-4`}>
+              <header className="px-5 py-3" style={NAGLOWEK_KARTY}>
+                <h2 className="text-sm font-bold text-white">Współpraca na fakturę — {nazwaMiesiaca(miesiac)}</h2>
+                <p className="text-xs mt-0.5" style={{ color: "#dfe1f7" }}>Bez stawki godzinowej i gotowości. Te wiersze nie wchodzą na wydruk zestawienia zleceń.</p>
+              </header>
+              <div className="p-5">
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead><tr>
@@ -398,6 +408,7 @@ export default function WyplatyKierowcow({ kierowcy = [], docs = [], wyplaty = [
                     </tbody>
                   ))}
                 </table>
+              </div>
               </div>
             </div>
           )}
