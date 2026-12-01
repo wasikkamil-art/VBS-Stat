@@ -189,3 +189,24 @@ Czego raport **nie daje** i skąd to wziąć:
 - Zleceniobiorca a podstawa ZUS (19.03.2022, przed zmianą z 2023) — https://www.hrkadryiplace.pl/kierowca-zleceniobiorca-a-pomniejszenie-podstawy-zus-hrkadryiplace-jezek-przemyslaw/
 
 Nie udało się odczytać: polskiej wersji dyrektywy na EUR-Lex, broszury ELA (plik uszkodzony), strony PARP, gofin.pl (403), ujednoliconego art. 21 ustawy o PIT.
+
+## 10. Sprostowania podstaw prawnych i ocena wniosków (druga odpowiedź, wklejona przez usera 1.12.2026)
+
+Autor nadal nieznany. Sprostowania zgadzają się z tym, co odczytałem z tekstów ustaw:
+- wyłączenie podróży służbowej: **art. 26f ust. 1** (dawny 21b uchylony),
+- 60 € i zwrot kosztów noclegu / sanitariatów: **art. 26g**,
+- niepełna doba dla ZUS: **art. 26h**; dla PIT wskazano **art. 21 ust. 15b ustawy o PIT** (nie odczytałem),
+- definicja kierowcy delegowanego: **art. 3 pkt 7** ustawy z 28.07.2023.
+
+Nowe twierdzenia, których **nie potwierdziłem** w tekście:
+- **art. 26a ust. 1** — przepisy rozdziału 3a stosuje się odpowiednio do kierowców niezatrudnionych, wykonujących przewozy osobiście (zleceniobiorców);
+- **art. 26f ust. 2** — ma rozciągać wyłączenie podróży służbowej na zleceniobiorców. W moim odczycie ust. 2 mówił o składkach „jak dla pracowników zatrudnionych za granicą” — **rozbieżność do sprawdzenia w tekście**;
+- art. 3 pkt 7 ma odsyłać do definicji pracownika w prawie kraju delegowania. W moim odczycie mówi o zatrudnieniu z art. 22 § 1 KP — **rozbieżność**.
+
+**Najważniejszy wniosek tej odpowiedzi — „gotowość”:** kwoty wypłaconej za gotowość nieprzypisaną do kraju nie da się zaliczyć na poczet stawki kraju przyjmującego. Kontroler policzy godziny z tachografu i GPS na swoim terytorium (jazda, inna praca, dyspozycyjność) i porówna je ze stawką kraju. Skutek: płacimy za gotowość, a za godziny w DE/FR i tak trzeba dopłacić różnicę.
+
+**Cztery pytania do zlecenia kancelarii (zamiast dziesięciu):**
+1. Czy mamy obowiązek zgłaszać zleceniobiorców w IMI przy kabotażu i cross-trade oraz wyrównywać im płacę do stawek DE, FR, NL, BE, AT, IT?
+2. Jak zbudować wynagrodzenie w umowie zlecenia (stawka godzinowa + dodatek za delegowanie), żeby było zaliczalne na poczet stawki kraju i nie dublowało kosztu gotowości?
+3. Które zapisy naszej umowy zlecenia tworzą ryzyko ustalenia stosunku pracy (art. 22 § 1¹ KP) i jak je zmienić?
+4. Jak rozliczać 60 € z art. 26g w miesiącach powyżej i poniżej progu 9 420 zł?
