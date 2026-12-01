@@ -2362,7 +2362,7 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
   // Czysty oryginał (bez znaku wodnego) — link tworzony na żądanie, po ścieżce; reguły Storage wpuszczają
   // tu tylko admina i dyspozytora. Kartę otwieramy PRZED awaitem, inaczej przeglądarka zablokuje okno.
   const pobierzOryginalDokumentu = async (d) => {
-    if (!d.oryginalPath) return;
+    if (!d.oryginalPath || !isAdmin) return; // oryginał bez znaku — tylko admin (user, 1.12.2026)
     const karta = window.open("", "_blank");
     try {
       const url = safeHref(await getDownloadURL(storageRef(storage, d.oryginalPath)));
@@ -4808,7 +4808,7 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
                     return true;
                   } catch (e) { console.error("zapis pola pojazdu", e); showToast("❌ Błąd zapisu: " + (e?.message || e)); return false; }
                 }}
-                onOdczytajDowod={odczytajDowod} onZapiszZDowodu={zapiszDaneZDowodu} onRozpoznajDokument={rozpoznajDokument} onZapiszRozpoznany={zapiszRozpoznany} onWgrajDokumenty={wgrajZRozpoznaniem} kategorieKosztow={kategorieKosztow} rodzajeFirmowe={rodzajeFirmowe} onKursKosztu={kursKosztu} onKosztyFaktury={kosztyZFaktury} onZapiszKoszt={zapiszKosztZFaktury} onZapiszFirmowy={zapiszDokumentFirmowy} onPobierzOryginal={pobierzOryginalDokumentu} onPobierzDokument={pobierzDokumentPojazdu} onPodgladDokumentu={podgladDokumentuPojazdu}
+                onOdczytajDowod={odczytajDowod} onZapiszZDowodu={zapiszDaneZDowodu} onRozpoznajDokument={rozpoznajDokument} onZapiszRozpoznany={zapiszRozpoznany} onWgrajDokumenty={wgrajZRozpoznaniem} kategorieKosztow={kategorieKosztow} rodzajeFirmowe={rodzajeFirmowe} onKursKosztu={kursKosztu} onKosztyFaktury={kosztyZFaktury} onZapiszKoszt={zapiszKosztZFaktury} onZapiszFirmowy={zapiszDokumentFirmowy} onPobierzOryginal={isAdmin ? pobierzOryginalDokumentu : undefined} onPobierzDokument={pobierzDokumentPojazdu} onPodgladDokumentu={podgladDokumentuPojazdu}
                 onEdytujDokument={updateVehicleDocMeta} onZapiszLeasing={saveVehicleLeasing}
                 uruchomienie={uruchomienieApi}
               />

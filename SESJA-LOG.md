@@ -9232,3 +9232,4 @@ Prośba usera (1.12): (1) admin ma móc wydrukować dokument bez znaku wodnego, 
 - Menu boczne: „Kierowcy” jako osobna pozycja pod grupą „Pojazdy”. Uprawnień nie ruszałem.
 - „Bez znaku”: przycisk w wierszu skanu (Kierowcy — tylko admin; Pojazdy — jak dotąd admin i dyspozytor, wcześniej schowany pod ołówkiem). Otwiera oryginał w nowej karcie, stamtąd druk.
 - Sprawdzone: testy logiki (`test_koszt.mjs` + wcześniejsze), lint 0 błędów, build. **NIE sprawdzone po zalogowaniu**: odczyt AI na prawdziwej fakturze i rachunku hotelowym, kolejka kilku plików, wygląd menu i przycisków.
+- cd.: user — oryginał bez znaku przy dokumentach AUT **tylko admin**. Przycisk i handler ograniczone do admina w aplikacji. ⚠️ Reguła Storage `vehicleDocs` nadal pozwala dyspozytorowi czytać pliki `_oryginal` (blokada jest w interfejsie, nie w regułach) — zmiana reguł czeka na decyzję usera.
