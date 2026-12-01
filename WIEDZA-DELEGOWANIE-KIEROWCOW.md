@@ -1,0 +1,161 @@
+# Delegowanie kierowców — płaca za pracę w innych krajach (baza wiedzy)
+
+Stan: **1.12.2026**. Zebrane z sieci na prośbę usera („znajdź dokładne przepisy oraz stawki, musimy mieć to u siebie w bazie wiedzy”), pod przyszły moduł rozliczania kierowców za czas w poszczególnych państwach.
+
+> ⚠️ To materiał roboczy, nie porada prawna. Przepisy UE i polskie są odczytane z tekstów aktów (wskazane niżej). **Stawki krajów pochodzą z blogów firm rozliczeniowych i w kilku krajach się między sobą różnią** — przed użyciem w wypłatach trzeba je potwierdzić w źródle urzędowym danego kraju. Co nie jest potwierdzone, jest tak oznaczone.
+
+---
+
+## 1. Najważniejsze w pięciu punktach
+
+1. **Nie każdy wjazd do kraju to delegowanie.** Płaca kraju przyjmującego należy się tylko za **kabotaż** i **cross-trade** (przewóz między dwoma krajami, z których żaden nie jest Polską). **Tranzyt** i **przewóz dwustronny** (z Polski / do Polski) są wyłączone.
+2. **Sam raport przekroczeń granic nie wystarczy.** Mówi, ile czasu auto było w kraju, ale nie mówi, czy to był tranzyt, przewóz dwustronny czy cross-trade. Do tego trzeba miejsc załadunku i rozładunku — a te mamy we frachtach.
+3. **Płaci się za czas pracy w danym kraju × stawka tego kraju**, i tylko jeśli wychodzi więcej niż to, co kierowca i tak dostał. Jeśli polskie wynagrodzenie za te godziny jest wyższe — nie ma wyrównania.
+4. **Dyrektywa i polska ustawa o delegowaniu mówią o PRACOWNIKACH (umowa o pracę).** Nasi kierowcy są dziś na zleceniach. Czy płaca sektorowa obejmuje zleceniobiorcę — **nierozstrzygnięte, pytanie do prawnika** (patrz §6).
+5. **Niezależnie od delegowania** działa polska ulga: z podstawy ZUS wyłącza się **60 euro za każdy dzień pobytu za granicą**, a z PIT **20 euro za dzień** — także przy tranzycie i przewozie dwustronnym, i (PIT wprost, ZUS wg stanowiska ZUS) także przy zleceniu.
+
+---
+
+## 2. Prawo UE — dyrektywa (UE) 2020/1057, art. 1
+
+Źródło: tekst art. 1 (wersja przyjęta, ang.) — legislation.gov.uk/eudr/2020/1057/article/1. Stosowana od **2.02.2022**.
+
+| Ustęp | Treść |
+|---|---|
+| ust. 2 | Dotyczy kierowców **zatrudnionych** przez przedsiębiorstwa z państwa członkowskiego („drivers employed by undertakings”). O samozatrudnionych i B2B nie mówi. |
+| ust. 3 | **Przewóz dwustronny rzeczy = nie ma delegowania.** Definicja: przewóz na podstawie umowy przewozu z państwa siedziby do innego państwa (UE lub trzeciego) albo z innego państwa do państwa siedziby. |
+| ust. 3 | **Dodatkowe czynności po drodze:** dozwolona **1** czynność załadunku i/lub rozładunku w państwach przejeżdżanych, o ile kierowca nie ładuje i nie rozładowuje w tym samym państwie. Jeśli w kursie „z Polski” nie było dodatkowej czynności, w kursie powrotnym „do Polski” dozwolone są **2**. |
+| ust. 3 | To zwolnienie działa tylko dla aut z **tachografem inteligentnym** — od dnia, od którego auta muszą go mieć (rozp. 165/2014 art. 8 ust. 1 akapit 4; samej daty w art. 1 nie ma — **do sprawdzenia dla naszych aut**). |
+| ust. 5 | **Tranzyt = nie ma delegowania:** przejazd przez państwo bez załadunku i rozładunku. |
+| ust. 6 | Transport kombinowany: pierwszy/ostatni odcinek drogowy bez delegowania, jeśli sam jest przewozem dwustronnym. |
+| ust. 7 | **Kabotaż = delegowanie.** |
+| ust. 8 | Delegowanie **kończy się, gdy kierowca opuszcza państwo przyjmujące** w ramach przewozu międzynarodowego. Okresy się **nie sumują** z wcześniejszymi. |
+| ust. 10 | Przewoźnicy spoza UE nie mogą być traktowani korzystniej. |
+| ust. 11a | **Zgłoszenie w IMI najpóźniej w chwili rozpoczęcia delegowania.** Dane: przewoźnik (nr licencji), osoba kontaktowa, kierowca (adres, nr prawa jazdy), data początku umowy i prawo właściwe, planowany początek i koniec, rejestracje, rodzaj przewozu. |
+| ust. 11b | Kierowca ma mieć (papier lub elektronicznie): kopię zgłoszenia, dowód przewozu (np. e-CMR), zapisy tachografu z symbolami państw. |
+| ust. 11c | Po delegowaniu, na żądanie organu: dokumenty płacowe, umowa, ewidencja czasu pracy, dowody wypłat — **w ciągu 8 tygodni od żądania**, przez IMI. |
+
+Cross-trade nie jest w art. 1 nazwany wprost: jest delegowaniem dlatego, że **nie mieści się** w żadnym wyłączeniu (nie jest ani dwustronny, ani tranzytem). Tak też opisują to polskie opracowania.
+
+**Kraje spoza UE** (Szwajcaria, Serbia — występują w naszym raporcie): dyrektywa ich nie obejmuje jako państw przyjmujących. Szwajcaria ma własne przepisy o delegowaniu — **nie zebrane**.
+
+---
+
+## 3. Prawo polskie
+
+### 3.1 Ustawa o czasie pracy kierowców (t.j. Dz.U. 2024 poz. 220), rozdział 3b
+Źródło: api.sejm.gov.pl/eli/acts/DU/2024/220. Rozdział dodany ustawą z 28.07.2023 o delegowaniu kierowców (Dz.U. 2023 poz. 1523), w życie **19.08.2023**. Zmian po II.2024 nie sprawdzałem.
+
+| Przepis | Treść |
+|---|---|
+| art. 26f (dawny art. 21b, uchylony) | Kierowca w międzynarodowym przewozie drogowym **nie jest w podróży służbowej** (art. 77⁵ § 1 KP) → nie ma diet ani ryczałtów za nocleg. Składki jak dla pracowników zatrudnionych za granicą u polskich pracodawców. |
+| art. 26g | Z podstawy składek wyłącza się **równowartość 60 euro za każdy dzień pobytu za granicą** — dla kierowców z przychodem miesięcznym wyższym niż przeciętne wynagrodzenie prognozowane; podstawa po odliczeniu **nie może spaść poniżej** tego wynagrodzenia. Wyłączone są też zwroty kosztów (nocleg, dojazd, sanitariaty, udokumentowane wydatki). |
+| art. 26h | Dniem pobytu nie jest urlop, zwolnienie lekarskie, urlop bezpłatny. Pobyt krótszy niż 12 h: do 8 h — **1/3** kwoty, 8–12 h — **1/2**. |
+| art. 26i | Wynagrodzenie kierowcy delegowanego można płacić w dwóch ratach: I do 10. dnia następnego miesiąca, II (wyrównanie do płacy kraju delegowania) do 21. dnia. |
+| art. 22 | Rozdziału nie stosuje się m.in. do aut do 3,5 t w przewozie krajowym i do 2,5 t w międzynarodowym. |
+
+**Przeciętne wynagrodzenie prognozowane (próg i podłoga podstawy ZUS):** 2026 — **9 420 zł** (za: ewicenter.pl, V–VI.2026; nie sprawdzone w ustawie budżetowej). Historycznie: 2022 — 5 922 zł, 2023 — 6 935 zł, 2024 — 7 824 zł.
+
+### 3.2 Algorytm ZUS (wg wyjaśnień ZUS z 8.02.2022, kwota diety zaktualizowana do 60 € z art. 26g)
+1. Przychód za miesiąc łącznie (Polska + zagranica), bez zasiłków i wynagrodzenia chorobowego.
+2. Jeśli przychód ≤ 9 420 zł → zasady ogólne, **bez odliczeń**.
+3. Jeśli przychód > 9 420 zł → odejmij 60 € × dni pobytu za granicą (z ułamkami z art. 26h); jeśli wynik < 9 420 zł, podstawą jest 9 420 zł.
+4. Dzień wolny spędzony za granicą w oczekiwaniu na kurs **liczy się**, jeśli przysługuje za niego wynagrodzenie.
+
+Przy naszych wypłatach (brutto 3 900–5 500 zł na zleceniu) **odliczenie 60 € dziś nie zadziała** — nikt nie przekracza progu 9 420 zł.
+
+### 3.3 PIT (ustawa o PIT po zmianie z art. 38 ustawy z 28.07.2023)
+- **art. 21 ust. 1 pkt 23d** — wolne od podatku są przychody kierowcy „ze stosunku pracy oraz umowy zlecenia, o których mowa w art. 13 pkt 8”, **w wysokości równowartości 20 euro za każdy dzień pobytu za granicą**. Obejmuje wprost zlecenie.
+- **ust. 15c** — do tych przychodów nie stosuje się starych zwolnień z pkt 16 i 20 (diety, 30% diety).
+- Zwolnienie nie zależy od rodzaju przewozu (działa też przy tranzycie i przewozie dwustronnym) — za: ewicenter.pl.
+- Pełnego, ujednoliconego brzmienia art. 21 nie udało się pobrać — **do potwierdzenia przez księgową**.
+
+### 3.4 Ustawa z 28.07.2023 o delegowaniu kierowców w transporcie drogowym (Dz.U. 2023 poz. 1523)
+- art. 3 pkt 7: **kierowca delegowany = zatrudniony na podstawie art. 22 § 1 KP** (umowa o pracę); pkt 5: przewoźnik deleguje kierowcę „będącego jego pracownikiem”.
+- art. 3 pkt 12–15: definicje przewozu dwustronnego, tranzytu, kabotażu — zgodne z dyrektywą.
+- art. 4: nie jest delegowany kierowca w tranzycie, przewozie dwustronnym i przy dozwolonych dodatkowych załadunkach.
+- Ustawa reguluje głównie delegowanie **do Polski** i obowiązki polskich przewoźników (IMI, dokumenty); kontrola: PIP i ITD.
+
+---
+
+## 4. Stawki minimalne krajów (2026) — tylko do orientacji
+
+Źródła (oznaczenia w tabeli): **T** tachospeed.pl (26.01.2026), **B** bwtsystem.pl (3.11.2026), **C** cordos.pl (21.07.2026). Czwarte źródło (tacho-rozliczenia.pl) pominięte — stawki z ok. 2016 r.
+
+| Kraj | Stawka | Od kiedy | Rodzaj | Uwagi i rozbieżności |
+|---|---|---|---|---|
+| **Niemcy** | **13,90 €/h**; 2027: **14,60 €/h** | 1.01.2026 / 1.01.2027 | ustawowa (MiLoG) | zgodne T, B, C. Kara do 500 tys. € (B) — C podaje 30 tys. |
+| **Francja** | SMIC **12,31 €/h** (I–V.2026: 12,02) | 1.06.2026 | ustawowa + układ CCN Transports routiers | układ zbiorowy może dawać więcej wg grupy i stażu; T podaje 12,09–14,71 (dane ze stycznia, częściowo poniżej nowego SMIC) |
+| **Belgia** | ok. **14,5–15,8 €/h** | 1.01.2026 | układ PC 140.03, 4 poziomy + staż | T: 13,85–14,67 (starsze); B i C zgodne. Dodatek nocny ok. 1,89 €/h (B) |
+| **Holandia** | skala D **16,64 €/h**, E 17,45 (start) | 1.01.2026 | cao Beroepsgoederenvervoer | ustawowe minimum 14,71. T: D1 16,61. Dodatki: 125% ponad 8 h/dobę, noc, sobota; 150% niedziela; 200% święta (T) |
+| **Austria** | ciągnik z naczepą **12,92–14,27 €/h** wg stażu | 1.01.2026 | Kollektivvertrag Güterbeförderung | brak ustawowej; T: 13,63 do 5 lat stażu |
+| **Włochy** | **11,08 €/h** (<8 t), **11,39 €/h** (>8 t) | brak daty | układ zbiorowy | tylko T; **do potwierdzenia** |
+| **Hiszpania** | **9,26 €/h** bazowo | brak daty | 134 układy regionalne | tylko T |
+| **Portugalia** | **7,05–13,17 €/h** wg masy i stażu | brak daty | układ zbiorowy | tylko T |
+| **Czechy** | **134,40–161,30 CZK/h** | brak daty | grupy prac | tylko T |
+| **Słowacja** | **6,592 €/h** | 2026 | Kodeks pracy, 3. grupa | tylko T |
+| **Węgry** | **2 333 HUF/h** | 2026 | ustawowa | tylko T |
+| **Rumunia** | **24,496 lei/h** | brak daty | ustawowa | tylko T |
+| **Bułgaria** | **7,31 BGN/h** | brak daty | ustawowa | tylko T; od 2026 Bułgaria jest w strefie euro — kwota w BGN wymaga sprawdzenia |
+| **Luksemburg** | **18,75 €/h** wykwalifikowany / 15,63 niewykw. | brak daty | układ zbiorowy | tylko T |
+| **Dania** | **196,08 DKK/h** (>3,5 t) | brak daty | tylko kabotaż | tylko T |
+| **Szwecja** | **178,37–184,49 SEK/h** wg stażu | 1.04.2025 | układ zbiorowy | brak danych 2026 |
+| **Szwajcaria, Serbia** | — | — | poza UE | **brak danych**; dyrektywa nie obejmuje |
+| Polska (dla porównania) | 31,40 zł/h, 4 806 zł/mies. | 1.01.2026 | ustawowa | 2027: 32,30 zł/h (zapowiedź) |
+
+Krajowe systemy zgłoszeń wymieniane obok IMI (starsze, do potwierdzenia, czy nadal wymagane): Francja SIPSI, Belgia LIMOSA, Włochy ClicLavoro, Niemcy MIND.
+
+**Co wchodzi do porównania z płacą kraju** (za ewicenter.pl, 2.06.2026 — **opinia praktyka, nie przepis**): porównuje się wynagrodzenie brutto wypłacone za czas pracy w danym kraju; liczą się składniki oskładkowane; czas = **jazda + inna praca** z tachografu. Diety i zwroty kosztów nie wchodzą. Czy dyspozycyjność i dodatki krajowe (noc, niedziela) trzeba doliczać — **zależy od kraju, niezebrane**.
+
+---
+
+## 5. Co wynika z naszego raportu przekroczeń granic (wrzesień 2026)
+
+Plik: `report-border-crossings-2026-12-01-1212.csv` (widziszwszystko; kolumny: pojazd, data, wyjazd z, przyjazd do). Policzone: czas od przekroczenia do przekroczenia, miesiąc 1–30.09.
+
+| Auto | Przekroczeń | Polska | Za granicą — główne kraje |
+|---|---|---|---|
+| TK 314CL | 12 | 329 h | FR 198 h, DE 119 h, AT 32 h, CZ 27 h, IT 15 h |
+| WGM 0475M | 10 | 397 h | DE 125 h, FR 91 h, IT 79 h, AT 20 h, BE 4 h |
+| WGM 0507M | 26 | 197 h | FR 170 h, ES 155 h, NL 73 h, BE 49 h, DE 46 h, AT 20 h, PT 11 h |
+| WGM 5367K | 26 | 406 h | DE 89 h, BG 73 h, AT 53 h, RO 35 h, NL 19 h, CZ 17 h, HU 15 h, BE 10 h |
+
+Czego raport **nie daje** i skąd to wziąć:
+- **Rodzaj przewozu** (tranzyt / dwustronny / cross-trade / kabotaż) → miejsca załadunku i rozładunku z frachtów.
+- **Czas PRACY w kraju** (to on jest płatny, nie czas pobytu) → segmenty z karty kierowcy (pliki DDD) przycięte do okresów pobytu w kraju.
+- **Kto jechał** → raport jest per auto; kierowcę trzeba dopasować z przypisania auta / karty.
+- **Szum na granicy:** 15 odcinków krótszych niż 30 minut (ES/PT 11.09, RO/RS 3 i 6.09, FR/BE 16.09) — jazda wzdłuż granicy; do odfiltrowania, inaczej wyjdą fałszywe „wjazdy”.
+
+---
+
+## 6. Otwarte pytania (do prawnika / księgowej) — bez nich moduł nie policzy wypłat
+
+1. **Zlecenie a płaca sektorowa.** Dyrektywa i polska ustawa definiują kierowcę delegowanego jako pracownika. Czy kraje przyjmujące (zwłaszcza DE, FR, NL, BE) traktują polskiego zleceniobiorcę jak pracownika delegowanego i wymagają swojej stawki? W źródłach **brak odpowiedzi**.
+2. **Czy zgłaszamy dziś kierowców w IMI** przy cross-trade i kabotażu, i z jaką umową? (moduł IMI/SIPSI w FleetStat już jest — do zderzenia z tym, co wychodzi z frachtów)
+3. **Które godziny są płatne stawką kraju:** jazda + inna praca, czy także dyspozycyjność i nasza „gotowość do świadczenia usług”?
+4. **Jak porównywać:** osobno dla każdego kraju i okresu delegowania, czy łącznie za miesiąc?
+5. **20 euro PIT za dzień za granicą** — czy księgowa stosuje to dziś przy naszych zleceniach?
+6. **Tachografy inteligentne** — które nasze auta je mają (warunek zwolnienia dla dodatkowych załadunków po drodze).
+
+## 7. Szkic modułu (do decyzji usera — nic nie zbudowane)
+
+1. Import raportu przekroczeń granic (CSV z widziszwszystko) → okresy pobytu auta w krajach, z filtrem szumu granicznego.
+2. Klasyfikacja każdego okresu na podstawie frachtów: tranzyt / dwustronny / cross-trade / kabotaż.
+3. Czas pracy z karty kierowcy w okresach delegowania → godziny per kraj.
+4. Tabela stawek krajów z datami obowiązywania (edytowalna przez admina, ze źródłem).
+5. Wynik per kierowca i miesiąc: dni za granicą (do 60 € ZUS / 20 € PIT), godziny delegowania per kraj, kwota należna wg stawki kraju, różnica do tego, co wypłacono.
+
+## 8. Źródła
+
+- Dyrektywa (UE) 2020/1057, art. 1 — https://www.legislation.gov.uk/eudr/2020/1057/article/1
+- Ustawa o czasie pracy kierowców, t.j. Dz.U. 2024 poz. 220 — https://api.sejm.gov.pl/eli/acts/DU/2024/220/text.html
+- Ustawa o delegowaniu kierowców w transporcie drogowym, Dz.U. 2023 poz. 1523 — https://api.sejm.gov.pl/eli/acts/DU/2023/1523/text.html
+- ZUS, zasady ustalania podstawy składek kierowców (8.02.2022) — https://www.zus.pl/-/zasady-ustalania-podstawy-wymiaru-skladek-dla-kierowcow-wykonujacych-zadania-sluzbowe-w-zakresie-przewozow-miedzynarodowych-zmiany-od-2-lutego-2022-r-
+- Your Europe, delegowanie kierowców (weryfikacja 19.08.2026) — https://europa.eu/youreurope/business/human-resources/cross-border-posted-workers/drivers/index_pl.htm
+- KPMG, nowe zasady delegowania kierowców (23.10.2023) — https://kpmg.com/pl/pl/wiedza/prawo/nowe-zasady-delegowania-kierowcow-blog-prawny.html
+- Infor, zmiany w delegowaniu kierowców (11.10.2023) — https://www.infor.pl/prawo/praca/pracodawca/6334603,zmiany-w-delegowaniu-kierowcow-jak-rozliczac-wynagrodzenia.html
+- Stawki: https://tachospeed.pl/blog/zagraniczne-place-minimalne-kierowcow-place-sektorowe/ · https://bwtsystem.pl/baza-wiedzy/placa-sektorowa-2026 · https://cordos.pl/blog/zagraniczne-place-minimalne-kierowcow-2026-niemcy-francja-belgia.html
+- Praktyka rozliczeń: https://ewicenter.pl/blog/artykuly/10-nieporozumien-o-pakiecie-mobilnosci/ · https://ewicenter.pl/blog/artykuly/jakie-skladniki-wynagrodzenia-kierowcy-miedzynarodowego-moga-byc-wliczone-do-placy-minimalnej-w-pakiecie-mobilnosci-2023/
+- Zleceniobiorca a podstawa ZUS (19.03.2022, przed zmianą z 2023) — https://www.hrkadryiplace.pl/kierowca-zleceniobiorca-a-pomniejszenie-podstawy-zus-hrkadryiplace-jezek-przemyslaw/
+
+Nie udało się odczytać: polskiej wersji dyrektywy na EUR-Lex, broszury ELA (plik uszkodzony), strony PARP, gofin.pl (403), ujednoliconego art. 21 ustawy o PIT.

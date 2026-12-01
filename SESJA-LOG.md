@@ -9266,3 +9266,7 @@ User (1.12): „musi być jeszcze możliwość zaznaczenia, że jest np. kontrak
 - Wypłaty: rodzaj rozliczenia bierze się z umowy w panelu, a gdy jej nie ma — z formy w kartotece. Trzy sekcje: Umowy zlecenia (liczenie z godzin), Kontrakt B2B (kwota faktury), **Umowa o pracę** (brutto, składki, netto ręcznie z listy płac; bez stawki i gotowości; poza wydrukiem zestawienia zleceń). Kierowca z zaznaczoną formą B2B/etat bez umowy w panelu dostaje żółtą uwagę zamiast czerwonego „brak umowy”.
 - Sprawdzone: testy (`test_forma.mjs` + pozostałe), lint, build. **NIE obejrzane** ani w atrapie, ani po zalogowaniu (pole w edycji kierowcy, sekcja „Umowa o pracę”).
 - Do decyzji usera: czy umowa o pracę ma mieć własny wydruk/PDF; czy przy etacie pilnować czegoś więcej (wymiar etatu, urlopy).
+
+## 2026-12-01 cd.8 — Rozeznanie: płaca kierowców za pracę w innych krajach (delegowanie)
+
+User wgrał raport przekroczeń granic (IX.2026, 4 auta) i poprosił o przepisy i stawki do bazy wiedzy pod osobny moduł. Wynik: nowy plik `WIEDZA-DELEGOWANIE-KIEROWCOW.md` (dyrektywa 2020/1057 art. 1, ustawa o czasie pracy kierowców rozdz. 3b, ustawa o delegowaniu z 2023, PIT pkt 23d, tabela stawek 16 krajów ze źródłami i rozbieżnościami, czas w krajach z raportu, pytania otwarte, szkic modułu). **Kodu nie ruszałem — moduł nie jest zbudowany.** Najważniejsze otwarte: czy płaca sektorowa obejmuje zleceniobiorców (przepisy mówią o pracownikach). Stawki krajów są z blogów branżowych — do potwierdzenia urzędowo przed użyciem.
