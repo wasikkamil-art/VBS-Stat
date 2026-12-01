@@ -210,3 +210,17 @@ Nowe twierdzenia, których **nie potwierdziłem** w tekście:
 2. Jak zbudować wynagrodzenie w umowie zlecenia (stawka godzinowa + dodatek za delegowanie), żeby było zaliczalne na poczet stawki kraju i nie dublowało kosztu gotowości?
 3. Które zapisy naszej umowy zlecenia tworzą ryzyko ustalenia stosunku pracy (art. 22 § 1¹ KP) i jak je zmienić?
 4. Jak rozliczać 60 € z art. 26g w miesiącach powyżej i poniżej progu 9 420 zł?
+
+## 11. Domknięcie wątku prawnego (trzecia odpowiedź, wklejona przez usera 1.12.2026)
+
+**Logika, którą przyjmujemy jako roboczą (do potwierdzenia przez kancelarię):**
+- Polska ustawa z 28.07.2023 reguluje delegowanie **do Polski** przez przewoźników zagranicznych — dlatego jej definicje mówią o pracowniku z art. 22 § 1 KP. Nie rozstrzyga ona o naszych kierowcach za granicą.
+- Przy delegowaniu **z Polski** decyduje prawo kraju przyjmującego (art. 2 ust. 2 dyrektywy 96/71/WE: pojęcie pracownika wg prawa państwa, na którego terytorium pracownik jest delegowany). Inspekcje DE, FR, NL, BE, AT, IT oceniają faktyczne podporządkowanie, nie polską nazwę umowy.
+- **art. 26f** (ust. 1: brak podróży służbowej; ust. 2: podstawa PIT i składek jak dla pracowników zatrudnionych za granicą) dotyczy pracowników. Zleceniobiorców ma obejmować **art. 26g w zw. z art. 26a ust. 1** (ZUS) oraz **art. 21 ust. 1 pkt 23d ustawy o PIT** (20 €).
+
+**Zastrzeżenie co do wiarygodności źródła:** w trzech kolejnych odpowiedziach te same przepisy były cytowane różnie (art. 21b jako obowiązujący → uchylony; art. 26f ust. 2 jako obejmujący zleceniobiorców → nieobejmujący; art. 3 pkt 4 → pkt 7; wyłączenie diet raz w ust. 15c, raz w ust. 15 pkt 1 ustawy o PIT). Cytaty z tych odpowiedzi traktować jako **niezweryfikowane** — brzmienie przepisów potwierdza kancelaria na aktualnym tekście.
+
+**Dwa pytania do kancelarii w ostatecznym brzmieniu:**
+1. Prawo krajowe (ZUS/PIT): czy wobec zleceniobiorców stosuje się art. 26g w zw. z art. 26a ust. 1 ustawy o czasie pracy kierowców oraz art. 21 ust. 1 pkt 23d ustawy o PIT, i jak wygląda wyłączenie diet (ust. 15 / 15c)?
+2. Prawo unijne i zagraniczne (IMI, płaca): czy mimo definicji z polskiej ustawy z 28.07.2023 nasi zleceniobiorcy podlegają zgłoszeniu w IMI i stawkom DE, FR, NL, BE, AT, IT na mocy art. 2 ust. 2 dyrektywy 96/71/WE?
+(plus dwa wcześniejsze: konstrukcja wynagrodzenia i „gotowości”; audyt wzoru umowy zlecenia pod art. 22 § 1¹ KP — patrz §10)
