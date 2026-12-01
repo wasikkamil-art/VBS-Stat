@@ -234,6 +234,12 @@ service cloud.firestore {
       allow read, write: if isAdmin();
     }
 
+    // PRZEKROCZENIA GRANIC — raporty z widziszwszystko wgrywane do modułu „Granice i delegowanie”
+    // (dokument per miesiąc `RRRR-MM`). Zgoda usera 2026-12-01; moduł jest w bloku tylko dla admina.
+    match /przekroczeniaGranic/{miesiac} {
+      allow read, write: if isAdmin();
+    }
+
     match /planyTras/{frachtId} {
       allow read: if canRead();
       allow create, update: if canEdit();

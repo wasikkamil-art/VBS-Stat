@@ -56,6 +56,23 @@ export function parsujRaportGranic(tekst) {
   return { przekroczenia, bledy };
 }
 
+const miesiacZ = (t) => { const d = new Date(t); return `${d.getFullYear()}-${dwa(d.getMonth() + 1)}`; };
+/**
+ * Zapis raportu w bazie: dokument per miesiąc. Wgrany plik ZASTĘPUJE w danym miesiącu wpisy aut, które w nim są,
+ * a wpisy pozostałych aut zostawia (raporty można wgrywać auto po aucie albo całą flotę naraz).
+ * `zapisane` = { "RRRR-MM": [{ pojazd, t, z, doKraju }] }. Zwraca { "RRRR-MM": nowaLista } tylko dla miesięcy z pliku.
+ */
+export function scalRaport(zapisane = {}, nowe = []) {
+  const wynik = {};
+  for (const m of [...new Set(nowe.map(x => miesiacZ(x.t)))]) {
+    const zPliku = nowe.filter(x => miesiacZ(x.t) === m);
+    const auta = new Set(zPliku.map(x => x.pojazd));
+    wynik[m] = [...(zapisane[m] || []).filter(x => !auta.has(x.pojazd)), ...zPliku]
+      .map(x => ({ pojazd: x.pojazd, t: x.t, z: x.z, doKraju: x.doKraju })).sort((a, b) => a.pojazd.localeCompare(b.pojazd) || a.t - b.t);
+  }
+  return wynik;
+}
+
 /** Miesiące („RRRR-MM”), których dotyczy raport — do podpowiedzi po wgraniu pliku. */
 export function miesiaceRaportu(przekroczenia) {
   return [...new Set(przekroczenia.map(x => { const d = new Date(x.t); return `${d.getFullYear()}-${dwa(d.getMonth() + 1)}`; }))].sort();

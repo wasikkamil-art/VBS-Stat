@@ -2445,6 +2445,27 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
     return () => unsub();
   }, [isAdmin]);
   // `dane` przychodzą już oczyszczone (`daneWyplaty`). Wpis bez żadnej kwoty i bez uwag = usunięcie wypłaty z zestawienia.
+  // Przekroczenia granic do modułu „Granice i delegowanie”: `przekroczeniaGranic/{RRRR-MM}`, tylko admin (zgoda usera 1.12.2026).
+  const [przekroczeniaGranic, setPrzekroczeniaGranic] = useState([]);
+  useEffect(() => {
+    if (!isAdmin) return;
+    const unsub = onSnapshot(collection(db, "przekroczeniaGranic"), (snap) => {
+      setPrzekroczeniaGranic(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    }, (err) => console.error("przekroczeniaGranic onSnapshot error", err));
+    return () => unsub();
+  }, [isAdmin]);
+  const zapiszPrzekroczeniaGranic = async (miesiac, przekroczenia, nazwaPliku) => {
+    try {
+      await setDoc(doc(db, "przekroczeniaGranic", miesiac), { miesiac, przekroczenia, nazwaPliku: nazwaPliku || "", updatedAt: new Date().toISOString(), updatedBy: user?.email || "" });
+      logAction("update", "przekroczeniaGranic", { miesiac, przekroczen: przekroczenia.length, plik: nazwaPliku || "" });
+      return true;
+    } catch (e) {
+      console.error("zapiszPrzekroczeniaGranic", e);
+      showToast(`⚠️ Raport granic się nie zapisał: ${e?.message || e}`);
+      return false;
+    }
+  };
+
   const zapiszWyplateKierowcy = async (k, miesiac, dane) => {
     const id = idWyplaty(k.id, miesiac);
     try {
@@ -5173,7 +5194,7 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
                 {/* ── GRANICE I DELEGOWANIE (XII.2026) — karty kierowców + raport granic; frachty tylko do rodzaju przewozu ── */}
                 {dkSection === "delegowanie" && (
                   <Suspense fallback={<div className="bg-white rounded-2xl border border-gray-100 p-8 text-center text-sm text-gray-500">Ładowanie…</div>}>
-                    <DelegowanieKierowcow kierowcy={kierowcy} docs={kierowcyDocs} vehicles={vehicles} frachty={frachtyList} pobierz={pobierzSegmentyKierowcy} kursEur={eurRate} kursData={eurRateDate} />
+                    <DelegowanieKierowcow kierowcy={kierowcy} docs={kierowcyDocs} vehicles={vehicles} frachty={frachtyList} zapisane={przekroczeniaGranic} onZapisz={zapiszPrzekroczeniaGranic} pobierz={pobierzSegmentyKierowcy} kursEur={eurRate} kursData={eurRateDate} />
                   </Suspense>
                 )}
 

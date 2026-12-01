@@ -1,8 +1,9 @@
 // Granice i delegowanie — godziny pracy kierowców w podziale na kraje i rodzaj przewozu (XII.2026). TYLKO ADMIN.
 //
 // Osobny moduł (user, 1.12.2026): dane z kart kierowców (DDD) + raport przekroczeń granic z widziszwszystko;
-// frachty czytane wyłącznie do rozpoznania rodzaju przewozu. Raport granic NIE jest zapisywany w bazie —
-// żyje w pamięci przeglądarki do zamknięcia karty (zapis wymaga nowej kolekcji i reguły, czeka na zgodę usera).
+// frachty czytane wyłącznie do rozpoznania rodzaju przewozu. Raporty granic są zapisywane w kolekcji
+// `przekroczeniaGranic` (dokument per miesiąc, tylko admin — zgoda usera 1.12.2026); bez `onZapisz` (atrapa)
+// raport żyje w pamięci przeglądarki.
 // Wynik to SZACUNEK do rozmowy, nie rozliczenie płacowe — patrz `utils/delegowanie.js` i WIEDZA-DELEGOWANIE-KIEROWCOW.md.
 import { useEffect, useMemo, useState } from "react";
 import { KOLOR } from "./czesciKarty";
@@ -11,7 +12,7 @@ import { normalizeSegment, preferDddSegments } from "../utils/czasPracy";
 import { nazwaMiesiaca, umowyWMiesiacu, fmtKwota } from "../utils/wyplatyKierowcow";
 import {
   STAWKI_KRAJOW, STAWKA_MINIMALNA_PL, ZWOLNIENIE_PIT_EUR, RODZAJE_PRZEWOZU, bezOdstepow, fmtHM,
-  parsujRaportGranic, miesiaceRaportu, okresyWKrajach, kursyZFrachtow, rozliczGodziny, dniZaGranica, wierszeKrajow, kierowcyAuta,
+  parsujRaportGranic, scalRaport, okresyWKrajach, kursyZFrachtow, rozliczGodziny, dniZaGranica, wierszeKrajow, kierowcyAuta,
 } from "../utils/delegowanie";
 
 const NAGLOWEK = { background: KOLOR.granat, borderBottom: `4px solid ${KOLOR.zolty}` };
@@ -25,27 +26,41 @@ const eur = (n) => (n == null ? "—" : `${fmtKwota(n)} €`);
 const dataGodz = (ms) => new Date(ms).toLocaleString("pl-PL", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 const KOLOR_RODZAJU = { dwustronny: "#166534", kabotaz: "#991b1b", cross: "#991b1b", nieznany: "#78350f" };
 
-export default function DelegowanieKierowcow({ kierowcy = [], docs = [], vehicles = [], frachty = [], pobierz, kursEur, kursData }) {
-  const [raport, setRaport] = useState(null);   // { nazwa, przekroczenia, bledy }
-  const [miesiac, setMiesiac] = useState("");
-  const [wyniki, setWyniki] = useState({});     // { "RRRR-MM": [...] | { blad } }
+export default function DelegowanieKierowcow({ kierowcy = [], docs = [], vehicles = [], frachty = [], zapisane = [], onZapisz, pobierz, kursEur, kursData }) {
+  const [lokalne, setLokalne] = useState({});   // { "RRRR-MM": przekroczenia } — tylko gdy nie ma zapisu w bazie (atrapa)
+  const [stan, setStan] = useState({ wgrywam: false, bledy: [], info: "" });
+  const [wybrany, setWybrany] = useState("");
+  const [wyniki, setWyniki] = useState({});     // { klucz danych: [...] }
   const [kursyOtwarte, setKursyOtwarte] = useState(null);
+
+  // Dane modułu: miesiąc → przekroczenia (z bazy, a w atrapie z pamięci).
+  const dane = useMemo(() => ({ ...Object.fromEntries(zapisane.map(d => [d.id, d.przekroczenia || []])), ...lokalne }), [zapisane, lokalne]);
+  const miesiace = useMemo(() => Object.keys(dane).filter(m => dane[m].length).sort().reverse(), [dane]);
+  const miesiac = miesiace.includes(wybrany) ? wybrany : miesiace[0] || "";
+  const raport = useMemo(() => (miesiac ? { przekroczenia: dane[miesiac], nazwa: zapisane.find(d => d.id === miesiac)?.nazwaPliku || "" } : null), [miesiac, dane, zapisane]);
+  // Klucz wyniku zmienia się, gdy zmienią się dane miesiąca — stary wynik nie zostaje na ekranie.
+  const klucz = miesiac ? `${miesiac}|${dane[miesiac].length}|${zapisane.find(d => d.id === miesiac)?.updatedAt || ""}` : "";
 
   const wgraj = async (e) => {
     const plik = e.target.files?.[0]; e.target.value = "";
     if (!plik) return;
     const r = parsujRaportGranic(await plik.text());
-    const mies = miesiaceRaportu(r.przekroczenia);
-    setRaport({ nazwa: plik.name, ...r, miesiace: mies });
-    setWyniki({});
-    setMiesiac(mies[mies.length - 1] || "");
+    if (!r.przekroczenia.length) { setStan({ wgrywam: false, bledy: r.bledy.length ? r.bledy : ["W pliku nie ma żadnego przekroczenia granicy."], info: "" }); return; }
+    const scalone = scalRaport(dane, r.przekroczenia);
+    const mies = Object.keys(scalone).sort();
+    setStan({ wgrywam: true, bledy: r.bledy, info: "" });
+    if (onZapisz) {
+      for (const m of mies) { const ok = await onZapisz(m, scalone[m], plik.name); if (ok === false) { setStan({ wgrywam: false, bledy: [...r.bledy, `Nie zapisano miesiąca ${m}.`], info: "" }); return; } }
+    } else setLokalne(l => ({ ...l, ...scalone }));
+    setWybrany(mies[mies.length - 1]);
+    setStan({ wgrywam: false, bledy: r.bledy, info: `Wgrano „${plik.name}”: ${r.przekroczenia.length} przekroczeń, ${mies.map(nazwaMiesiaca).join(", ")}.` });
   };
 
   const [rok, mies] = miesiac ? miesiac.split("-").map(Number) : [0, 0];
   const granice = useMemo(() => (miesiac ? { odMs: new Date(rok, mies - 1, 1).getTime(), doMs: new Date(rok, mies, 1).getTime() } : null), [miesiac, rok, mies]);
 
   useEffect(() => {
-    if (!raport || !miesiac || !granice || wyniki[miesiac] || !pobierz) return undefined;
+    if (!raport || !miesiac || !granice || wyniki[klucz] || !pobierz) return undefined;
     let aktualny = true;
     const { odMs, doMs } = granice;
     const teraz = new Date();
@@ -73,12 +88,12 @@ export default function DelegowanieKierowcow({ kierowcy = [], docs = [], vehicle
           } catch (err) { console.error("delegowanie: godziny z karty", h.email, err); lista.push({ ...wiersz, blad: `nie udało się pobrać godzin z karty (${err?.message || err})` }); }
         }
       }
-      if (aktualny) setWyniki(w => ({ ...w, [miesiac]: lista }));
+      if (aktualny) setWyniki(w => ({ ...w, [klucz]: lista }));
     })();
     return () => { aktualny = false; };
-  }, [raport, miesiac, granice, wyniki, pobierz, vehicles, frachty, kierowcy, docs]);
+  }, [raport, miesiac, klucz, granice, wyniki, pobierz, vehicles, frachty, kierowcy, docs]);
 
-  const lista = wyniki[miesiac];
+  const lista = wyniki[klucz];
   const policzone = (lista || []).filter(w => w.kraje).map(w => {
     const wiersze = wierszeKrajow(w.kraje, { stawkaPln: w.stawkaPln, kursEur });
     const suma = (pole) => wiersze.reduce((s, x) => s + (x[pole] || 0), 0);
@@ -91,16 +106,16 @@ export default function DelegowanieKierowcow({ kierowcy = [], docs = [], vehicle
     <div>
       <div className="flex flex-wrap items-center gap-3 mb-4">
         <h1 className="text-xl font-bold flex-1" style={{ color: KOLOR.granat }}>Granice i delegowanie</h1>
-        {raport?.miesiace?.length > 1 && (
+        {miesiace.length > 0 && (
           <label className="text-xs text-gray-600">Miesiąc
-            <select value={miesiac} onChange={e => setMiesiac(e.target.value)} className="block mt-1 px-3 py-2 rounded-lg text-sm bg-white border border-gray-200">
-              {raport.miesiace.map(m => <option key={m} value={m}>{nazwaMiesiaca(m)}</option>)}
+            <select value={miesiac} onChange={e => setWybrany(e.target.value)} className="block mt-1 px-3 py-2 rounded-lg text-sm bg-white border border-gray-200">
+              {miesiace.map(m => <option key={m} value={m}>{nazwaMiesiaca(m)}</option>)}
             </select>
           </label>
         )}
-        <label className="self-end px-4 py-2 rounded-lg text-sm font-semibold text-white cursor-pointer" style={{ background: KOLOR.granat }}>
-          {raport ? "Wgraj inny raport" : "Wgraj raport przekroczeń granic (CSV)"}
-          <input type="file" accept=".csv,text/csv" className="hidden" onChange={wgraj} />
+        <label className="self-end px-4 py-2 rounded-lg text-sm font-semibold text-white" style={{ background: KOLOR.granat, cursor: stan.wgrywam ? "wait" : "pointer", opacity: stan.wgrywam ? 0.7 : 1 }}>
+          {stan.wgrywam ? "Zapisuję…" : miesiace.length ? "Wgraj kolejny raport (CSV)" : "Wgraj raport przekroczeń granic (CSV)"}
+          <input type="file" accept=".csv,text/csv" className="hidden" disabled={stan.wgrywam} onChange={wgraj} />
         </label>
       </div>
 
@@ -108,11 +123,12 @@ export default function DelegowanieKierowcow({ kierowcy = [], docs = [], vehicle
         <b>To szacunek do rozmowy, nie rozliczenie płacowe.</b> Kraj = pobyt auta z raportu granic. Godziny = jazda i inna praca z karty kierowcy.
         Rodzaj przewozu = z załadunków i rozładunków we frachtach (godziny planowane). Delegowanie to kabotaż i przewóz między krajami innymi niż Polska;
         kurs z Polski, do Polski i tranzyt są wyłączone. Stawki krajów pochodzą z opracowań branżowych i wymagają potwierdzenia.
-        Raport granic nie jest zapisywany — po zamknięciu karty trzeba go wgrać ponownie.
+        {onZapisz ? "Wgrany raport zostaje w bazie; kolejny plik zastępuje w danym miesiącu tylko auta, które zawiera." : "Raport nie jest zapisywany — po zamknięciu karty trzeba go wgrać ponownie."}
       </div>
 
+      {stan.info && <p className="mb-4 text-sm rounded-lg px-3 py-2 border" style={{ background: "#eff6ff", borderColor: "#bfdbfe", color: "#1e3a8a" }}>{stan.info}</p>}
       {!raport && <div className={`${KARTA} p-8 text-sm text-gray-600`}>Wgraj raport „przekroczenia granic” z widziszwszystko (plik CSV z kolumnami: Pojazd, Data, Wyjazd z, Przyjazd do).</div>}
-      {raport?.bledy?.length > 0 && <div role="alert" className="mb-4 text-sm text-red-800 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{raport.bledy.slice(0, 5).map((b, i) => <div key={i}>{b}</div>)}{raport.bledy.length > 5 && <div>…i jeszcze {raport.bledy.length - 5}.</div>}</div>}
+      {stan.bledy.length > 0 && <div role="alert" className="mb-4 text-sm text-red-800 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{stan.bledy.slice(0, 5).map((b, i) => <div key={i}>{b}</div>)}{stan.bledy.length > 5 && <div>…i jeszcze {stan.bledy.length - 5}.</div>}</div>}
       {raport && miesiac && !lista && <div className={`${KARTA} p-8 text-sm text-gray-600`} role="status">Liczę godziny z kart kierowców za {nazwaMiesiaca(miesiac)}…</div>}
 
       {lista && (
@@ -120,7 +136,7 @@ export default function DelegowanieKierowcow({ kierowcy = [], docs = [], vehicle
           <div className={`${KARTA} mb-4`}>
             <header className="px-5 py-3" style={NAGLOWEK}>
               <h2 className="text-sm font-bold text-white">Flota — {nazwaMiesiaca(miesiac)}</h2>
-              <p className="text-xs mt-0.5" style={{ color: "#dfe1f7" }}>Plik: {raport.nazwa} · przekroczeń granic: {raport.przekroczenia.length} · kurs: {kursEur > 0 ? `${String(kursEur).replace(".", ",")} zł za 1 €${kursData ? ` (NBP ${kursData})` : ""}` : "brak kursu"}</p>
+              <p className="text-xs mt-0.5" style={{ color: "#dfe1f7" }}>{raport.nazwa ? `Plik: ${raport.nazwa} · ` : ""}przekroczeń granic: {raport.przekroczenia.length} · kurs: {kursEur > 0 ? `${String(kursEur).replace(".", ",")} zł za 1 €${kursData ? ` (NBP ${kursData})` : ""}` : "brak kursu"}</p>
             </header>
             <div className="p-5 grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
               <div><div className="text-xs text-gray-500">Godziny delegowania</div><div className="text-lg font-bold" style={{ color: KOLOR.granat }}>{hm(flota.deleg)}</div></div>
