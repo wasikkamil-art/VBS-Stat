@@ -30,7 +30,8 @@ const hmDnia = (min) => (min > 0 ? fmtHM(min) : "—");
 
 function FormularzWyplaty({ wiersz, umowy, wyplata, onZapisz, onAnuluj }) {
   const [f, setF] = useState({ gotowosc: typeof wyplata?.gotowoscMin === "number" ? fmtHM(wyplata.gotowoscMin) : "", brutto: naPole(wyplata?.brutto), skladki: naPole(wyplata?.skladki), netto: naPole(wyplata?.netto), faktura: naPole(wyplata?.faktura), umowaId: wiersz.umowa?.id || "", uwagi: wyplata?.uwagi || "",
-    rachunekUrl: wyplata?.rachunekUrl || "", rachunekPath: wyplata?.rachunekPath || "", rachunekNazwa: wyplata?.rachunekNazwa || "" });
+    rachunekUrl: wyplata?.rachunekUrl || "", rachunekPath: wyplata?.rachunekPath || "", rachunekNazwa: wyplata?.rachunekNazwa || "",
+    przelewUrl: wyplata?.przelewUrl || "", przelewPath: wyplata?.przelewPath || "", przelewNazwa: wyplata?.przelewNazwa || "" });
   const [zapis, setZapis] = useState(false);
   const [blad, setBlad] = useState("");
   const ustaw = (pole) => (e) => setF(p => ({ ...p, [pole]: e.target.value }));
@@ -116,6 +117,7 @@ const MALE = "w-20 px-2 py-1 rounded-md text-sm text-right tabular-nums bg-white
 const szkicZWyplaty = (wyplata) => ({
   gotowosc: typeof wyplata?.gotowoscMin === "number" ? fmtHM(wyplata.gotowoscMin) : "", brutto: naPole(wyplata?.brutto), skladki: naPole(wyplata?.skladki), netto: naPole(wyplata?.netto),
   rachunekUrl: wyplata?.rachunekUrl || "", rachunekPath: wyplata?.rachunekPath || "", rachunekNazwa: wyplata?.rachunekNazwa || "",
+  przelewUrl: wyplata?.przelewUrl || "", przelewPath: wyplata?.przelewPath || "", przelewNazwa: wyplata?.przelewNazwa || "",
 });
 
 /**
@@ -156,6 +158,8 @@ function WierszZlecenia({ w, miesiac, drukowany, onDruk, onZapisz, onRachunek, s
   const imie = nazwaKierowcy(w.k);
   const edycja = !!w.umowa;
   const url = f.rachunekUrl ? (safeHref ? safeHref(f.rachunekUrl) : f.rachunekUrl) : "";
+  // Potwierdzenie przelewu — wgrywane z karty kierowcy („Wgraj dokument”), tu tylko do otwarcia.
+  const urlPrzelewu = f.przelewUrl ? (safeHref ? safeHref(f.przelewUrl) : f.przelewUrl) : "";
   return (
     <tbody className="border-t border-gray-100">
       <tr>
@@ -179,6 +183,7 @@ function WierszZlecenia({ w, miesiac, drukowany, onDruk, onZapisz, onRachunek, s
         <td className={NUM} style={edycja ? undefined : NAD_POLEM}>{edycja ? <input type="text" inputMode="decimal" value={f.netto} onChange={ustaw("netto")} onKeyDown={enter} className={MALE} autoComplete="off" aria-label={`Netto do wypłaty: ${imie}`} /> : fmtKwota(w.netto)}</td>
         <td className={TD}>
           {url && <a href={url} target="_blank" rel="noopener noreferrer" className="text-xs font-semibold text-[#2e3192] underline underline-offset-2 mr-2" title={f.rachunekNazwa}>otwórz</a>}
+          {urlPrzelewu && <a href={urlPrzelewu} target="_blank" rel="noopener noreferrer" className="text-xs font-semibold text-[#166534] underline underline-offset-2 mr-2 whitespace-nowrap" title={`Potwierdzenie przelewu: ${f.przelewNazwa}`}>✓ przelew</a>}
           {edycja && onRachunek && (
             <label className="text-xs font-semibold text-gray-800 underline underline-offset-2" style={{ cursor: stan.czytam ? "wait" : "pointer" }}>
               {stan.czytam ? "AI czyta…" : url ? "zmień" : "wgraj rachunek"}

@@ -613,11 +613,11 @@ function FormularzNowegoSkanu({ k, rodzaj, dane, nazwaPliku, onZapisz, onAnuluj 
     <form onSubmit={zapisz}>
       <PolaOdczytu propozycja={propozycja} w={w} setW={setW} />
       {zaMiesiac && (
-        <label className="block text-xs text-gray-600 mt-3">{doWyplat ? "Za miesiąc — do wypłaty za ten miesiąc trafi rachunek" : "Za miesiąc — po nim dokument układa się na liście"}
+        <label className="block text-xs text-gray-600 mt-3">{doWyplat ? "Za miesiąc — plik trafi do wypłaty za ten miesiąc" : "Za miesiąc — po nim dokument układa się na liście"}
           <input type="month" required={doWyplat} value={okres} onChange={(e) => setOkres(e.target.value)} className={POLE} style={{ ...BIALE, maxWidth: 220 }} />
         </label>
       )}
-      {doWyplat && <p className="text-sm text-gray-800 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 mt-3">Rachunek nie zostaje w skanach — plik trafi do zakładki <b>Wypłaty</b>, do wiersza tego kierowcy za wybrany miesiąc. Kwoty wpisujesz i zatwierdzasz tam.</p>}
+      {doWyplat && <p className="text-sm text-gray-800 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 mt-3">{rodzaj === "przelew" ? "Potwierdzenie przelewu" : "Rachunek"} nie zostaje w skanach — plik trafi do zakładki <b>Wypłaty i czas pracy</b>, do wiersza tego kierowcy za wybrany miesiąc{rodzaj === "przelew" ? ", jako potwierdzenie wypłaty." : ". Kwoty wpisujesz i zatwierdzasz tam."}</p>}
       <div className="flex justify-end gap-2 mt-4">
         <button type="button" onClick={onAnuluj} className="px-3 py-1.5 rounded-lg text-sm font-medium text-gray-700 bg-gray-200">Nie zapisuj</button>
         <button type="submit" disabled={zapis} className="px-4 py-1.5 rounded-lg text-sm font-semibold text-white disabled:opacity-60" style={CIEMNY}>{zapis ? "Zapisuję…" : doWyplat ? "Zapisz przy wypłacie" : "Zapisz dokument"}</button>

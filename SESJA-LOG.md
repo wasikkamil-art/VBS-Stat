@@ -9330,4 +9330,9 @@ lista skanów w atrapie; lint 0 błędów, build zielony.
 (ścieżka pisze do bazy, w atrapie nie istnieje) i wygląd na telefonie.
 **Zauważone:** kod 95 AI odczytało raz jako 01.10.2029 (dobrze), raz jako 10.01.2029 (zamieniony dzień z miesiącem) —
 okno zatwierdzania pokazuje datę do sprawdzenia, ale to trzeba czytać uważnie.
-**Otwarte:** przelewy zostają w skanach (grupa „Rozliczenia”) — user mówił tylko o rachunkach.
+**Przelewy (decyzja usera tego samego dnia):** „do wypłat jako potwierdzenie w panelu Wypłaty i czas pracy”.
+Potwierdzenie przelewu z karty kierowcy idzie do `kierowcyWyplaty` (pola `przelewUrl/Path/Nazwa`, wspólna funkcja
+`plikDoWyplaty`), w wierszu wypłaty widać link „✓ przelew”. `daneWyplaty` przenosi te pola przez każdy zapis.
+Ograniczenia: jeden plik przelewu na kierowcę i miesiąc (drugi zastępuje pierwszy, po pytaniu); link widać
+w wierszach zleceń — w wierszach „na fakturę” plik się zapisuje, ale linku jeszcze nie ma; przelewu nie da się
+wgrać ani usunąć z samej zakładki Wypłaty. Sprawdzone tylko w atrapie (link w wierszu), zapis — nigdzie.

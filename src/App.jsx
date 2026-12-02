@@ -2593,37 +2593,40 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
   };
   // Nowy skan z okna „Wgraj dokument”: plik idzie do Storage dopiero TERAZ, po zatwierdzeniu przez admina
   // (rozpoznanie robi się na pliku tymczasowym). `wybor` = rodzaj, opis i zatwierdzone terminy z okna.
-  // Rachunek wgrany z karty kierowcy (user, 2.12.2026: „rachunki przypisujemy do wypłat, tam są dokładne daty”).
-  // Do wypłaty za wskazany miesiąc idzie SAM PLIK — kwot nie wpisujemy, bo te zatwierdza admin w wierszu wypłaty.
-  const rachunekDoWyplaty = async (k, oryginal, miesiac) => {
-    if (!isAdmin) { showToast("⚠️ Rachunki do wypłat dopisuje tylko administrator"); return false; }
-    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(miesiac || "")) { showToast("⚠️ Wybierz miesiąc, za który jest rachunek"); return false; }
+  // Rachunek i potwierdzenie przelewu wgrane z karty kierowcy (user, 2.12.2026: „rachunki przypisujemy do wypłat,
+  // tam są dokładne daty”; przelewy „do wypłat jako potwierdzenie”). Do wypłaty za wskazany miesiąc idzie SAM PLIK —
+  // kwot nie wpisujemy, bo te zatwierdza admin w wierszu wypłaty. `co`: "rachunek" | "przelew" = przedrostek pól.
+  const plikDoWyplaty = async (k, oryginal, miesiac, co) => {
+    const nazwa = co === "przelew" ? "potwierdzenie przelewu" : "rachunek";
+    if (!isAdmin) { showToast("⚠️ Dokumenty do wypłat dopisuje tylko administrator"); return false; }
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(miesiac || "")) { showToast(`⚠️ Wybierz miesiąc, którego dotyczy ${nazwa}`); return false; }
     const id = idWyplaty(k.id, miesiac);
     const jest = wyplatyKierowcow.find(w => w.id === id);
-    if (jest?.rachunekPath && !window.confirm(`Przy wypłacie za ${nazwaMiesiaca(miesiac)} (${nazwaKierowcy(k)}) jest już rachunek „${jest.rachunekNazwa || "plik"}”.\n\nZastąpić go tym plikiem? Kwoty wpisane w wypłacie zostają bez zmian.`)) return false;
+    const stary = jest?.[`${co}Path`] || "";
+    if (stary && !window.confirm(`Przy wypłacie za ${nazwaMiesiaca(miesiac)} (${nazwaKierowcy(k)}) jest już ${nazwa} „${jest[`${co}Nazwa`] || "plik"}”.\n\nZastąpić tym plikiem? Kwoty wpisane w wypłacie zostają bez zmian.`)) return false;
     try {
       const plik = await przygotujPlikPojazdu(oryginal);
-      if (!/\.(pdf|jpe?g|png|webp)$/i.test(plik.name)) throw new Error("rachunek wgraj jako PDF albo zdjęcie (JPG, PNG, WEBP, HEIC)");
+      if (!/\.(pdf|jpe?g|png|webp)$/i.test(plik.name)) throw new Error("wgraj PDF albo zdjęcie (JPG, PNG, WEBP, HEIC)");
       const ext = (plik.name.split(".").pop() || "pdf").toLowerCase().replace(/[^a-z0-9]/g, "");
-      const rachunekPath = `kierowcyDocs/${k.id}/rachunek_${miesiac}_${uid()}.${ext}`;
-      const r = storageRef(storage, rachunekPath);
+      const sciezka = `kierowcyDocs/${k.id}/${co}_${miesiac}_${uid()}.${ext}`;
+      const r = storageRef(storage, sciezka);
       await uploadBytes(r, plik, { contentType: plik.type || undefined });
-      const rachunekUrl = await getDownloadURL(r);
+      const url = await getDownloadURL(r);
       const puste = jest ? {} : { gotowoscMin: "", brutto: "", skladki: "", netto: "", faktura: "", umowaId: "", uwagi: "" };
-      await setDoc(doc(db, "kierowcyWyplaty", id), { kierowcaId: k.id, miesiac, ...puste, rachunekUrl, rachunekPath, rachunekNazwa: oryginal.name, updatedAt: new Date().toISOString(), updatedBy: user?.email || "" }, { merge: true });
-      if (jest?.rachunekPath) deleteObject(storageRef(storage, jest.rachunekPath)).catch(e => console.warn("wypłaty: stary rachunek został w Storage", e));
-      logAction("add", "kierowcyWyplaty", { action: "rachunek-z-karty-kierowcy", id, kierowca: nazwaKierowcy(k), miesiac });
-      showToast(`✅ Rachunek zapisany przy wypłacie za ${nazwaMiesiaca(miesiac)} — kwoty uzupełnij w Wypłatach`);
+      await setDoc(doc(db, "kierowcyWyplaty", id), { kierowcaId: k.id, miesiac, ...puste, [`${co}Url`]: url, [`${co}Path`]: sciezka, [`${co}Nazwa`]: oryginal.name, updatedAt: new Date().toISOString(), updatedBy: user?.email || "" }, { merge: true });
+      if (stary) deleteObject(storageRef(storage, stary)).catch(e => console.warn("wypłaty: stary plik został w Storage", e));
+      logAction("add", "kierowcyWyplaty", { action: `${co}-z-karty-kierowcy`, id, kierowca: nazwaKierowcy(k), miesiac });
+      showToast(co === "przelew" ? `✅ Potwierdzenie przelewu zapisane przy wypłacie za ${nazwaMiesiaca(miesiac)}` : `✅ Rachunek zapisany przy wypłacie za ${nazwaMiesiaca(miesiac)} — kwoty uzupełnij w Wypłatach`);
       return true;
     } catch (e) {
-      console.error("rachunekDoWyplaty", e);
-      showToast(`⚠️ Rachunek się nie zapisał: ${e?.message || e}`);
+      console.error("plikDoWyplaty", e);
+      showToast(`⚠️ Nie zapisano (${nazwa}): ${e?.message || e}`);
       return false;
     }
   };
 
   const zapiszNowySkanKierowcy = async (k, oryginal, wybor) => {
-    if (wybor.kind === "rachunek") return rachunekDoWyplaty(k, oryginal, wybor.okres);
+    if (DOKUMENT[wybor.kind]?.doWyplat) return plikDoWyplaty(k, oryginal, wybor.okres, wybor.kind);
     try {
       const { id, pola } = await wgrajPlikKierowcy(k, oryginal);
       const teraz = new Date().toISOString();

@@ -41,10 +41,11 @@ export const RODZAJ_INNE = { id: "inne", label: "Inny dokument", grupa: "Inne", 
 export const DOKUMENTY_BEZ_TERMINU = [
   { id: "rozwiazanie", label: "Rozwiązanie umowy", grupa: "Umowa i ZUS", bezTerminu: true },
   { id: "zus", label: "ZUS — zgłoszenie", grupa: "Umowa i ZUS", bezTerminu: true },
-  // Rachunek NIE zostaje w skanach (user, 2.12.2026: „rachunki przypisujemy do wypłat, tam są dokładne daty”) —
-  // plik trafia do wypłaty za wskazany miesiąc (`doWyplat`).
+  // Rachunek i potwierdzenie przelewu NIE zostają w skanach (user, 2.12.2026: „rachunki przypisujemy do wypłat,
+  // tam są dokładne daty”; przelewy „do wypłat jako potwierdzenie”) — plik trafia do wypłaty za wskazany miesiąc.
+  // Identyfikator rodzaju = przedrostek pól w `kierowcyWyplaty` (rachunekUrl / przelewUrl).
   { id: "rachunek", label: "Rachunek (do wypłat)", grupa: "Rozliczenia", bezTerminu: true, okres: true, doWyplat: true },
-  { id: "przelew", label: "Przelew", grupa: "Rozliczenia", bezTerminu: true, okres: true },
+  { id: "przelew", label: "Przelew — potwierdzenie (do wypłat)", grupa: "Rozliczenia", bezTerminu: true, okres: true, doWyplat: true },
 ];
 // Rodzaje do wyboru przy skanie (bez terminów, które nie mają własnego dokumentu).
 export const RODZAJE_SKANOW = [...DOKUMENTY_KIEROWCY.filter(r => !r.bezSkanu), ...DOKUMENTY_BEZ_TERMINU, RODZAJ_INNE];

@@ -62,10 +62,12 @@ export const bruttoZGodzin = (minuty, stawka) => Math.round((minuty / 60) * staw
 export function daneWyplaty(f) {
   return { gotowoscMin: godzinyNaMinuty(f.gotowosc), brutto: kwota(f.brutto), skladki: kwota(f.skladki), netto: kwota(f.netto), faktura: kwota(f.faktura), umowaId: String(f.umowaId || ""), uwagi: String(f.uwagi ?? "").trim(),
     // Rachunek do umowy (plik w Storage `kierowcyDocs/{kierowcaId}/rachunek_…`) — przechodzi przez każdy zapis bez zmian.
-    rachunekUrl: String(f.rachunekUrl || ""), rachunekPath: String(f.rachunekPath || ""), rachunekNazwa: String(f.rachunekNazwa || "") };
+    rachunekUrl: String(f.rachunekUrl || ""), rachunekPath: String(f.rachunekPath || ""), rachunekNazwa: String(f.rachunekNazwa || ""),
+    // Potwierdzenie przelewu (user, 2.12.2026: „do wypłat jako potwierdzenie”) — tak samo: plik przechodzi przez każdy zapis.
+    przelewUrl: String(f.przelewUrl || ""), przelewPath: String(f.przelewPath || ""), przelewNazwa: String(f.przelewNazwa || "") };
 }
 /** Czy formularz jest pusty (zapis pustego usuwa wpis wypłaty). */
-export const pustaWyplata = (d) => [d.gotowoscMin, d.brutto, d.skladki, d.netto, d.faktura].every(x => x === "" || x == null) && !d.uwagi && !d.rachunekPath;
+export const pustaWyplata = (d) => [d.gotowoscMin, d.brutto, d.skladki, d.netto, d.faktura].every(x => x === "" || x == null) && !d.uwagi && !d.rachunekPath && !d.przelewPath;
 
 // ── Rachunek do umowy zlecenia czytany przez AI (user, 1.12.2026: „wgraj rachunek też”) ──
 export const PROMPT_RACHUNKU = `To skan lub zdjęcie RACHUNKU do umowy zlecenia (zleceniobiorca: kierowca). Przepisz z niego dane.
@@ -201,7 +203,7 @@ export function wierszZestawienia({ k, umowa, karta, wyplata }) {
     jazda: karta?.drive ?? null, inna: karta?.work ?? null, dyspozycyjnosc: karta?.avail ?? null, kartaMin,
     gotowoscMin, lacznieMin, brutto, skladki: typeof w.skladki === "number" ? w.skladki : null, netto: typeof w.netto === "number" ? w.netto : null,
     faktura: typeof w.faktura === "number" ? w.faktura : null, uwagi: w.uwagi || "",
-    rachunekUrl: w.rachunekUrl || "", rachunekNazwa: w.rachunekNazwa || "",
+    rachunekUrl: w.rachunekUrl || "", rachunekNazwa: w.rachunekNazwa || "", przelewUrl: w.przelewUrl || "", przelewNazwa: w.przelewNazwa || "",
     // „nie świadczył usług” — jak we wzorze: jest umowa, a w miesiącu nie ma ani godzin z karty, ani wypłaty.
     bezUslug: !!umowa && !naFakture && !naEtacie && brutto == null && kartaMin === 0,
     zGodzin, skorygowano, bruttoWyliczone, bruttoReczne, gotowoscWpisana,
