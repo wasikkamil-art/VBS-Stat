@@ -9350,3 +9350,12 @@ User po wgraniu folderu Lukashchuka: „jak są takie same umowy, to trzeba je n
 - Zauważone: umowa od 01.01.2026 ma koniec 31.12.2026, choć jest rozwiązanie z 23.11.2026 — w panelu dwie umowy
   nakładają się od 27.11. Daty końca nie zmieniałem.
 **NIE sprawdzone:** nadpisywanie po zalogowaniu (tylko test logiki dopasowania, lint, build).
+
+### cd. 3 — usunięte 3 dublety u Lukashchuka (na „Tak, usuń” usera)
+
+Skrypt `fix_dublety_lukashchuk.mjs` (gitignored): najpierw na sucho — każda para identyczna (rodzaj, daty / numer),
+żadna wypłata nie odwołuje się do usuwanych umów. Usunięte starsze wpisy `kierowcyDocs` razem z plikami
+(wersja ze znakiem i oryginał): umowa od 01.01.2026 (wgrana 2.12 09:41), umowa od 27.11.2026 (z 30.11),
+kod 95 (z 30.11, `IMG_0892.pdf`). Kopia wpisów: `backup_kierowcyDocs_dublety_1796207642897.json` (same wpisy —
+plików ze Storage nie da się odtworzyć z kopii, ale identyczne pliki zostały przy nowszych wpisach).
+Trzy wpisy w `auditLog`. Odczyt po usunięciu: 10 dokumentów, po jednym każdego rodzaju + 2 różne umowy.
