@@ -9282,3 +9282,28 @@ User: odpowiedzi prawne pisało Gemini, kancelarii nie będzie; forma tylko zlec
 - Otwarte: zapis raportów w bazie (nowa kolekcja + reguła — po zgodzie usera), raporty za X i XI, potwierdzenie stawek krajów w źródłach urzędowych, dodatki układowe, co dalej z „gotowością” w zestawieniu wynagrodzeń.
 - cd.11: user — „1. zgoda (zapis raportów w bazie) 2. chcę 3 miesiące 3. szukaj stawek 4. moduł na razie osobny, poglądowy”. Nowa kolekcja `przekroczeniaGranic/{RRRR-MM}` (reguła: tylko admin, **wdrożona** 1.12 `firebase deploy --only firestore:rules`). Wgrany plik zastępuje w miesiącu tylko swoje auta (`scalRaport`). Wrzesień 2026 z pliku usera **zapisany w bazie skryptem** (74 przekroczenia, 4 auta) — moduł po wejściu od razu pokaże wrzesień. Październik i listopad: user musi pobrać raporty z widziszwszystko i wgrać w module. Wypłat nie ruszam (pkt 4). Sprawdzone: test, lint, build, atrapa; zapisu z przeglądarki na produkcji nikt nie próbował.
 - cd.12: stawki i zasady potwierdzone w źródłach urzędowych Niemiec (Zoll, ustawy, BAG), Francji (service-public, Légifrance, ministerstwo transportu) i w Q&A Komisji — `WIEDZA-DELEGOWANIE-KIEROWCOW.md` §15–16. Moduł: stawki zmienne w czasie (FR 12,02 / 12,31 / **12,51 od 1.12.2026**; DE 13,90 / 14,60 od 2027). Ważne ustalenie: wg Q&A Komisji zgłoszenie IMI jest oświadczeniem przewoźnika o istnieniu stosunku pracy. Nierozstrzygnięte urzędowo: kwalifikacja polskiej umowy zlecenia w DE i FR.
+
+---
+
+## 2026-12-02 — Panel kierowców: rodzaj dokumentu „A1”
+
+User: „chcę wgrać A1, które jest bardzo ważne, a nie ma go na liście, a musi być zaznaczony jako A1”.
+(30.11 A1 było świadomie poza zakresem panelu — ta decyzja jest od dziś nieaktualna.)
+
+- `src/utils/kierowcy.js` — nowy pilnowany dokument `a1` („A1 — zaświadczenie ZUS (praca za granicą)”,
+  grupa „Praca za granicą”), wymagany u KAŻDEGO kierowcy, nie tylko cudzoziemca. Kierowca bez wpisanej
+  daty ma w panelu „brak daty” (do maila brak daty nie idzie — jak przy innych dokumentach).
+- `src/utils/odczytKierowcy.js` — AI rozpoznaje A1 i czyta termin z pola 2.3 „Data zakończenia”.
+- `functions/lib/terminyFloty.js` — kopia listy do maila „Terminy kierowców” (funkcja `terminyFlotyMail`).
+- `src/utils/listyKierowcy.js` — pozycja A1 we wzorcu listy przyjęcia (tylko nowe listy; istniejących nie ruszałem).
+- `src/App.jsx` — wspólny `jsonZOdpowiedzi`: gdy AI dopisze zdanie przed JSON-em, bierzemy sam obiekt
+  (wyszło w teście na formularzu ZUS ZUA — wcześniej taki odczyt kończyłby się błędem).
+
+**Sprawdzone:** odczyt promptem z repo na 8 prawdziwych dokumentach jednego kierowcy (A1 → rodzaj `a1`,
+termin 31.12.2026, numer ZUS; kod 95, świadectwo kierowcy, oświadczenie — poprawnie); układ w atrapie
+`podglad/kierowcy`; lint 0 błędów, build zielony.
+**NIE sprawdzone:** wgranie A1 po zalogowaniu na produkcji; mail z terminem A1 (pójdzie dopiero w pon/czw 7:00).
+
+**Otwarte (czeka na usera):** nazewnictwo dokumentów kierowcy — propozycja pokazana w czacie.
+Zauważone przy okazji, nie ruszane: rozwiązanie umowy AI rozpoznaje jako „umowa” (zaproponuje nową umowę);
+rachunki, potwierdzenia przelewów i ZUS ZUA trafiają do „Inny dokument”.

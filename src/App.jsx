@@ -1937,6 +1937,12 @@ function App({ user, role, appUsers = [], allowedTabs = null }) {
   };
   // AI czyta dowód rejestracyjny. Plik idzie URL-em ze Storage (limit body funkcji Vercela).
   // Niczego nie zapisuje — wynik trafia do okna, w którym user zatwierdza pole po polu.
+  // AI bywa, że przed JSON-em dopisze zdanie komentarza (2.12.2026: formularz ZUS ZUA) — bierzemy sam obiekt / tablicę.
+  const jsonZOdpowiedzi = (text) => {
+    const czysty = String(text || "").replace(/```json|```/g, "").trim();
+    const start = czysty.search(/[{[]/), koniec = Math.max(czysty.lastIndexOf("}"), czysty.lastIndexOf("]"));
+    return JSON.parse(start >= 0 && koniec > start ? czysty.slice(start, koniec + 1) : czysty);
+  };
   const zapytajODokument = async (d, prompt, maxTokens = 900) => {
     const czyDokument = /pdf/i.test(d.fileType || "") || /\.pdf$/i.test(d.fileName || d.storagePath || "");
     const resp = await callClaude({
@@ -1949,7 +1955,7 @@ function App({ user, role, appUsers = [], allowedTabs = null }) {
     if (!resp.ok) throw new Error(`skaner AI odpowiedział błędem ${resp.status}`);
     const data = await resp.json();
     const text = data.content?.find(b => b.type === "text")?.text || "";
-    return JSON.parse(text.replace(/```json|```/g, "").trim());
+    return jsonZOdpowiedzi(text);
   };
   // Dowód ma własny, szczegółowy odczyt (dane auta); każdy inny dokument — numer, datę i ważność.
   const odczytajDowod = (d) => zapytajODokument(d, d.kind === "dowod" ? PROMPT_DOWOD : promptDokumentu(d.rodzajOpis || d.kind));
@@ -2221,7 +2227,7 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
       });
       const data = await resp.json();
       const text = data.content?.find(b => b.type === "text")?.text || "";
-      return JSON.parse(text.replace(/```json|```/g, "").trim());
+      return jsonZOdpowiedzi(text);
     },
     naEur: (kwota, waluta, data) => toEurNbp(kwota, waluta, data),
   }), [emailUzytkownika]);
@@ -2735,7 +2741,7 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
       if (!resp.ok) throw new Error(`skaner AI odpowiedział błędem ${resp.status}`);
       const data = await resp.json();
       const text = data.content?.find(b => b.type === "text")?.text || "";
-      return JSON.parse(text.replace(/```json|```/g, "").trim());
+      return jsonZOdpowiedzi(text);
     } finally {
       for (const r of tymczasowe) { try { await deleteObject(r); } catch (e) { console.warn("kierowcyDocs: plik tymczasowy został w Storage", e); } }
     }

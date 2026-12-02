@@ -47,6 +47,11 @@ KONTROLA: "waznyDo", "kategoriaDo" i "kod95Do" muszą być PÓŹNIEJSZE niż "da
 - waznyDo: data następnego badania albo data, do której orzeczenie jest ważne. dataWydania: data wydania orzeczenia.`,
   psychotesty: `To orzeczenie psychologiczne kierowcy (psychotesty).
 - waznyDo: data następnego badania albo data, do której orzeczenie jest ważne. dataWydania: data wydania orzeczenia.`,
+  a1: `To zaświadczenie A1 wydane przez ZUS (formularz Komisji Europejskiej z dużym „A1” i flagą UE w nagłówku: „Zaświadczenie o ustawodawstwie dotyczącym zabezpieczenia społecznego mającym zastosowanie do osoby uprawnionej”).
+- waznyDo: pole 2.3 „Data zakończenia”. NIE myl z polem 2.2 „Data rozpoczęcia” ani z datą urodzenia (pole 1.5).
+- dataWydania: data wystawienia zaświadczenia przez ZUS (zwykle na ostatniej stronie, przy pieczęci / podpisie instytucji); gdy jej nie widać — null. Pole 2.2 to początek okresu, a NIE data wydania.
+- numer: znak zaświadczenia, jeśli jest (np. w stopce „ZUS/DP-A/…”); numer PESEL z pola 1.1 to NIE jest numer dokumentu.
+- Uwaga: „A1” bywa też kategorią prawa jazdy — to nie ten dokument.`,
   paszport: `To paszport (strona z danymi osobowymi).
 - waznyDo: data ważności paszportu (Date of expiry). dataWydania: data wydania (Date of issue). numer: numer paszportu.
 - imię i nazwisko przepisz w wersji łacińskiej (jak w strefie MRZ albo w wierszu po angielsku).`,
@@ -210,6 +215,7 @@ const OPIS_RODZAJOW = `Rodzaje (pole "rodzaj" — dokładnie jedna z wartości):
 - "kartaKierowcy" — karta kierowcy do tachografu
 - "badania" — orzeczenie lekarskie kierowcy
 - "psychotesty" — orzeczenie psychologiczne kierowcy
+- "a1" — zaświadczenie A1 z ZUS (ustawodawstwo dot. zabezpieczenia społecznego przy pracy za granicą; formularz UE z nagłówkiem „A1”)
 - "paszport" — paszport
 - "pobyt" — karta pobytu, wiza albo decyzja o pobycie
 - "oswiadczenie" — oświadczenie o powierzeniu pracy cudzoziemcowi albo zezwolenie na pracę

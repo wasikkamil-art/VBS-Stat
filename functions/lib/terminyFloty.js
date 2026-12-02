@@ -44,7 +44,7 @@ const ile = (dni) => dni < 0 ? `${-dni} ${-dni === 1 ? "dzień" : "dni"} po term
 // do paczki funkcji). Dodajesz pilnowany dokument w panelu → dodaj go też tutaj.
 const DOKUMENTY_KIEROWCY = {
   prawoJazdy: "Prawo jazdy", kategoriaC: "Prawo jazdy — kategoria C/CE", kod95: "Karta kwalifikacji kierowcy (kod 95)", kartaKierowcy: "Karta kierowcy (tachograf)",
-  badania: "Badania lekarskie", psychotesty: "Psychotesty", paszport: "Paszport",
+  badania: "Badania lekarskie", psychotesty: "Psychotesty", a1: "A1 — zaświadczenie ZUS (praca za granicą)", paszport: "Paszport",
   pobyt: "Dokument pobytowy (wiza / karta pobytu)", oswiadczenie: "Oświadczenie o powierzeniu pracy", swiadectwo: "Świadectwo kierowcy",
 };
 const nazwaKierowcy = (k) => `${k.imie || ""} ${k.nazwisko || ""}`.trim() || k.email || "kierowca";

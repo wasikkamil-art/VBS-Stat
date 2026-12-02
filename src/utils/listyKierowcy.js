@@ -24,6 +24,7 @@ export const WZORZEC_PRZYJECIA = [
   P("Dokumenty kierowcy", "Karta kierowcy do tachografu — skan, numer i termin w kartotece"),
   P("Dokumenty kierowcy", "Orzeczenie lekarskie — skan, termin wpisany"),
   P("Dokumenty kierowcy", "Orzeczenie psychologiczne — skan, termin wpisany"),
+  P("Dokumenty kierowcy", "A1 — zaświadczenie ZUS na pracę za granicą: skan, termin wpisany"),
   P("Dokumenty kierowcy", "Paszport — skan, termin wpisany", true),
   P("Dokumenty kierowcy", "Dokument pobytowy (wiza / karta pobytu) — skan, termin wpisany", true),
   P("Dokumenty kierowcy", "Oświadczenie o powierzeniu pracy albo zezwolenie na pracę — skan, termin wpisany", true),

@@ -25,6 +25,9 @@ export const DOKUMENTY_KIEROWCY = [
   { id: "kartaKierowcy", label: "Karta kierowcy (tachograf)", grupa: "Uprawnienia" },
   { id: "badania", label: "Badania lekarskie", grupa: "Badania" },
   { id: "psychotesty", label: "Psychotesty", grupa: "Badania" },
+  // A1 (user, 2.12.2026: „A1 jest bardzo ważne… musi być zaznaczony jako A1”). Dotyczy każdego kierowcy
+  // jeżdżącego za granicę, nie tylko cudzoziemca — dlatego bez znacznika `cudzoziemiec`.
+  { id: "a1", label: "A1 — zaświadczenie ZUS (praca za granicą)", grupa: "Praca za granicą" },
   { id: "paszport", label: "Paszport", grupa: "Cudzoziemiec", cudzoziemiec: true },
   { id: "pobyt", label: "Dokument pobytowy (wiza / karta pobytu)", grupa: "Cudzoziemiec", cudzoziemiec: true },
   { id: "oswiadczenie", label: "Oświadczenie o powierzeniu pracy", grupa: "Cudzoziemiec", cudzoziemiec: true },
