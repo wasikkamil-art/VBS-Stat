@@ -67,7 +67,18 @@ export function daneWyplaty(f) {
     przelewUrl: String(f.przelewUrl || ""), przelewPath: String(f.przelewPath || ""), przelewNazwa: String(f.przelewNazwa || "") };
 }
 /** Czy formularz jest pusty (zapis pustego usuwa wpis wypłaty). */
-export const pustaWyplata = (d) => [d.gotowoscMin, d.brutto, d.skladki, d.netto, d.faktura].every(x => x === "" || x == null) && !d.uwagi && !d.rachunekPath && !d.przelewPath;
+export const pustaWyplata = (d) => [d.gotowoscMin, d.brutto, d.skladki, d.netto, d.faktura].every(x => x === "" || x == null) && !d.uwagi && !d.rachunekPath && !d.przelewPath && !(d.przelewy || []).length;
+
+/**
+ * Potwierdzenia przelewów przy wypłacie — może być kilka w miesiącu (user, 2.12.2026: Kolabau ma dwa za 10.2026).
+ * Lista `przelewy: [{ url, path, nazwa }]`; pojedyncze pola `przelewUrl/Path/Nazwa` to zapis sprzed listy —
+ * pokazujemy go jako pierwszą pozycję, niczego nie przepisując w bazie.
+ */
+export function przelewyWyplaty(w) {
+  const lista = (Array.isArray(w?.przelewy) ? w.przelewy : []).filter(p => p?.path && p?.url);
+  const stary = w?.przelewPath && w?.przelewUrl && !lista.some(p => p.path === w.przelewPath) ? [{ url: w.przelewUrl, path: w.przelewPath, nazwa: w.przelewNazwa || "" }] : [];
+  return [...stary, ...lista];
+}
 
 // ── Rachunek do umowy zlecenia czytany przez AI (user, 1.12.2026: „wgraj rachunek też”) ──
 export const PROMPT_RACHUNKU = `To skan lub zdjęcie RACHUNKU do umowy zlecenia (zleceniobiorca: kierowca). Przepisz z niego dane.

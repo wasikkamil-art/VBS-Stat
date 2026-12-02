@@ -11,7 +11,7 @@ import { useEffect, useMemo, useState } from "react";
 import { POLE, KOLOR } from "./czesciKarty";
 import { nazwaKierowcy, FORMA_WSPOLPRACY } from "../utils/kierowcy";
 import { raportMiesiaca, zakresZapytania, listaMiesiecy } from "../utils/raportCzasuPracy";
-import {
+import { przelewyWyplaty,
   ZLECENIODAWCA, nazwaMiesiaca, idWyplaty, fmtHM, fmtKwota, daneWyplaty, bladWyplaty, umowyWMiesiacu, umowaDoWyplaty, opisUmowy,
   wierszZestawienia, sumyZestawienia, wspolnaStawka, godzinyNaMinuty, bruttoZGodzin, propozycjaZRachunku,
 } from "../utils/wyplatyKierowcow";
@@ -125,7 +125,7 @@ const szkicZWyplaty = (wyplata) => ({
  * też i wgraj rachunek też”). Pola są szkicem — do bazy idą po „Zapisz” (albo Enter). Łącznie i brutto
  * przeliczają się na żywo ze szkicu. Rachunek: plik + odczyt AI, który tylko PROPONUJE wartości pól.
  */
-function WierszZlecenia({ w, miesiac, drukowany, onDruk, onZapisz, onRachunek, safeHref, wiecej, pod }) {
+function WierszZlecenia({ w, miesiac, drukowany, onDruk, onZapisz, onRachunek, onUsunPrzelew, safeHref, wiecej, pod }) {
   const [f, setF] = useState(() => szkicZWyplaty(w.wyplata));
   const [stan, setStan] = useState({ zapis: false, czytam: false, blad: "", info: [] });
   const ustaw = (pole) => (e) => setF(p => ({ ...p, [pole]: e.target.value }));
@@ -158,8 +158,9 @@ function WierszZlecenia({ w, miesiac, drukowany, onDruk, onZapisz, onRachunek, s
   const imie = nazwaKierowcy(w.k);
   const edycja = !!w.umowa;
   const url = f.rachunekUrl ? (safeHref ? safeHref(f.rachunekUrl) : f.rachunekUrl) : "";
-  // Potwierdzenie przelewu — wgrywane z karty kierowcy („Wgraj dokument”), tu tylko do otwarcia.
-  const urlPrzelewu = f.przelewUrl ? (safeHref ? safeHref(f.przelewUrl) : f.przelewUrl) : "";
+  // Potwierdzenia przelewów — wgrywane z karty kierowcy („Wgraj dokument”), może być kilka w miesiącu.
+  // Bierzemy je z zapisanej wypłaty (nie ze szkicu), więc nowy plik widać od razu.
+  const przelewy = przelewyWyplaty(w.wyplata);
   return (
     <tbody className="border-t border-gray-100">
       <tr>
@@ -183,7 +184,12 @@ function WierszZlecenia({ w, miesiac, drukowany, onDruk, onZapisz, onRachunek, s
         <td className={NUM} style={edycja ? undefined : NAD_POLEM}>{edycja ? <input type="text" inputMode="decimal" value={f.netto} onChange={ustaw("netto")} onKeyDown={enter} className={MALE} autoComplete="off" aria-label={`Netto do wypłaty: ${imie}`} /> : fmtKwota(w.netto)}</td>
         <td className={TD}>
           {url && <a href={url} target="_blank" rel="noopener noreferrer" className="text-xs font-semibold text-[#2e3192] underline underline-offset-2 mr-2" title={f.rachunekNazwa}>otwórz</a>}
-          {urlPrzelewu && <a href={urlPrzelewu} target="_blank" rel="noopener noreferrer" className="text-xs font-semibold text-[#166534] underline underline-offset-2 mr-2 whitespace-nowrap" title={`Potwierdzenie przelewu: ${f.przelewNazwa}`}>✓ przelew</a>}
+          {przelewy.map((p, i) => (
+            <span key={p.path} className="mr-2 whitespace-nowrap">
+              <a href={safeHref ? safeHref(p.url) : p.url} target="_blank" rel="noopener noreferrer" className="text-xs font-semibold text-[#166534] underline underline-offset-2" title={`Potwierdzenie przelewu: ${p.nazwa}`}>✓ przelew{przelewy.length > 1 ? ` ${i + 1}` : ""}</a>
+              {edycja && onUsunPrzelew && <button type="button" onClick={() => onUsunPrzelew(w.k, miesiac, p)} className="ml-0.5 px-1 text-xs font-bold text-gray-500 hover:text-red-700" aria-label={`Usuń potwierdzenie przelewu ${p.nazwa}: ${imie}`} title="Usuń to potwierdzenie przelewu">×</button>}
+            </span>
+          ))}
           {edycja && onRachunek && (
             <label className="text-xs font-semibold text-gray-800 underline underline-offset-2" style={{ cursor: stan.czytam ? "wait" : "pointer" }}>
               {stan.czytam ? "AI czyta…" : url ? "zmień" : "wgraj rachunek"}
@@ -222,7 +228,7 @@ const NAD_POLEM = { paddingRight: "calc(0.75rem + 9px)" };
 const TD = "py-2 pr-3 whitespace-nowrap";
 const NUM = `${TD} text-right tabular-nums`;
 
-export default function WyplatyKierowcow({ kierowcy = [], docs = [], wyplaty = [], pobierz, onZapisz, onRachunek, onPobranoPdf, safeHref, teraz }) {
+export default function WyplatyKierowcow({ kierowcy = [], docs = [], wyplaty = [], pobierz, onZapisz, onRachunek, onUsunPrzelew, onPobranoPdf, safeHref, teraz }) {
   const now = useMemo(() => teraz || new Date(), [teraz]);
   const miesiace = useMemo(() => listaMiesiecy(PIERWSZY_MIESIAC, now), [now]);
   // Wypłaty rozlicza się po zamknięciu miesiąca, więc startujemy od poprzedniego.
@@ -387,7 +393,7 @@ export default function WyplatyKierowcow({ kierowcy = [], docs = [], wyplaty = [
                   {zlecenia.map(w => (
                     <WierszZlecenia key={`${w.kierowcaId}|${miesiac}|${w.wyplata?.updatedAt || ""}`} w={w} miesiac={miesiac}
                       drukowany={!!w.umowa && !pominieci.includes(w.kierowcaId)} onDruk={() => przelaczDruk(w.kierowcaId)}
-                      onZapisz={onZapisz} onRachunek={onRachunek} safeHref={safeHref} wiecej={przycisk(w)} pod={<>{uwagi(w)}{formularz(w)}</>} />
+                      onZapisz={onZapisz} onRachunek={onRachunek} onUsunPrzelew={onUsunPrzelew} safeHref={safeHref} wiecej={przycisk(w)} pod={<>{uwagi(w)}{formularz(w)}</>} />
                   ))}
                   <tfoot><tr className="border-t-2 font-bold" style={{ borderColor: KOLOR.granat, background: KOLOR.tlo, color: KOLOR.granat }}>
                     <td className={`${TD} pl-2`} colSpan={3}>Razem</td>

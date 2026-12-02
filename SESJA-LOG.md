@@ -9375,3 +9375,17 @@ i znikanie ostrzeżenia o nakładaniu — testem; lint, build. **NIE sprawdzone:
 zablokował klasyfikator uprawnień (zapis do produkcji), nie obchodziłem. Rozwiązanie w skanach wgrane przed tą
 zmianą nie ma pól `koniecUmowy`, więc samo niczego nie zakończy — user poprawia datę ołówkiem przy umowie.
 **Do zrobienia:** kilka przelewów w jednym miesiącu (Kolabau ma dwa za 10.2026) — dziś drugi zastępuje pierwszy.
+
+### cd. 5 — kilka potwierdzeń przelewu w jednym miesiącu
+
+User: „Tak, dorób” (Kolabau ma dwa przelewy za 10.2026).
+- `kierowcyWyplaty.przelewy: [{ url, path, nazwa }]` — dopisywane w transakcji (`plikDoWyplaty`), plik o tej samej
+  nazwie zastępuje poprzedni. Stare pojedyncze pola `przelewUrl/Path/Nazwa` zostają i są pokazywane jako pierwsza
+  pozycja (`przelewyWyplaty`) — niczego nie migrowałem.
+- W wierszu wypłaty linki „✓ przelew 1”, „✓ przelew 2”; w trybie edycji „×” usuwa jedno potwierdzenie z plikiem
+  (`usunPrzelewWyplaty`, po potwierdzeniu).
+- `zapiszWyplateKierowcy` bierze przelewy z bazy, nie z formularza — zapis kwot nie zgubi pliku dodanego w międzyczasie.
+**Potwierdzone odczytem z bazy (2.12):** pierwsze prawdziwe zapisy do wypłat zadziałały — Lukashchuk ma rachunek
+i przelew za 09.2026 oraz przelew za 10.2026 (wpisy bez kwot, tak jak ma być).
+**Sprawdzone:** dwa linki w wierszu w atrapie, logika listy testem, lint, build.
+**NIE sprawdzone:** dopisanie drugiego przelewu i usuwanie „×” po zalogowaniu (atrapa nie ma tej ścieżki).

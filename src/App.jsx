@@ -2472,9 +2472,13 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
     }
   };
 
-  const zapiszWyplateKierowcy = async (k, miesiac, dane) => {
+  const zapiszWyplateKierowcy = async (k, miesiac, zFormularza) => {
     const id = idWyplaty(k.id, miesiac);
     try {
+      // Potwierdzenia przelewów nie należą do formularza (dochodzą z karty kierowcy) — bierzemy je z bazy,
+      // żeby zapis kwot ze starego szkicu nie zgubił pliku dodanego chwilę wcześniej.
+      const wBazie = wyplatyKierowcow.find(w => w.id === id);
+      const dane = { ...zFormularza, przelewUrl: wBazie?.przelewUrl || "", przelewPath: wBazie?.przelewPath || "", przelewNazwa: wBazie?.przelewNazwa || "", przelewy: Array.isArray(wBazie?.przelewy) ? wBazie.przelewy : [] };
       // Rachunek podmieniony albo wpis czyszczony → stary plik rachunku znika ze Storage.
       const staryPlik = wyplatyKierowcow.find(w => w.id === id)?.rachunekPath || "";
       if (staryPlik && staryPlik !== dane.rachunekPath) deleteObject(storageRef(storage, staryPlik)).catch(e => console.warn("wypłaty: stary rachunek został w Storage", e));
@@ -2602,7 +2606,8 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(miesiac || "")) { showToast(`⚠️ Wybierz miesiąc, którego dotyczy ${nazwa}`); return false; }
     const id = idWyplaty(k.id, miesiac);
     const jest = wyplatyKierowcow.find(w => w.id === id);
-    const stary = jest?.[`${co}Path`] || "";
+    const lista = co === "przelew";
+    const stary = lista ? "" : jest?.[`${co}Path`] || "";
     if (stary && !window.confirm(`Przy wypłacie za ${nazwaMiesiaca(miesiac)} (${nazwaKierowcy(k)}) jest już ${nazwa} „${jest[`${co}Nazwa`] || "plik"}”.\n\nZastąpić tym plikiem? Kwoty wpisane w wypłacie zostają bez zmian.`)) return false;
     try {
       const plik = await przygotujPlikPojazdu(oryginal);
@@ -2613,14 +2618,58 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
       await uploadBytes(r, plik, { contentType: plik.type || undefined });
       const url = await getDownloadURL(r);
       const puste = jest ? {} : { gotowoscMin: "", brutto: "", skladki: "", netto: "", faktura: "", umowaId: "", uwagi: "" };
-      await setDoc(doc(db, "kierowcyWyplaty", id), { kierowcaId: k.id, miesiac, ...puste, [`${co}Url`]: url, [`${co}Path`]: sciezka, [`${co}Nazwa`]: oryginal.name, updatedAt: new Date().toISOString(), updatedBy: user?.email || "" }, { merge: true });
-      if (stary) deleteObject(storageRef(storage, stary)).catch(e => console.warn("wypłaty: stary plik został w Storage", e));
+      const kto = { updatedAt: new Date().toISOString(), updatedBy: user?.email || "" };
+      let zastapiony = "";
+      if (lista) {
+        // Kilka przelewów w miesiącu: dopisujemy do listy w transakcji (dwa pliki wgrywane jeden po drugim nie mogą się
+        // nadpisać). Plik o tej samej nazwie zastępuje poprzedni — to ten sam przelew wgrany drugi raz.
+        const ref = doc(db, "kierowcyWyplaty", id);
+        await runTransaction(db, async (tx) => {
+          const snap = await tx.get(ref);
+          const przed = snap.exists() && Array.isArray(snap.data().przelewy) ? snap.data().przelewy : [];
+          const tenSam = przed.find(p => p.nazwa === oryginal.name);
+          zastapiony = tenSam?.path || "";
+          const po = [...przed.filter(p => p !== tenSam), { url, path: sciezka, nazwa: oryginal.name }];
+          if (po.length < przed.length) throw new Error("lista przelewów skróciłaby się — przerwano");
+          tx.set(ref, { kierowcaId: k.id, miesiac, ...(snap.exists() ? {} : puste), przelewy: po, ...kto }, { merge: true });
+        });
+        if (zastapiony) deleteObject(storageRef(storage, zastapiony)).catch(e => console.warn("wypłaty: stary plik przelewu został w Storage", e));
+      } else {
+        await setDoc(doc(db, "kierowcyWyplaty", id), { kierowcaId: k.id, miesiac, ...puste, [`${co}Url`]: url, [`${co}Path`]: sciezka, [`${co}Nazwa`]: oryginal.name, ...kto }, { merge: true });
+        if (stary) deleteObject(storageRef(storage, stary)).catch(e => console.warn("wypłaty: stary plik został w Storage", e));
+      }
       logAction("add", "kierowcyWyplaty", { action: `${co}-z-karty-kierowcy`, id, kierowca: nazwaKierowcy(k), miesiac });
-      showToast(co === "przelew" ? `✅ Potwierdzenie przelewu zapisane przy wypłacie za ${nazwaMiesiaca(miesiac)}` : `✅ Rachunek zapisany przy wypłacie za ${nazwaMiesiaca(miesiac)} — kwoty uzupełnij w Wypłatach`);
+      showToast(co === "przelew" ? `✅ Potwierdzenie przelewu ${zastapiony ? "już było — nadpisane" : "zapisane"} przy wypłacie za ${nazwaMiesiaca(miesiac)}` : `✅ Rachunek zapisany przy wypłacie za ${nazwaMiesiaca(miesiac)} — kwoty uzupełnij w Wypłatach`);
       return true;
     } catch (e) {
       console.error("plikDoWyplaty", e);
       showToast(`⚠️ Nie zapisano (${nazwa}): ${e?.message || e}`);
+      return false;
+    }
+  };
+
+  // Usunięcie jednego potwierdzenia przelewu z wypłaty (pomyłka przy wgrywaniu) — razem z plikiem.
+  const usunPrzelewWyplaty = async (k, miesiac, p) => {
+    if (!isAdmin || !p?.path) return false;
+    if (!window.confirm(`Usunąć potwierdzenie przelewu „${p.nazwa || "plik"}” z wypłaty za ${nazwaMiesiaca(miesiac)} (${nazwaKierowcy(k)})? Pliku nie da się odzyskać.`)) return false;
+    try {
+      const ref = doc(db, "kierowcyWyplaty", idWyplaty(k.id, miesiac));
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists()) return;
+        const w = snap.data();
+        const przed = Array.isArray(w.przelewy) ? w.przelewy : [];
+        const po = przed.filter(x => x.path !== p.path);
+        if (przed.length - po.length > 1) throw new Error("usunęłoby więcej niż jeden przelew — przerwano");
+        tx.update(ref, { przelewy: po, ...(w.przelewPath === p.path ? { przelewUrl: "", przelewPath: "", przelewNazwa: "" } : {}), updatedAt: new Date().toISOString(), updatedBy: user?.email || "" });
+      });
+      deleteObject(storageRef(storage, p.path)).catch(e => console.warn("wypłaty: plik przelewu został w Storage", e));
+      logAction("delete", "kierowcyWyplaty", { action: "przelew-usuniety", kierowca: nazwaKierowcy(k), miesiac, plik: p.nazwa || "" });
+      showToast("Potwierdzenie przelewu usunięte");
+      return true;
+    } catch (e) {
+      console.error("usunPrzelewWyplaty", e);
+      showToast(`⚠️ Nie usunięto: ${e?.message || e}`);
       return false;
     }
   };
@@ -5257,7 +5306,7 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
                 {/* ── WYPŁATY I CZAS PRACY (etap 6, XII.2026) — zakładka jest w bloku tylko dla admina ── */}
                 {dkSection === "wyplaty" && (
                   <Suspense fallback={<div className="bg-white rounded-2xl border border-gray-100 p-8 text-center text-sm text-gray-500">Ładowanie zestawienia…</div>}>
-                    <WyplatyKierowcow kierowcy={kierowcy} docs={kierowcyDocs} wyplaty={wyplatyKierowcow} pobierz={pobierzSegmentyKierowcy} onZapisz={zapiszWyplateKierowcy} onRachunek={wgrajRachunekKierowcy} safeHref={safeHref}
+                    <WyplatyKierowcow kierowcy={kierowcy} docs={kierowcyDocs} wyplaty={wyplatyKierowcow} pobierz={pobierzSegmentyKierowcy} onUsunPrzelew={usunPrzelewWyplaty} onZapisz={zapiszWyplateKierowcy} onRachunek={wgrajRachunekKierowcy} safeHref={safeHref}
                       onPobranoPdf={(miesiac) => logAction("download", "kierowcyWyplaty", { miesiac, action: "zestawienie-pdf" })} />
                   </Suspense>
                 )}
