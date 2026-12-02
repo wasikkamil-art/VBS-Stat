@@ -25,7 +25,7 @@ import { pierwszaRataLeasingu } from "./utils/leasing";
 import { nalozZnakWodny, tekstZnaku, czyDaSieOznaczyc } from "./utils/znakWodny";
 import { BEZTERMINOWO, DOKUMENT, daneKierowcy, nazwaKierowcy, poprawnaData, terminZeSkanu, tenSamSkan } from "./utils/kierowcy";
 import { czyCzytaAI, promptKierowcy, PROMPT_ROZPOZNANIA_KIEROWCY, promptGrupowaniaKierowcy } from "./utils/odczytKierowcy";
-import { KIND_UMOWA, PROMPT_UMOWA, daneUmowy, nazwaUmowy, taSamaUmowa } from "./utils/umowyKierowcy";
+import { KIND_UMOWA, PROMPT_UMOWA, daneUmowy, nazwaUmowy, taSamaUmowa, koniecZRozwiazania } from "./utils/umowyKierowcy";
 import { RODZAJ_LISTY, listaDoZapisu, postepListy } from "./utils/listyKierowcy";
 import { idWyplaty, pustaWyplata, PROMPT_RACHUNKU, nazwaMiesiaca } from "./utils/wyplatyKierowcow";
 import { tekstowy, zmieszaj, alfaZSufiksu } from "./utils/kolorTekstu";
@@ -2647,9 +2647,20 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
         kierowcaId: k.id, kind, label: wybor.label || DOKUMENT[kind].label,
         number: wybor.opis.number, issueDate: wybor.opis.issueDate, expiryDate: wybor.opis.expiryDate, notes: "",
         ...(DOKUMENT[kind].okres && /^\d{4}-\d{2}$/.test(wybor.okres || "") ? { okres: wybor.okres } : {}),
+        // Przy rozwiązaniu: ostatni dzień umowy i data zawarcia umowy, której pismo dotyczy — po tym umowa wgrana PÓŹNIEJ dostanie właściwy koniec.
+        ...(kind === "rozwiazanie" && wybor.rozwiazanie ? { koniecUmowy: poprawnaData(wybor.rozwiazanie.koniecUmowy) ? wybor.rozwiazanie.koniecUmowy : "", dotyczyUmowyZ: poprawnaData(wybor.rozwiazanie.dotyczyUmowyZ) ? wybor.rozwiazanie.dotyczyUmowyZ : "" } : {}),
         ...pola, odczytAi: teraz, uploadedAt: teraz, uploadedBy: user?.email || "",
       });
       logAction("add", "kierowcyDocs", { id, kierowcaId: k.id, kierowca: nazwaKierowcy(k), kind, label: wybor.label });
+      }
+      // Rozwiązanie umowy zatwierdzone z polem „zakończ umowę tym pismem” → umowa dostaje nową datę końca.
+      let zakonczona = "";
+      const zk = wybor.zakonczUmowe;
+      const umowaZk = zk && kierowcyDocs.find(x => x.id === zk.id && x.kierowcaId === k.id && x.kind === KIND_UMOWA);
+      if (umowaZk && poprawnaData(zk.do)) {
+        await updateDoc(doc(db, "kierowcyDocs", umowaZk.id), { do: zk.do, expiryDate: zk.do, rozwiazana: zk.do, updatedAt: teraz, updatedBy: user?.email || "" });
+        logAction("update", "kierowcyDocs", { id: umowaZk.id, kierowcaId: k.id, kierowca: nazwaKierowcy(k), umowa: umowaZk.label, action: "zakonczona-rozwiazaniem", bylo: umowaZk.do || "", jest: zk.do });
+        zakonczona = ` · ${umowaZk.label} zakończona ${zk.do.split("-").reverse().join(".")}`;
       }
       const polaTerminow = Object.keys(wybor.terminy);
       if (polaTerminow.length || wybor.nrKarty) {
@@ -2659,7 +2670,7 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
         await updateDoc(doc(db, "kierowcy", k.id), patch);
         logAction("update", "kierowcy", { id: k.id, kierowca: nazwaKierowcy(k), action: "terminy-z-odczytu-ai", skan: id, terminy: wybor.terminy, ...(wybor.nrKarty ? { nrKarty: wybor.nrKarty } : {}) });
       }
-      showToast(`✅ ${powtorka ? "Ten dokument już był — nadpisany" : "Zapisano"}: ${wybor.label}${polaTerminow.length ? ` · terminów w kartotece: ${polaTerminow.length}` : ""}`);
+      showToast(`✅ ${powtorka ? "Ten dokument już był — nadpisany" : "Zapisano"}: ${wybor.label}${polaTerminow.length ? ` · terminów w kartotece: ${polaTerminow.length}` : ""}${zakonczona}`);
       return true;
     } catch (e) {
       console.error("zapiszNowySkanKierowcy", e);
@@ -2719,6 +2730,9 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
   const zapiszUmoweKierowcy = async (k, idZOkna, formularz, plik) => {
     try {
       const dane = daneUmowy(formularz);
+      // W skanach jest już rozwiązanie tej umowy → koniec bierzemy z pisma (inaczej nachodziłaby na następną).
+      const zPisma = idZOkna ? "" : koniecZRozwiazania(kierowcyDocs, k.id, dane);
+      if (zPisma) { dane.do = zPisma; dane.rozwiazana = zPisma; }
       // Ta sama umowa wgrana drugi raz nadpisuje istniejącą zamiast dokładać kolejną (user, 2.12.2026).
       const powtorka = idZOkna ? null : taSamaUmowa(kierowcyDocs, k.id, dane);
       const id = idZOkna || powtorka?.id || "";
@@ -2743,7 +2757,7 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
         });
         logAction("add", "kierowcyDocs", { id: nowyId, kierowcaId: k.id, kierowca: nazwaKierowcy(k), umowa: opis.label, od: dane.od, do: dane.do, plik: !!wgrany });
       }
-      showToast(powtorka ? `✅ Ta umowa już była — nadpisana: ${opis.label}` : `✅ Zapisano: ${opis.label}`);
+      showToast(`${powtorka ? `✅ Ta umowa już była — nadpisana: ${opis.label}` : `✅ Zapisano: ${opis.label}`}${zPisma ? ` · koniec ${zPisma.split("-").reverse().join(".")} wg rozwiązania w skanach` : ""}`);
       return true;
     } catch (e) {
       console.error("zapiszUmoweKierowcy", e);

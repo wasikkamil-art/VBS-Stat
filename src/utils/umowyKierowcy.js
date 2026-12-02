@@ -53,6 +53,37 @@ export function taSamaUmowa(docs, kierowcaId, dane) {
   return (docs || []).find(d => d.kierowcaId === kierowcaId && d.kind === KIND_UMOWA && (d.rodzajUmowy || "zlecenie") === dane.rodzajUmowy && d.od === dane.od) || null;
 }
 
+/**
+ * Którą umowę kończy pismo o rozwiązaniu (user, 2.12.2026: „jest tu rozwiązanie tych umów i to musimy też
+ * wprogramować, żeby nie było komunikatu, że umowy nachodzą na siebie”).
+ *   koniec      — ostatni dzień umowy wg pisma (AI: `rozwiazanie.koniec`), a gdy go nie ma — data pisma,
+ *   kandydatki  — umowy, które zaczęły się nie później niż `koniec` i wg panelu trwają dłużej niż do `koniec`,
+ *   umowa       — jedyna kandydatka albo ta, którą pismo wskazuje datą zawarcia; przy niejasności null (wybiera admin).
+ * Niczego nie zapisuje — to propozycja do okna zatwierdzania.
+ */
+export function umowaDoZakonczenia(umowy, dane) {
+  const r = dane?.rozwiazanie || {};
+  const koniec = poprawnaData(r.koniec) ? r.koniec : poprawnaData(dane?.dataWydania) ? dane.dataWydania : "";
+  if (!koniec) return { koniec: "", kandydatki: [], umowa: null };
+  const kandydatki = (umowy || []).filter(u => poprawnaData(u.od) && u.od <= koniec && (!poprawnaData(u.do) || u.do > koniec));
+  const wskazane = poprawnaData(r.umowaZDnia) ? kandydatki.filter(u => u.od === r.umowaZDnia || u.issueDate === r.umowaZDnia) : [];
+  const umowa = wskazane.length === 1 ? wskazane[0] : kandydatki.length === 1 ? kandydatki[0] : null;
+  return { koniec, kandydatki, umowa };
+}
+
+/**
+ * Odwrotna kolejność: rozwiązanie jest już w skanach, a umowę wgrywa się później. Zwraca datę końca z pisma,
+ * jeśli wśród skanów kierowcy jest rozwiązanie (`koniecUmowy` zapisany przy skanie), które wypada w trakcie tej
+ * umowy i — gdy pismo wskazuje datę zawarcia — dotyczy właśnie jej. Inaczej "".
+ */
+export function koniecZRozwiazania(docs, kierowcaId, dane) {
+  if (!poprawnaData(dane?.od)) return "";
+  const pasuje = (docs || []).filter(d => d.kierowcaId === kierowcaId && d.kind === "rozwiazanie" && poprawnaData(d.koniecUmowy)
+    && d.koniecUmowy >= dane.od && (!poprawnaData(dane.do) || d.koniecUmowy < dane.do)
+    && (!poprawnaData(d.dotyczyUmowyZ) || d.dotyczyUmowyZ === dane.od || d.dotyczyUmowyZ === dane.issueDate));
+  return pasuje.length === 1 ? pasuje[0].koniecUmowy : "";
+}
+
 export function bladUmowy(f) {
   if (!poprawnaData(f.od)) return "Wpisz, od kiedy umowa obowiązuje.";
   if (f.do && !poprawnaData(f.do)) return "Data końca umowy jest nieprawidłowa.";

@@ -238,6 +238,10 @@ const OPIS_POL = `{
   "kategoriaDo": "tylko prawo jazdy: YYYY-MM-DD albo null",
   "kod95Do": "tylko prawo jazdy: YYYY-MM-DD albo null",
   "okres": "tylko rachunek i przelew: miesiąc, ZA KTÓRY jest wynagrodzenie, w formacie YYYY-MM (z treści: „za wrzesień 2026”, tytuł przelewu „09/2026”, numer rachunku z miesiącem); gdy dokument tego nie mówi — null. To nie musi być miesiąc wystawienia ani zapłaty.",
+  "rozwiazanie": tylko gdy rodzaj="rozwiazanie", inaczej null: {
+    "umowaZDnia": "data zawarcia umowy, którą to pismo rozwiązuje (np. „umowa zlecenia z dnia 01.01.2026”) YYYY-MM-DD albo null",
+    "koniec": "OSTATNI dzień obowiązywania umowy YYYY-MM-DD: przy rozwiązaniu ze skutkiem natychmiastowym / z chwilą podpisania — data pisma; przy wskazanej dacie rozwiązania — ta data; przy wypowiedzeniu z okresem — dzień, w którym okres upływa, tylko jeśli pismo podaje go wprost; inaczej null"
+  },
   "umowa": tylko gdy rodzaj="umowa", inaczej null: {
     "rodzaj": "zlecenie" — umowa zlecenia; "faktura" — kontrakt B2B: umowa o współpracy / świadczenie usług rozliczana fakturą; "etat" — umowa o pracę; null — inny rodzaj,
     "od": "pierwszy dzień obowiązywania YYYY-MM-DD albo null (gdy umowa mówi „od dnia zawarcia” — data zawarcia)",

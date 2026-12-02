@@ -20,7 +20,7 @@ import { RODZAJ_UMOWA, czyCzytaAI, propozycjaZOdczytu, zapisZOdczytu, rodzajZRoz
 import { zlozPdfZeZdjec, czyZdjecie } from "../utils/zlozPdf";
 import {
   KIND_UMOWA, RODZAJE_UMOW, pustaUmowa, bladUmowy, nazwaUmowy, okresUmowy, stanUmowy, dniDoKonca,
-  umowyZDokumentow, biezacaUmowa, ostrzezeniaUmow, umowaZOdczytu,
+  umowyZDokumentow, biezacaUmowa, ostrzezeniaUmow, umowaZOdczytu, umowaDoZakonczenia,
 } from "../utils/umowyKierowcy";
 
 const BIALE = { background: "#fff" };
@@ -596,16 +596,21 @@ const RODZAJE_NOWEGO = [...RODZAJE_SKANOW.filter(r => r.id !== RODZAJ_INNE.id), 
 const GRUPY_NOWEGO = [...new Set(RODZAJE_NOWEGO.map(r => r.grupa))];
 
 /** Nowy skan (nie umowa): pola odczytu do sprawdzenia + zapis. `key` = rodzaj, więc zmiana rodzaju przelicza propozycję. */
-function FormularzNowegoSkanu({ k, rodzaj, dane, nazwaPliku, onZapisz, onAnuluj }) {
+function FormularzNowegoSkanu({ k, rodzaj, dane, nazwaPliku, umowy = [], onZapisz, onAnuluj }) {
   const propozycja = useMemo(() => propozycjaZOdczytu(k, { kind: rodzaj }, dane), [k, rodzaj, dane]);
   const [w, setW] = useState(() => wyborZPropozycji(propozycja));
   const [zapis, setZapis] = useState(false);
   const zaMiesiac = !!DOKUMENT[rodzaj]?.okres, doWyplat = !!DOKUMENT[rodzaj]?.doWyplat;
   const [okres, setOkres] = useState(() => okresZRozpoznania(dane));
+  // Rozwiązanie umowy: proponujemy zakończenie umowy, której pismo dotyczy — zatwierdza admin (pole wyboru + data).
+  const rozw = useMemo(() => (rodzaj === "rozwiazanie" ? umowaDoZakonczenia(umowy, dane) : null), [rodzaj, umowy, dane]);
+  const [konczy, setKonczy] = useState(() => ({ id: rozw?.umowa?.id || "", data: rozw?.koniec || "", zaznacz: !!rozw?.umowa }));
   const zapisz = async (e) => {
     e.preventDefault();
     setZapis(true);
-    const ok = await onZapisz({ kind: rodzaj, label: opisNowegoSkanu(rodzaj, dane, nazwaPliku), ...zapisZOdczytu(w), okres: zaMiesiac ? okres : "" });
+    const ok = await onZapisz({ kind: rodzaj, label: opisNowegoSkanu(rodzaj, dane, nazwaPliku), ...zapisZOdczytu(w), okres: zaMiesiac ? okres : "",
+      rozwiazanie: rozw ? { koniecUmowy: (konczy.zaznacz && konczy.data) || rozw.koniec || "", dotyczyUmowyZ: dane?.rozwiazanie?.umowaZDnia || "" } : null,
+      zakonczUmowe: rozw && konczy.zaznacz && konczy.id && /^\d{4}-\d{2}-\d{2}$/.test(konczy.data) ? { id: konczy.id, do: konczy.data } : null });
     setZapis(false);
     if (ok !== false) onAnuluj();
   };
@@ -617,6 +622,28 @@ function FormularzNowegoSkanu({ k, rodzaj, dane, nazwaPliku, onZapisz, onAnuluj 
           <input type="month" required={doWyplat} value={okres} onChange={(e) => setOkres(e.target.value)} className={POLE} style={{ ...BIALE, maxWidth: 220 }} />
         </label>
       )}
+      {rozw && (rozw.kandydatki.length > 0 ? (
+        <fieldset className="mt-3 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2">
+          <legend className="text-xs font-semibold text-gray-500 uppercase tracking-wider px-1">Zakończenie umowy</legend>
+          <label className="flex items-start gap-2 text-sm text-gray-900">
+            <input type="checkbox" checked={konczy.zaznacz} onChange={(e) => setKonczy(p => ({ ...p, zaznacz: e.target.checked }))} className="w-4 h-4 mt-0.5" />
+            <span>Zakończ umowę tym pismem — w panelu dostanie nową datę końca, więc nie będzie się nakładać z następną.</span>
+          </label>
+          <div className="grid sm:grid-cols-6 gap-2 mt-2">
+            <label className="text-xs text-gray-600 sm:col-span-4">Która umowa
+              <select value={konczy.id} onChange={(e) => setKonczy(p => ({ ...p, id: e.target.value }))} disabled={!konczy.zaznacz} className={POLE} style={BIALE}>
+                {!konczy.id && <option value="">— wybierz —</option>}
+                {rozw.kandydatki.map(u => <option key={u.id} value={u.id}>{nazwaUmowy(u)} ({okresUmowy(u)})</option>)}
+              </select>
+            </label>
+            <label className="text-xs text-gray-600 sm:col-span-2">Ostatni dzień umowy
+              <input type="date" value={konczy.data} onChange={(e) => setKonczy(p => ({ ...p, data: e.target.value }))} disabled={!konczy.zaznacz} className={POLE} style={BIALE} />
+            </label>
+          </div>
+        </fieldset>
+      ) : (
+        <p className="text-sm text-gray-800 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 mt-3">Nie widzę w panelu umowy, którą to pismo kończy (żadna nie trwa po {rozw.koniec ? fmtData(rozw.koniec) : "dacie pisma"}). Zapiszę sam skan — jeśli umowa jest w panelu, popraw jej koniec w sekcji „Umowy”.</p>
+      ))}
       {doWyplat && <p className="text-sm text-gray-800 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 mt-3">{rodzaj === "przelew" ? "Potwierdzenie przelewu" : "Rachunek"} nie zostaje w skanach — plik trafi do zakładki <b>Wypłaty i czas pracy</b>, do wiersza tego kierowcy za wybrany miesiąc{rodzaj === "przelew" ? ", jako potwierdzenie wypłaty." : ". Kwoty wpisujesz i zatwierdzasz tam."}</p>}
       <div className="flex justify-end gap-2 mt-4">
         <button type="button" onClick={onAnuluj} className="px-3 py-1.5 rounded-lg text-sm font-medium text-gray-700 bg-gray-200">Nie zapisuj</button>
@@ -631,7 +658,7 @@ function FormularzNowegoSkanu({ k, rodzaj, dane, nazwaPliku, onZapisz, onAnuluj 
  * gdzie ma trafić — skan z terminem albo umowa. Rodzaj da się poprawić ręcznie. Plik zapisuje się dopiero po
  * zatwierdzeniu; „Nie zapisuj” niczego nie zostawia. `pozycja`: { klucz, plik, stan: "czytam" | "gotowe" | "blad", dane?, blad? }.
  */
-function OknoDokumentu({ k: otwarty, kierowcy, pozycja, zostalo, onZapiszSkan, onZapiszUmowe, onRozdziel, onClose }) {
+function OknoDokumentu({ k: otwarty, kierowcy, docs = [], pozycja, zostalo, onZapiszSkan, onZapiszUmowe, onRozdziel, onClose }) {
   const { pliki, stan, dane } = pozycja;
   const [rodzaj, setRodzaj] = useState(() => (stan === "gotowe" ? rodzajZRozpoznania(dane) : ""));
   // U KOGO zapisać: domyślnie kierowca, którego karta jest otwarta. Gdy dokument jest na inne nazwisko i pasuje
@@ -641,6 +668,7 @@ function OknoDokumentu({ k: otwarty, kierowcy, pozycja, zostalo, onZapiszSkan, o
   const [celId, setCelId] = useState(wlasciwy?.id || otwarty.id);
   const k = kierowcy.find(x => x.id === celId) || otwarty;
   const [bladPliku, setBladPliku] = useState("");
+  const umowyKierowcy = useMemo(() => umowyZDokumentow(docs.filter(d => d.kierowcaId === k.id)), [docs, k.id]);
   useEffect(() => {
     const klawisz = (e) => { if (e.key === "Escape") onClose(); };
     window.addEventListener("keydown", klawisz);
@@ -700,7 +728,7 @@ function OknoDokumentu({ k: otwarty, kierowcy, pozycja, zostalo, onZapiszSkan, o
                 <FormularzUmowy u={null} plikStaly={pliki[0]} poczatkowe={dane ? umowaZOdczytu(umowaZRozpoznania(dane)) : null} onZapisz={zapiszUmowe} onAnuluj={onClose} />
               )}
               {rodzaj && rodzaj !== RODZAJ_UMOWA && (
-                <FormularzNowegoSkanu key={`${rodzaj}-${k.id}`} k={k} rodzaj={rodzaj} dane={dane || null} nazwaPliku={pliki[0].name} onZapisz={zapiszSkan} onAnuluj={onClose} />
+                <FormularzNowegoSkanu key={`${rodzaj}-${k.id}`} k={k} rodzaj={rodzaj} dane={dane || null} nazwaPliku={pliki[0].name} umowy={umowyKierowcy} onZapisz={zapiszSkan} onAnuluj={onClose} />
               )}
             </>
           )}
@@ -719,7 +747,7 @@ function Fakt({ etykieta, children }) {
   );
 }
 
-function KartaKierowcy({ k, docs, auto, dzis, pozostali, wszyscy, onZapiszKierowce, onUstawTermin, onRozpoznaj, onRozpoznajWiele, onZapiszNowySkan, onEdytujDokument, onUsunDokument, onOryginal, onOtwarto, onOdczytaj, onZapiszOdczyt, onZapiszUmowe, onOdczytajUmowe, listy, uzytkownik, onZapiszListe, safeHref }) {
+function KartaKierowcy({ k, docs, wszystkieDocs = [], auto, dzis, pozostali, wszyscy, onZapiszKierowce, onUstawTermin, onRozpoznaj, onRozpoznajWiele, onZapiszNowySkan, onEdytujDokument, onUsunDokument, onOryginal, onOtwarto, onOdczytaj, onZapiszOdczyt, onZapiszUmowe, onOdczytajUmowe, listy, uzytkownik, onZapiszListe, safeHref }) {
   const [edycja, setEdycja] = useState(false);
   const [odczyt, setOdczyt] = useState(null);
   // Umowy leżą w tej samej kolekcji co skany (rodzaj `umowa`), ale mają własną sekcję.
@@ -796,7 +824,7 @@ function KartaKierowcy({ k, docs, auto, dzis, pozostali, wszyscy, onZapiszKierow
     <div className="bg-white rounded-2xl border border-gray-100 overflow-hidden">
       {kolejka[0] && (
         <OknoDokumentu key={`${kolejka[0].klucz}-${kolejka[0].stan}`} k={k} kierowcy={wszyscy} pozycja={kolejka[0]} zostalo={kolejka.length - 1}
-          onZapiszSkan={onZapiszNowySkan} onZapiszUmowe={onZapiszUmowe} onRozdziel={rozdziel} onClose={nastepnyPlik} />
+          docs={wszystkieDocs} onZapiszSkan={onZapiszNowySkan} onZapiszUmowe={onZapiszUmowe} onRozdziel={rozdziel} onClose={nastepnyPlik} />
       )}
       {odczyt && <OknoOdczytu key={`${odczyt.doc.id}-${odczyt.stan}`} odczyt={odczyt} onZapisz={(d, zapis) => onZapiszOdczyt(k, d, zapis)} onPonow={czytaj} onClose={() => setOdczyt(null)} />}
       <header className="px-5 py-4" style={{ background: KOLOR.granat, borderBottom: `4px solid ${KOLOR.zolty}` }}>
@@ -951,7 +979,7 @@ export default function KierowcyPanel({ kierowcy = [], docs = [], vehicles = [],
               onAnuluj={(id) => { setNowy(false); if (typeof id === "string") { setZakonczeni(false); setWybrany(id); } }} />
           </div>
         ) : aktywny ? (
-          <KartaKierowcy key={aktywny.id} k={aktywny} docs={docsWg[aktywny.id] || []} auto={autoKierowcy(aktywny, vehicles)} dzis={teraz}
+          <KartaKierowcy key={aktywny.id} k={aktywny} docs={docsWg[aktywny.id] || []} wszystkieDocs={docs} auto={autoKierowcy(aktywny, vehicles)} dzis={teraz}
             pozostali={kierowcy.filter(x => x.id !== aktywny.id)} wszyscy={kierowcy}
             onZapiszKierowce={onZapiszKierowce} onUstawTermin={onUstawTermin} onRozpoznaj={onRozpoznaj} onRozpoznajWiele={onRozpoznajWiele} onZapiszNowySkan={onZapiszNowySkan}
             onEdytujDokument={onEdytujDokument} onUsunDokument={onUsunDokument} onOryginal={onOryginal} onOtwarto={onOtwarto}

@@ -9359,3 +9359,19 @@ Skrypt `fix_dublety_lukashchuk.mjs` (gitignored): najpierw na sucho — każda p
 kod 95 (z 30.11, `IMG_0892.pdf`). Kopia wpisów: `backup_kierowcyDocs_dublety_1796207642897.json` (same wpisy —
 plików ze Storage nie da się odtworzyć z kopii, ale identyczne pliki zostały przy nowszych wpisach).
 Trzy wpisy w `auditLog`. Odczyt po usunięciu: 10 dokumentów, po jednym każdego rodzaju + 2 różne umowy.
+
+### cd. 4 — rozwiązanie umowy kończy umowę w panelu
+
+User (pokazując rozwiązania Kolabaua i Lukashchuka): „to musimy też wprogramować, żeby nie było komunikatu, że umowy
+nachodzą na siebie”.
+- AI przy rozwiązaniu zwraca `rozwiazanie.umowaZDnia` i `rozwiazanie.koniec` (ostatni dzień umowy).
+- Okno wgrywania pokazuje pole „Zakończ umowę tym pismem” z wyborem umowy i datą (`umowaDoZakonczenia`) — po
+  zatwierdzeniu umowa dostaje `do` = data z pisma (+ `rozwiazana`). Bez zaznaczenia zapisuje się sam skan.
+- Odwrotna kolejność: skan rozwiązania pamięta `koniecUmowy` i `dotyczyUmowyZ`; umowa wgrana później dostaje koniec
+  z pisma (`koniecZRozwiazania`), z informacją w komunikacie.
+**Sprawdzone:** prompt z repo na obu pismach (oba: umowa z 01.01.2026, koniec 23.11.2026); logika dopasowania
+i znikanie ostrzeżenia o nakładaniu — testem; lint, build. **NIE sprawdzone:** okno i zapis po zalogowaniu.
+**Niezrobione:** istniejąca umowa Lukashchuka od 01.01.2026 nadal ma koniec 31.12.2026 — poprawkę skryptem
+zablokował klasyfikator uprawnień (zapis do produkcji), nie obchodziłem. Rozwiązanie w skanach wgrane przed tą
+zmianą nie ma pól `koniecUmowy`, więc samo niczego nie zakończy — user poprawia datę ołówkiem przy umowie.
+**Do zrobienia:** kilka przelewów w jednym miesiącu (Kolabau ma dwa za 10.2026) — dziś drugi zastępuje pierwszy.
