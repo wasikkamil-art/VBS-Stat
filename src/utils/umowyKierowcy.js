@@ -44,6 +44,15 @@ export function daneUmowy(f) {
   };
 }
 
+/**
+ * Ta sama umowa wgrana drugi raz (user, 2.12.2026: „jak są takie same umowy, to trzeba je nadpisywać, a nie dodawać
+ * jako kolejne”): ten sam kierowca, ten sam rodzaj i ten sam pierwszy dzień obowiązywania. Bez daty „od” nie zgadujemy.
+ */
+export function taSamaUmowa(docs, kierowcaId, dane) {
+  if (!poprawnaData(dane?.od)) return null;
+  return (docs || []).find(d => d.kierowcaId === kierowcaId && d.kind === KIND_UMOWA && (d.rodzajUmowy || "zlecenie") === dane.rodzajUmowy && d.od === dane.od) || null;
+}
+
 export function bladUmowy(f) {
   if (!poprawnaData(f.od)) return "Wpisz, od kiedy umowa obowiązuje.";
   if (f.do && !poprawnaData(f.do)) return "Data końca umowy jest nieprawidłowa.";

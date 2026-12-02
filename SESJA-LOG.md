@@ -9336,3 +9336,17 @@ Potwierdzenie przelewu z karty kierowcy idzie do `kierowcyWyplaty` (pola `przele
 Ograniczenia: jeden plik przelewu na kierowcę i miesiąc (drugi zastępuje pierwszy, po pytaniu); link widać
 w wierszach zleceń — w wierszach „na fakturę” plik się zapisuje, ale linku jeszcze nie ma; przelewu nie da się
 wgrać ani usunąć z samej zakładki Wypłaty. Sprawdzone tylko w atrapie (link w wierszu), zapis — nigdzie.
+
+### cd. 2 — ta sama umowa / ten sam dokument nadpisuje, nie dubluje
+
+User po wgraniu folderu Lukashchuka: „jak są takie same umowy, to trzeba je nadpisywać, a nie dodawać jako kolejne”.
+- Umowa: ten sam kierowca + rodzaj + data „od” → `zapiszUmoweKierowcy` aktualizuje istniejący wpis i podmienia plik
+  (`taSamaUmowa` w `umowyKierowcy.js`).
+- Skan: ten sam kierowca + rodzaj + numer dokumentu → nadpisanie (`tenSamSkan` w `kierowcy.js`). Dokument bez numeru
+  i „inny dokument” nigdy nie są uznawane za powtórkę.
+- Odczyt z bazy (tylko odczyt, `diagnose_kierowcy_docs.mjs`, gitignored): A1 Lukashchuka zapisane, termin 2026-12-31
+  w kartotece. W bazie zostały 3 dublety sprzed poprawki (2× umowa od 01.01.2026, 2× umowa od 27.11.2026, 2× kod 95) —
+  NIE usuwałem, czeka na zgodę usera.
+- Zauważone: umowa od 01.01.2026 ma koniec 31.12.2026, choć jest rozwiązanie z 23.11.2026 — w panelu dwie umowy
+  nakładają się od 27.11. Daty końca nie zmieniałem.
+**NIE sprawdzone:** nadpisywanie po zalogowaniu (tylko test logiki dopasowania, lint, build).

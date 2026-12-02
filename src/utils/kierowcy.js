@@ -91,6 +91,16 @@ export function nazwaSkanu(d) {
   if (r.bezTerminu) return poprawnaData(d.issueDate) ? `${nazwa} · ${dzienPL(d.issueDate)}` : nazwa;
   return poprawnaData(d.expiryDate) ? `${nazwa} · do ${dzienPL(d.expiryDate)}` : nazwa;
 }
+/**
+ * Ten sam dokument wgrany drugi raz: ten sam kierowca, rodzaj i numer (bez spacji, bez wielkości liter).
+ * Dokument bez numeru albo „inny dokument” nigdy nie jest uznawany za powtórkę — wtedy zostają oba.
+ */
+export function tenSamSkan(docs, kierowcaId, rodzaj, numer) {
+  const n = (x) => String(x || "").replace(/\s+/g, "").toUpperCase();
+  if (!n(numer) || !DOKUMENT[rodzaj] || rodzaj === RODZAJ_INNE.id) return null;
+  return (docs || []).find(d => d.kierowcaId === kierowcaId && d.kind === rodzaj && n(d.number) === n(numer)) || null;
+}
+
 /** Kolejność w grupie: rachunki i przelewy od najnowszego miesiąca, reszta od ostatnio wgranego. */
 export const kluczSortowaniaSkanu = (d) => (DOKUMENT[d?.kind]?.okres ? okresSkanu(d) : "") + "|" + (d?.uploadedAt || "");
 export const poprawnaData = (x) => /^\d{4}-\d{2}-\d{2}$/.test(String(x || "")) && !isNaN(Date.parse(`${x}T00:00:00`));

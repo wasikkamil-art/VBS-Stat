@@ -23,9 +23,9 @@ import { promptKosztu, wynikOdczytuKosztu } from "./utils/kosztZDokumentu";
 import { nbpRateInfo } from "./utils/nbp";
 import { pierwszaRataLeasingu } from "./utils/leasing";
 import { nalozZnakWodny, tekstZnaku, czyDaSieOznaczyc } from "./utils/znakWodny";
-import { BEZTERMINOWO, DOKUMENT, daneKierowcy, nazwaKierowcy, poprawnaData, terminZeSkanu } from "./utils/kierowcy";
+import { BEZTERMINOWO, DOKUMENT, daneKierowcy, nazwaKierowcy, poprawnaData, terminZeSkanu, tenSamSkan } from "./utils/kierowcy";
 import { czyCzytaAI, promptKierowcy, PROMPT_ROZPOZNANIA_KIEROWCY, promptGrupowaniaKierowcy } from "./utils/odczytKierowcy";
-import { KIND_UMOWA, PROMPT_UMOWA, daneUmowy, nazwaUmowy } from "./utils/umowyKierowcy";
+import { KIND_UMOWA, PROMPT_UMOWA, daneUmowy, nazwaUmowy, taSamaUmowa } from "./utils/umowyKierowcy";
 import { RODZAJ_LISTY, listaDoZapisu, postepListy } from "./utils/listyKierowcy";
 import { idWyplaty, pustaWyplata, PROMPT_RACHUNKU, nazwaMiesiaca } from "./utils/wyplatyKierowcow";
 import { tekstowy, zmieszaj, alfaZSufiksu } from "./utils/kolorTekstu";
@@ -2631,6 +2631,18 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
       const { id, pola } = await wgrajPlikKierowcy(k, oryginal);
       const teraz = new Date().toISOString();
       const kind = DOKUMENT[wybor.kind] ? wybor.kind : "inne";
+      // Ten sam dokument (rodzaj + numer) wgrany drugi raz nadpisuje poprzedni skan zamiast dokładać kolejny.
+      const powtorka = tenSamSkan(kierowcyDocs, k.id, kind, wybor.opis.number);
+      if (powtorka) {
+        await updateDoc(doc(db, "kierowcyDocs", powtorka.id), {
+          label: wybor.label || DOKUMENT[kind].label, number: wybor.opis.number, issueDate: wybor.opis.issueDate, expiryDate: wybor.opis.expiryDate,
+          ...pola, odczytAi: teraz, updatedAt: teraz, updatedBy: user?.email || "",
+        });
+        for (const sciezka of [powtorka.storagePath, powtorka.oryginalPath]) {
+          if (sciezka) { try { await deleteObject(storageRef(storage, sciezka)); } catch (e) { console.warn("kierowcyDocs: stary plik skanu już nie istnieje", e); } }
+        }
+        logAction("update", "kierowcyDocs", { id: powtorka.id, kierowcaId: k.id, kierowca: nazwaKierowcy(k), kind, label: wybor.label, action: "nadpisany-ten-sam-skan" });
+      } else {
       await setDoc(doc(db, "kierowcyDocs", id), {
         kierowcaId: k.id, kind, label: wybor.label || DOKUMENT[kind].label,
         number: wybor.opis.number, issueDate: wybor.opis.issueDate, expiryDate: wybor.opis.expiryDate, notes: "",
@@ -2638,6 +2650,7 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
         ...pola, odczytAi: teraz, uploadedAt: teraz, uploadedBy: user?.email || "",
       });
       logAction("add", "kierowcyDocs", { id, kierowcaId: k.id, kierowca: nazwaKierowcy(k), kind, label: wybor.label });
+      }
       const polaTerminow = Object.keys(wybor.terminy);
       if (polaTerminow.length || wybor.nrKarty) {
         const patch = { updatedAt: teraz, updatedBy: user?.email || "" };
@@ -2646,7 +2659,7 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
         await updateDoc(doc(db, "kierowcy", k.id), patch);
         logAction("update", "kierowcy", { id: k.id, kierowca: nazwaKierowcy(k), action: "terminy-z-odczytu-ai", skan: id, terminy: wybor.terminy, ...(wybor.nrKarty ? { nrKarty: wybor.nrKarty } : {}) });
       }
-      showToast(`✅ Zapisano: ${wybor.label}${polaTerminow.length ? ` · terminów w kartotece: ${polaTerminow.length}` : ""}`);
+      showToast(`✅ ${powtorka ? "Ten dokument już był — nadpisany" : "Zapisano"}: ${wybor.label}${polaTerminow.length ? ` · terminów w kartotece: ${polaTerminow.length}` : ""}`);
       return true;
     } catch (e) {
       console.error("zapiszNowySkanKierowcy", e);
@@ -2703,9 +2716,12 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
   };
   // ── UMOWY KIEROWCÓW (etap 3) — wpis w `kierowcyDocs` z rodzajem `umowa`; plik jest opcjonalny. ──
   // Nowa umowa (`id` puste) albo zmiana. Nowy plik przy edycji zastępuje poprzedni dopiero PO udanym zapisie.
-  const zapiszUmoweKierowcy = async (k, id, formularz, plik) => {
+  const zapiszUmoweKierowcy = async (k, idZOkna, formularz, plik) => {
     try {
       const dane = daneUmowy(formularz);
+      // Ta sama umowa wgrana drugi raz nadpisuje istniejącą zamiast dokładać kolejną (user, 2.12.2026).
+      const powtorka = idZOkna ? null : taSamaUmowa(kierowcyDocs, k.id, dane);
+      const id = idZOkna || powtorka?.id || "";
       const teraz = new Date().toISOString();
       const wgrany = plik ? await wgrajPlikKierowcy(k, plik) : null;
       const opis = { ...dane, label: nazwaUmowy(dane), expiryDate: dane.do };
@@ -2717,7 +2733,7 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
             if (sciezka) { try { await deleteObject(storageRef(storage, sciezka)); } catch (e) { console.warn("kierowcyDocs: stary plik umowy już nie istnieje", e); } }
           }
         }
-        logAction("update", "kierowcyDocs", { id, kierowcaId: k.id, kierowca: nazwaKierowcy(k), umowa: opis.label, od: dane.od, do: dane.do, nowyPlik: !!wgrany });
+        logAction("update", "kierowcyDocs", { id, kierowcaId: k.id, kierowca: nazwaKierowcy(k), umowa: opis.label, od: dane.od, do: dane.do, nowyPlik: !!wgrany, ...(powtorka ? { action: "nadpisana-ta-sama-umowa" } : {}) });
       } else {
         const nowyId = wgrany?.id || uid();
         await setDoc(doc(db, "kierowcyDocs", nowyId), {
@@ -2727,7 +2743,7 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
         });
         logAction("add", "kierowcyDocs", { id: nowyId, kierowcaId: k.id, kierowca: nazwaKierowcy(k), umowa: opis.label, od: dane.od, do: dane.do, plik: !!wgrany });
       }
-      showToast(`✅ Zapisano: ${opis.label}`);
+      showToast(powtorka ? `✅ Ta umowa już była — nadpisana: ${opis.label}` : `✅ Zapisano: ${opis.label}`);
       return true;
     } catch (e) {
       console.error("zapiszUmoweKierowcy", e);
