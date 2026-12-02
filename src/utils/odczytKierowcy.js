@@ -8,14 +8,14 @@
 // PASZPORT i DOKUMENT POBYTOWY też idą do odczytu — decyzja usera z 30.11.2026 („Tak, też czytaj”),
 // podjęta ze świadomością, że skan trafia do zewnętrznego dostawcy modelu. Lista `RODZAJE_BEZ_AI`
 // zostaje jako wyłącznik: wpisanie tu rodzaju chowa przy nim przycisk odczytu.
-import { DOKUMENT, RODZAJ_INNE, poprawnaData } from "./kierowcy.js";
+import { DOKUMENT, RODZAJ_INNE, poprawnaData, poprawnyOkres } from "./kierowcy.js";
 
 export const RODZAJE_BEZ_AI = [];
 const CZYTELNY = /\.(pdf|jpe?g|png|webp)$/i;
 
 /** Czy przy tym skanie pokazujemy „Odczytaj dane". */
 export function czyCzytaAI(d) {
-  if (!d?.fileUrl || !DOKUMENT[d.kind] || DOKUMENT[d.kind].bezSkanu || d.kind === RODZAJ_INNE.id || RODZAJE_BEZ_AI.includes(d.kind)) return false;
+  if (!d?.fileUrl || !DOKUMENT[d.kind] || DOKUMENT[d.kind].bezSkanu || DOKUMENT[d.kind].bezTerminu || RODZAJE_BEZ_AI.includes(d.kind)) return false;
   return CZYTELNY.test(d.fileName || d.storagePath || "");
 }
 
@@ -164,10 +164,10 @@ export function propozycjaZOdczytu(k, d, dane) {
     if (kat) terminy.push(termin(k, "kategoriaC", kat, "rewers, kolumna 11"));
     const k95 = poWydaniu(o.kod95Do, "ważność kodu 95");
     if (k95) terminy.push(termin(k, "kod95", k95, "wpis 95 na prawie jazdy"));
-  } else if (d.kind === RODZAJ_INNE.id) { /* „Inny dokument” nie ma pilnowanego terminu */ }
+  } else if (DOKUMENT[d.kind]?.bezTerminu) { /* rachunek, przelew, „inny dokument”… — nie ma pilnowanego terminu */ }
   else if (wazny) terminy.push(termin(k, d.kind, wazny));
   else if (bezterminowo) terminy.push(termin(k, d.kind, "bezterminowo", "dokument bezterminowy"));
-  if (!terminy.length && d.kind !== RODZAJ_INNE.id) ostrzezenia.push("Nie udało się odczytać terminu ważności — wpisz go ręcznie poniżej albo w sekcji Terminy.");
+  if (!terminy.length && !DOKUMENT[d.kind]?.bezTerminu) ostrzezenia.push("Nie udało się odczytać terminu ważności — wpisz go ręcznie poniżej albo w sekcji Terminy.");
 
   const numer = tekst(o.numer);
   let nrKarty = null;
@@ -220,7 +220,11 @@ const OPIS_RODZAJOW = `Rodzaje (pole "rodzaj" — dokładnie jedna z wartości):
 - "pobyt" — karta pobytu, wiza albo decyzja o pobycie
 - "oswiadczenie" — oświadczenie o powierzeniu pracy cudzoziemcowi albo zezwolenie na pracę
 - "swiadectwo" — świadectwo kierowcy (driver attestation)
-- "umowa" — umowa między firmą a kierowcą (zlecenia, o współpracy / świadczenie usług, o pracę, aneks)
+- "umowa" — umowa między firmą a kierowcą (zlecenia, o współpracy / świadczenie usług, o pracę, aneks). NIE rozwiązanie ani wypowiedzenie umowy.
+- "rozwiazanie" — rozwiązanie albo wypowiedzenie umowy (także porozumienie stron o rozwiązaniu); dataWydania = data pisma
+- "zus" — formularz ZUS: zgłoszenie do ubezpieczeń (ZUA, ZZA), wyrejestrowanie (ZWUA) i podobne; dataWydania = data powstania obowiązku ubezpieczeń albo data zgłoszenia. NIE zaświadczenie A1.
+- "rachunek" — rachunek do umowy zlecenia albo faktura wystawiona przez kierowcę za jego pracę
+- "przelew" — potwierdzenie przelewu wynagrodzenia dla kierowcy
 - "inne" — cokolwiek innego`;
 const OPIS_POL = `{
   "rodzaj": "...",
@@ -233,6 +237,7 @@ const OPIS_POL = `{
   "bezterminowo": true albo false,
   "kategoriaDo": "tylko prawo jazdy: YYYY-MM-DD albo null",
   "kod95Do": "tylko prawo jazdy: YYYY-MM-DD albo null",
+  "okres": "tylko rachunek i przelew: miesiąc, ZA KTÓRY jest wynagrodzenie, w formacie YYYY-MM (z treści: „za wrzesień 2026”, tytuł przelewu „09/2026”, numer rachunku z miesiącem); gdy dokument tego nie mówi — null. To nie musi być miesiąc wystawienia ani zapłaty.",
   "umowa": tylko gdy rodzaj="umowa", inaczej null: {
     "rodzaj": "zlecenie" — umowa zlecenia; "faktura" — kontrakt B2B: umowa o współpracy / świadczenie usług rozliczana fakturą; "etat" — umowa o pracę; null — inny rodzaj,
     "od": "pierwszy dzień obowiązywania YYYY-MM-DD albo null (gdy umowa mówi „od dnia zawarcia” — data zawarcia)",
@@ -304,6 +309,9 @@ export function umowaZRozpoznania(dane) {
 }
 
 /** Opis nowego skanu na liście: nazwa rodzaju, a przy „innym dokumencie” to, co rozpoznało AI, albo nazwa pliku. */
+/** Miesiąc rachunku / przelewu z odczytu AI („RRRR-MM”) albo "". */
+export const okresZRozpoznania = (dane) => (poprawnyOkres(tekst(dane?.okres)) ? tekst(dane.okres) : "");
+
 export function opisNowegoSkanu(rodzaj, dane, nazwaPliku) {
   if (rodzaj !== RODZAJ_INNE.id) return DOKUMENT[rodzaj]?.label || "Dokument";
   const co = tekst(dane?.coToJest);

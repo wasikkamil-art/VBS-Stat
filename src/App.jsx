@@ -27,7 +27,7 @@ import { BEZTERMINOWO, DOKUMENT, daneKierowcy, nazwaKierowcy, poprawnaData, term
 import { czyCzytaAI, promptKierowcy, PROMPT_ROZPOZNANIA_KIEROWCY, promptGrupowaniaKierowcy } from "./utils/odczytKierowcy";
 import { KIND_UMOWA, PROMPT_UMOWA, daneUmowy, nazwaUmowy } from "./utils/umowyKierowcy";
 import { RODZAJ_LISTY, listaDoZapisu, postepListy } from "./utils/listyKierowcy";
-import { idWyplaty, pustaWyplata, PROMPT_RACHUNKU } from "./utils/wyplatyKierowcow";
+import { idWyplaty, pustaWyplata, PROMPT_RACHUNKU, nazwaMiesiaca } from "./utils/wyplatyKierowcow";
 import { tekstowy, zmieszaj, alfaZSufiksu } from "./utils/kolorTekstu";
 // ZlecenieUploadBtn — przycisk uploadu PDF zlecenia (wydzielone 2026-04-29 #5c krok 6)
 // Używane w 3 miejscach (FVTab, FrachtyTab, FrachtyModal). Nie lazy — używane stale.
@@ -2593,7 +2593,37 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
   };
   // Nowy skan z okna „Wgraj dokument”: plik idzie do Storage dopiero TERAZ, po zatwierdzeniu przez admina
   // (rozpoznanie robi się na pliku tymczasowym). `wybor` = rodzaj, opis i zatwierdzone terminy z okna.
+  // Rachunek wgrany z karty kierowcy (user, 2.12.2026: „rachunki przypisujemy do wypłat, tam są dokładne daty”).
+  // Do wypłaty za wskazany miesiąc idzie SAM PLIK — kwot nie wpisujemy, bo te zatwierdza admin w wierszu wypłaty.
+  const rachunekDoWyplaty = async (k, oryginal, miesiac) => {
+    if (!isAdmin) { showToast("⚠️ Rachunki do wypłat dopisuje tylko administrator"); return false; }
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(miesiac || "")) { showToast("⚠️ Wybierz miesiąc, za który jest rachunek"); return false; }
+    const id = idWyplaty(k.id, miesiac);
+    const jest = wyplatyKierowcow.find(w => w.id === id);
+    if (jest?.rachunekPath && !window.confirm(`Przy wypłacie za ${nazwaMiesiaca(miesiac)} (${nazwaKierowcy(k)}) jest już rachunek „${jest.rachunekNazwa || "plik"}”.\n\nZastąpić go tym plikiem? Kwoty wpisane w wypłacie zostają bez zmian.`)) return false;
+    try {
+      const plik = await przygotujPlikPojazdu(oryginal);
+      if (!/\.(pdf|jpe?g|png|webp)$/i.test(plik.name)) throw new Error("rachunek wgraj jako PDF albo zdjęcie (JPG, PNG, WEBP, HEIC)");
+      const ext = (plik.name.split(".").pop() || "pdf").toLowerCase().replace(/[^a-z0-9]/g, "");
+      const rachunekPath = `kierowcyDocs/${k.id}/rachunek_${miesiac}_${uid()}.${ext}`;
+      const r = storageRef(storage, rachunekPath);
+      await uploadBytes(r, plik, { contentType: plik.type || undefined });
+      const rachunekUrl = await getDownloadURL(r);
+      const puste = jest ? {} : { gotowoscMin: "", brutto: "", skladki: "", netto: "", faktura: "", umowaId: "", uwagi: "" };
+      await setDoc(doc(db, "kierowcyWyplaty", id), { kierowcaId: k.id, miesiac, ...puste, rachunekUrl, rachunekPath, rachunekNazwa: oryginal.name, updatedAt: new Date().toISOString(), updatedBy: user?.email || "" }, { merge: true });
+      if (jest?.rachunekPath) deleteObject(storageRef(storage, jest.rachunekPath)).catch(e => console.warn("wypłaty: stary rachunek został w Storage", e));
+      logAction("add", "kierowcyWyplaty", { action: "rachunek-z-karty-kierowcy", id, kierowca: nazwaKierowcy(k), miesiac });
+      showToast(`✅ Rachunek zapisany przy wypłacie za ${nazwaMiesiaca(miesiac)} — kwoty uzupełnij w Wypłatach`);
+      return true;
+    } catch (e) {
+      console.error("rachunekDoWyplaty", e);
+      showToast(`⚠️ Rachunek się nie zapisał: ${e?.message || e}`);
+      return false;
+    }
+  };
+
   const zapiszNowySkanKierowcy = async (k, oryginal, wybor) => {
+    if (wybor.kind === "rachunek") return rachunekDoWyplaty(k, oryginal, wybor.okres);
     try {
       const { id, pola } = await wgrajPlikKierowcy(k, oryginal);
       const teraz = new Date().toISOString();
@@ -2601,6 +2631,7 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
       await setDoc(doc(db, "kierowcyDocs", id), {
         kierowcaId: k.id, kind, label: wybor.label || DOKUMENT[kind].label,
         number: wybor.opis.number, issueDate: wybor.opis.issueDate, expiryDate: wybor.opis.expiryDate, notes: "",
+        ...(DOKUMENT[kind].okres && /^\d{4}-\d{2}$/.test(wybor.okres || "") ? { okres: wybor.okres } : {}),
         ...pola, odczytAi: teraz, uploadedAt: teraz, uploadedBy: user?.email || "",
       });
       logAction("add", "kierowcyDocs", { id, kierowcaId: k.id, kierowca: nazwaKierowcy(k), kind, label: wybor.label });
@@ -2625,6 +2656,7 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
       await updateDoc(doc(db, "kierowcyDocs", d.id), {
         label: zmiany.label, kind: DOKUMENT[zmiany.kind] ? zmiany.kind : "inne", number: zmiany.number || "", issueDate: zmiany.issueDate || "",
         expiryDate: zmiany.expiryDate || "", notes: zmiany.notes || "",
+        ...(DOKUMENT[zmiany.kind]?.okres ? { okres: /^\d{4}-\d{2}$/.test(zmiany.okres || "") ? zmiany.okres : "" } : {}),
         updatedAt: new Date().toISOString(), updatedBy: user?.email || "",
       });
       logAction("update", "kierowcyDocs", { id: d.id, kierowcaId: d.kierowcaId, label: zmiany.label });

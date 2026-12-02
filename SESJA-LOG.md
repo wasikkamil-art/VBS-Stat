@@ -9307,3 +9307,27 @@ termin 31.12.2026, numer ZUS; kod 95, świadectwo kierowcy, oświadczenie — po
 **Otwarte (czeka na usera):** nazewnictwo dokumentów kierowcy — propozycja pokazana w czacie.
 Zauważone przy okazji, nie ruszane: rozwiązanie umowy AI rozpoznaje jako „umowa” (zaproponuje nową umowę);
 rachunki, potwierdzenia przelewów i ZUS ZUA trafiają do „Inny dokument”.
+
+### cd. — nazwy dokumentów kierowcy (wariant A) i rachunki do wypłat
+
+User wybrał „A — w apce”: nazwy nadaje aplikacja, plików na pulpicie nie ruszamy. W trakcie dopowiedział:
+„Rachunki przypisujemy do wypłat, tam są dokładne daty”.
+
+- **Wzór nazwy** „RODZAJ · szczegół” liczony przy wyświetlaniu (`nazwaSkanu` w `src/utils/kierowcy.js`), więc
+  obejmuje też skany wgrane wcześniej: „A1 · do 31.12.2026”, „Kod 95 · do …”, „Rozwiązanie umowy · 23.11.2026”,
+  „Przelew · 09.2026”. Opis zmieniony ręcznie ma pierwszeństwo.
+- **Nowe rodzaje bez terminu** (`DOKUMENTY_BEZ_TERMINU`): rozwiązanie umowy, ZUS — zgłoszenie, przelew, rachunek.
+  Nie idą do listy terminów ani do maila. Przelewy układają się miesiącami (pole `okres` RRRR-MM przy skanie).
+- **Rachunek z karty kierowcy → Wypłaty**: „Wgraj dokument” rozpoznaje rachunek, pyta o miesiąc i dopisuje SAM PLIK
+  do `kierowcyWyplaty/{kierowca_miesiąc}` (`rachunekDoWyplaty` w App.jsx). Kwot nie wpisuje — te admin zatwierdza
+  w wierszu wypłaty. Gdy rachunek już tam jest, pyta przed zastąpieniem.
+- Rozwiązanie umowy nie jest już brane za nową umowę (było: AI zwracało „umowa”).
+
+**Sprawdzone:** prompt z repo na 12 prawdziwych PDF-ach jednego kierowcy — wszystkie rodzaje trafione
+(a1, kod95, pobyt, oświadczenie, świadectwo, 2× przelew z miesiącem, rachunek z miesiącem, 2× umowa, rozwiązanie, zus);
+lista skanów w atrapie; lint 0 błędów, build zielony.
+**NIE sprawdzone:** nic z tego po zalogowaniu na produkcji — w szczególności zapis rachunku do wypłaty
+(ścieżka pisze do bazy, w atrapie nie istnieje) i wygląd na telefonie.
+**Zauważone:** kod 95 AI odczytało raz jako 01.10.2029 (dobrze), raz jako 10.01.2029 (zamieniony dzień z miesiącem) —
+okno zatwierdzania pokazuje datę do sprawdzenia, ale to trzeba czytać uważnie.
+**Otwarte:** przelewy zostają w skanach (grupa „Rozliczenia”) — user mówił tylko o rachunkach.

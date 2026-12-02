@@ -34,11 +34,22 @@ export const DOKUMENTY_KIEROWCY = [
   { id: "swiadectwo", label: "Świadectwo kierowcy", grupa: "Cudzoziemiec", cudzoziemiec: true },
 ];
 // Rodzaj bez terminu — na wszystko, co nie jest pilnowanym dokumentem (np. zaświadczenie, zdjęcie).
-export const RODZAJ_INNE = { id: "inne", label: "Inny dokument", grupa: "Inne" };
+export const RODZAJ_INNE = { id: "inne", label: "Inny dokument", grupa: "Inne", bezTerminu: true };
+// Dokumenty kadrowe BEZ pilnowanego terminu (user, 2.12.2026: nazwy nadaje aplikacja, rachunki i przelewy
+// układają się miesiącami). `okres: true` = dokument dotyczy miesiąca (pole `okres` RRRR-MM przy skanie).
+// Nie trafiają do listy terminów ani do maila — to tylko rodzaje skanów.
+export const DOKUMENTY_BEZ_TERMINU = [
+  { id: "rozwiazanie", label: "Rozwiązanie umowy", grupa: "Umowa i ZUS", bezTerminu: true },
+  { id: "zus", label: "ZUS — zgłoszenie", grupa: "Umowa i ZUS", bezTerminu: true },
+  // Rachunek NIE zostaje w skanach (user, 2.12.2026: „rachunki przypisujemy do wypłat, tam są dokładne daty”) —
+  // plik trafia do wypłaty za wskazany miesiąc (`doWyplat`).
+  { id: "rachunek", label: "Rachunek (do wypłat)", grupa: "Rozliczenia", bezTerminu: true, okres: true, doWyplat: true },
+  { id: "przelew", label: "Przelew", grupa: "Rozliczenia", bezTerminu: true, okres: true },
+];
 // Rodzaje do wyboru przy skanie (bez terminów, które nie mają własnego dokumentu).
-export const RODZAJE_SKANOW = [...DOKUMENTY_KIEROWCY.filter(r => !r.bezSkanu), RODZAJ_INNE];
-// Wszystkie pilnowane terminy + „inne” — po tym sprawdzamy, czy pole terminu / rodzaj jest znany.
-export const DOKUMENT = Object.fromEntries([...DOKUMENTY_KIEROWCY, RODZAJ_INNE].map(r => [r.id, r]));
+export const RODZAJE_SKANOW = [...DOKUMENTY_KIEROWCY.filter(r => !r.bezSkanu), ...DOKUMENTY_BEZ_TERMINU, RODZAJ_INNE];
+// Wszystkie znane rodzaje — po tym sprawdzamy, czy pole terminu / rodzaj jest znany.
+export const DOKUMENT = Object.fromEntries([...DOKUMENTY_KIEROWCY, ...DOKUMENTY_BEZ_TERMINU, RODZAJ_INNE].map(r => [r.id, r]));
 export const GRUPY_DOKUMENTOW = [...new Set(RODZAJE_SKANOW.map(r => r.grupa))];
 
 // Podpowiedzi w polu „Obywatelstwo” (pole jest tekstowe — da się wpisać dowolny kraj).
@@ -52,6 +63,35 @@ export const STATUSY = [
 export const STATUS = Object.fromEntries(STATUSY.map(s => [s.id, s]));
 
 const DZIEN = 86400000;
+export const poprawnyOkres = (x) => /^\d{4}-(0[1-9]|1[0-2])$/.test(String(x || ""));
+
+// ── NAZWY SKANÓW (user, 2.12.2026 — wariant A): jeden wzór „RODZAJ · szczegół”, rodzaj zawsze pierwszy,
+// daty zawsze w tym samym zapisie. Nazwę liczymy przy wyświetlaniu, więc dotyczy też skanów wgranych wcześniej.
+const KROTKO = {
+  prawoJazdy: "Prawo jazdy", kod95: "Kod 95", kartaKierowcy: "Karta kierowcy", badania: "Badania lekarskie", psychotesty: "Psychotesty",
+  a1: "A1", paszport: "Paszport", pobyt: "Dokument pobytowy", oswiadczenie: "Oświadczenie o powierzeniu pracy", swiadectwo: "Świadectwo kierowcy",
+  rozwiazanie: "Rozwiązanie umowy", zus: "ZUS — zgłoszenie", rachunek: "Rachunek", przelew: "Przelew",
+};
+const dzienPL = (d) => String(d).split("-").reverse().join(".");
+const okresPL = (o) => `${o.slice(5, 7)}.${o.slice(0, 4)}`;
+/** Miesiąc, którego dotyczy rachunek / przelew: wpisany `okres`, a gdy go nie ma — miesiąc daty dokumentu. */
+export const okresSkanu = (d) => (poprawnyOkres(d?.okres) ? d.okres : poprawnaData(d?.issueDate) ? d.issueDate.slice(0, 7) : "");
+/**
+ * Nazwa skanu na liście. Opis zmieniony ręcznie (inny niż nazwa rodzaju) ma pierwszeństwo — nie nadpisujemy
+ * tego, co wpisał człowiek. „Inny dokument” zostaje pod swoim opisem.
+ */
+export function nazwaSkanu(d) {
+  const r = DOKUMENT[d?.kind];
+  const opis = String(d?.label || "").trim();
+  if (!r || r.id === RODZAJ_INNE.id) return opis || RODZAJ_INNE.label;
+  const nazwa = KROTKO[r.id] || r.label;
+  if (opis && opis !== r.label && opis !== nazwa) return opis;
+  if (r.okres) { const o = okresSkanu(d); return o ? `${nazwa} · ${okresPL(o)}` : nazwa; }
+  if (r.bezTerminu) return poprawnaData(d.issueDate) ? `${nazwa} · ${dzienPL(d.issueDate)}` : nazwa;
+  return poprawnaData(d.expiryDate) ? `${nazwa} · do ${dzienPL(d.expiryDate)}` : nazwa;
+}
+/** Kolejność w grupie: rachunki i przelewy od najnowszego miesiąca, reszta od ostatnio wgranego. */
+export const kluczSortowaniaSkanu = (d) => (DOKUMENT[d?.kind]?.okres ? okresSkanu(d) : "") + "|" + (d?.uploadedAt || "");
 export const poprawnaData = (x) => /^\d{4}-\d{2}-\d{2}$/.test(String(x || "")) && !isNaN(Date.parse(`${x}T00:00:00`));
 export const dniDo = (data, dzis) => (poprawnaData(data) ? Math.round((Date.parse(`${data}T00:00:00`) - dzis) / DZIEN) : null);
 
@@ -146,7 +186,7 @@ export function licznikiTerminow(lista) {
  * wprost w sekcji Terminy.
  */
 export function terminZeSkanu(k, rodzaj, dataWaznosci) {
-  if (!DOKUMENT[rodzaj] || DOKUMENT[rodzaj].bezSkanu || rodzaj === RODZAJ_INNE.id || !poprawnaData(dataWaznosci)) return null;
+  if (!DOKUMENT[rodzaj] || DOKUMENT[rodzaj].bezSkanu || DOKUMENT[rodzaj].bezTerminu || !poprawnaData(dataWaznosci)) return null;
   const obecny = k?.terminy?.[rodzaj] || "";
   if (obecny === dataWaznosci) return null;
   if (poprawnaData(obecny) && obecny > dataWaznosci) return null;

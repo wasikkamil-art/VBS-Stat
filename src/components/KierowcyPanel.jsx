@@ -13,10 +13,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { KOLOR, fmtData, POLE, Znaczek, Ikona, I } from "./czesciKarty";
 import ListyKierowcy from "./ListyKierowcy";
 import {
-  BEZTERMINOWO, RODZAJE_SKANOW, DOKUMENT, GRUPY_DOKUMENTOW, RODZAJ_INNE, STATUSY, STATUS,
+  BEZTERMINOWO, RODZAJE_SKANOW, DOKUMENT, GRUPY_DOKUMENTOW, RODZAJ_INNE, STATUSY, STATUS, nazwaSkanu, kluczSortowaniaSkanu, okresSkanu,
   KRAJE, FORMY_WSPOLPRACY, FORMA_WSPOLPRACY, nazwaKierowcy, pustyKierowca, bladKierowcy, autoKierowcy, terminyKierowcy, terminyWszystkich, licznikiTerminow,
 } from "../utils/kierowcy";
-import { RODZAJ_UMOWA, czyCzytaAI, propozycjaZOdczytu, zapisZOdczytu, rodzajZRozpoznania, umowaZRozpoznania, opisNowegoSkanu, dokumentyZGrupowania, czyTaOsoba, kierowcaZDokumentu } from "../utils/odczytKierowcy";
+import { RODZAJ_UMOWA, czyCzytaAI, propozycjaZOdczytu, zapisZOdczytu, rodzajZRozpoznania, umowaZRozpoznania, opisNowegoSkanu, okresZRozpoznania, dokumentyZGrupowania, czyTaOsoba, kierowcaZDokumentu } from "../utils/odczytKierowcy";
 import { zlozPdfZeZdjec, czyZdjecie } from "../utils/zlozPdf";
 import {
   KIND_UMOWA, RODZAJE_UMOW, pustaUmowa, bladUmowy, nazwaUmowy, okresUmowy, stanUmowy, dniDoKonca,
@@ -207,7 +207,7 @@ function WierszTerminu({ t, moznaEdytowac, onZapisz }) {
 }
 
 function EdycjaSkanu({ d, onZapisz, onAnuluj, onOryginal }) {
-  const [f, setF] = useState({ label: d.label || "", kind: d.kind || RODZAJ_INNE.id, number: d.number || "", issueDate: d.issueDate || "", expiryDate: d.expiryDate || "", notes: d.notes || "" });
+  const [f, setF] = useState({ label: d.label || "", kind: d.kind || RODZAJ_INNE.id, number: d.number || "", issueDate: d.issueDate || "", expiryDate: d.expiryDate || "", notes: d.notes || "", okres: okresSkanu(d) });
   const [zapis, setZapis] = useState(false);
   const ustaw = (pole) => (e) => setF(p => ({ ...p, [pole]: e.target.value }));
   const zapisz = async (e) => {
@@ -237,7 +237,12 @@ function EdycjaSkanu({ d, onZapisz, onAnuluj, onOryginal }) {
       <label className="text-xs text-gray-600 sm:col-span-2">Ważny do
         <input type="date" value={f.expiryDate} onChange={ustaw("expiryDate")} className={POLE} style={BIALE} />
       </label>
-      <label className="text-xs text-gray-600 sm:col-span-6">Uwagi
+      {DOKUMENT[f.kind]?.okres && (
+        <label className="text-xs text-gray-600 sm:col-span-2">Za miesiąc
+          <input type="month" value={f.okres} onChange={ustaw("okres")} className={POLE} style={BIALE} />
+        </label>
+      )}
+      <label className={`text-xs text-gray-600 ${DOKUMENT[f.kind]?.okres ? "sm:col-span-4" : "sm:col-span-6"}`}>Uwagi
         <input type="text" value={f.notes} onChange={ustaw("notes")} className={POLE} style={BIALE} />
       </label>
       <div className="sm:col-span-6 flex flex-wrap items-center justify-end gap-2">
@@ -254,7 +259,7 @@ function EdycjaSkanu({ d, onZapisz, onAnuluj, onOryginal }) {
 function ListaSkanow({ docs, onEdytuj, onUsun, onOryginal, onOtwarto, onOdczytaj, safeHref }) {
   const [edytowany, setEdytowany] = useState(null);
   const wGrupach = GRUPY_DOKUMENTOW
-    .map(g => [g, docs.filter(d => (DOKUMENT[d.kind]?.grupa || RODZAJ_INNE.grupa) === g).sort((a, b) => (b.uploadedAt || "").localeCompare(a.uploadedAt || ""))])
+    .map(g => [g, docs.filter(d => (DOKUMENT[d.kind]?.grupa || RODZAJ_INNE.grupa) === g).sort((a, b) => kluczSortowaniaSkanu(b).localeCompare(kluczSortowaniaSkanu(a)))])
     .filter(([, lista]) => lista.length);
   if (!docs.length) return <p className="text-sm text-gray-500 mb-3">Brak skanów przy tym kierowcy.</p>;
   return (
@@ -265,13 +270,11 @@ function ListaSkanow({ docs, onEdytuj, onUsun, onOryginal, onOtwarto, onOdczytaj
           <ul className="divide-y divide-gray-100 rounded-xl border border-gray-100">
             {lista.map(d => (
               <li key={d.id}>
-                <div className="flex items-center gap-3 px-3 py-2">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
                   <span className="text-gray-400 flex-shrink-0"><Ikona d={I.plik} /></span>
-                  <div className="flex-1 min-w-0">
-                    <div className="text-sm text-gray-900 truncate">{d.label}</div>
-                    <div className="text-xs text-gray-500 truncate">
-                      {[d.number && `nr ${d.number}`, d.issueDate && `z ${fmtData(d.issueDate)}`, d.expiryDate && `ważny do ${fmtData(d.expiryDate)}`, d.notes].filter(Boolean).join(" · ") || DOKUMENT[d.kind]?.label}
-                    </div>
+                  <div className="flex-1" style={{ minWidth: 190 }}>
+                    <div className="text-sm text-gray-900 truncate">{nazwaSkanu(d)}</div>
+                    {(() => { const pod = [d.number && `nr ${d.number}`, d.issueDate && !nazwaSkanu(d).endsWith(` · ${fmtData(d.issueDate)}`) && `z ${fmtData(d.issueDate)}`, d.expiryDate && !nazwaSkanu(d).includes(" · do ") && `ważny do ${fmtData(d.expiryDate)}`, d.notes].filter(Boolean).join(" · "); return pod ? <div className="text-xs text-gray-500 truncate">{pod}</div> : null; })()}
                   </div>
                   {d.fileUrl
                     ? <a href={safeHref ? safeHref(d.fileUrl) : "#"} target="_blank" rel="noopener noreferrer" onClick={() => onOtwarto?.(d)}
@@ -597,19 +600,27 @@ function FormularzNowegoSkanu({ k, rodzaj, dane, nazwaPliku, onZapisz, onAnuluj 
   const propozycja = useMemo(() => propozycjaZOdczytu(k, { kind: rodzaj }, dane), [k, rodzaj, dane]);
   const [w, setW] = useState(() => wyborZPropozycji(propozycja));
   const [zapis, setZapis] = useState(false);
+  const zaMiesiac = !!DOKUMENT[rodzaj]?.okres, doWyplat = !!DOKUMENT[rodzaj]?.doWyplat;
+  const [okres, setOkres] = useState(() => okresZRozpoznania(dane));
   const zapisz = async (e) => {
     e.preventDefault();
     setZapis(true);
-    const ok = await onZapisz({ kind: rodzaj, label: opisNowegoSkanu(rodzaj, dane, nazwaPliku), ...zapisZOdczytu(w) });
+    const ok = await onZapisz({ kind: rodzaj, label: opisNowegoSkanu(rodzaj, dane, nazwaPliku), ...zapisZOdczytu(w), okres: zaMiesiac ? okres : "" });
     setZapis(false);
     if (ok !== false) onAnuluj();
   };
   return (
     <form onSubmit={zapisz}>
       <PolaOdczytu propozycja={propozycja} w={w} setW={setW} />
+      {zaMiesiac && (
+        <label className="block text-xs text-gray-600 mt-3">{doWyplat ? "Za miesiąc — do wypłaty za ten miesiąc trafi rachunek" : "Za miesiąc — po nim dokument układa się na liście"}
+          <input type="month" required={doWyplat} value={okres} onChange={(e) => setOkres(e.target.value)} className={POLE} style={{ ...BIALE, maxWidth: 220 }} />
+        </label>
+      )}
+      {doWyplat && <p className="text-sm text-gray-800 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 mt-3">Rachunek nie zostaje w skanach — plik trafi do zakładki <b>Wypłaty</b>, do wiersza tego kierowcy za wybrany miesiąc. Kwoty wpisujesz i zatwierdzasz tam.</p>}
       <div className="flex justify-end gap-2 mt-4">
         <button type="button" onClick={onAnuluj} className="px-3 py-1.5 rounded-lg text-sm font-medium text-gray-700 bg-gray-200">Nie zapisuj</button>
-        <button type="submit" disabled={zapis} className="px-4 py-1.5 rounded-lg text-sm font-semibold text-white disabled:opacity-60" style={CIEMNY}>{zapis ? "Zapisuję…" : "Zapisz dokument"}</button>
+        <button type="submit" disabled={zapis} className="px-4 py-1.5 rounded-lg text-sm font-semibold text-white disabled:opacity-60" style={CIEMNY}>{zapis ? "Zapisuję…" : doWyplat ? "Zapisz przy wypłacie" : "Zapisz dokument"}</button>
       </div>
     </form>
   );
