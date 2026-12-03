@@ -240,6 +240,12 @@ service cloud.firestore {
       allow read, write: if isAdmin();
     }
 
+    // PRACOWNICY BIURA — kartoteka w panelu „Moja firma” (osoby spoza kartoteki kierowców, z działem).
+    // Decyzja usera 2026-12-03: widzi i zmienia tylko admin. Kartoteka nie nadaje żadnych uprawnień.
+    match /pracownicy/{pracownikId} {
+      allow read, write: if isAdmin();
+    }
+
     match /planyTras/{frachtId} {
       allow read: if canRead();
       allow create, update: if canEdit();

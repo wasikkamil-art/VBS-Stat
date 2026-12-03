@@ -21,6 +21,8 @@ import { rozpoznajPlik } from "./utils/podzielSkan";
 import { typPozycji, podzielKwote } from "./utils/dowodRejestracyjny";
 import { promptKosztu, wynikOdczytuKosztu } from "./utils/kosztZDokumentu";
 import { RODZAJE_FIRMOWE, PROMPT_FIRMOWY } from "./utils/dokumentyFirmy";
+import PasekFirmy from "./components/PasekFirmy";
+import { danePracownika, nazwaPracownika } from "./utils/pracownicy";
 import { nbpRateInfo } from "./utils/nbp";
 import { pierwszaRataLeasingu } from "./utils/leasing";
 import { nalozZnakWodny, tekstZnaku, czyDaSieOznaczyc } from "./utils/znakWodny";
@@ -68,6 +70,7 @@ const PojazdyPanel = lazy(() => import("./components/PojazdyPanel"));
 const KierowcyPanel = lazy(() => import("./components/KierowcyPanel"));
 const OknoKosztu = lazy(() => import("./components/OknoKosztu"));
 const DokFirmowePanel = lazy(() => import("./components/DokFirmowePanel"));
+const PracownicyPanel = lazy(() => import("./components/PracownicyPanel"));
 const WyplatyKierowcow = lazy(() => import("./components/WyplatyKierowcow"));
 const DelegowanieKierowcow = lazy(() => import("./components/DelegowanieKierowcow"));
 const ZadaniaAuta = lazy(() => import("./components/ZadaniaAuta"));
@@ -2475,6 +2478,57 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
     return () => unsub();
   }, [isAdmin]);
   // `dane` przychodzą już oczyszczone (`daneWyplaty`). Wpis bez żadnej kwoty i bez uwag = usunięcie wypłaty z zestawienia.
+  // ── MOJA FIRMA (3.12.2026) — jedna pozycja menu nad zakładkami: Pracownicy biura (tylko admin), Kierowcy, Dok. firmowe.
+  // Identyfikatory zakładek `kierowcy` i `docs` zostają, więc niczyje uprawnienia się nie zmieniają.
+  const [firmaPracownicy, setFirmaPracownicy] = useState(false);   // admin ogląda listę pracowników biura
+  const [pracownicy, setPracownicy] = useState([]);
+  useEffect(() => {
+    if (!isAdmin) return;
+    const unsub = onSnapshot(collection(db, "pracownicy"), (snap) => {
+      setPracownicy(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    }, (err) => console.error("pracownicy onSnapshot error", err));
+    return () => unsub();
+  }, [isAdmin]);
+  const zapiszPracownika = async (id, formularz) => {
+    try {
+      const dane = danePracownika(formularz), teraz = new Date().toISOString();
+      if (id) await updateDoc(doc(db, "pracownicy", id), { ...dane, updatedAt: teraz, updatedBy: user?.email || "" });
+      else await setDoc(doc(db, "pracownicy", `p_${uid()}`), { ...dane, createdAt: teraz, createdBy: user?.email || "" });
+      logAction(id ? "update" : "add", "pracownicy", { pracownik: nazwaPracownika(dane), dzial: dane.dzial });
+      showToast(`✅ Zapisano: ${nazwaPracownika(dane)}`);
+      return true;
+    } catch (e) {
+      console.error("zapiszPracownika", e);
+      showToast(`⚠️ Pracownik się nie zapisał: ${e?.message || e}`);
+      return false;
+    }
+  };
+  const ustawDzialPracownika = async (p, dzial) => {
+    try {
+      await updateDoc(doc(db, "pracownicy", p.id), { dzial, updatedAt: new Date().toISOString(), updatedBy: user?.email || "" });
+      logAction("update", "pracownicy", { pracownik: nazwaPracownika(p), dzial });
+    } catch (e) { console.error("ustawDzialPracownika", e); showToast(`⚠️ Dział się nie zapisał: ${e?.message || e}`); }
+  };
+  const usunPracownika = async (p) => {
+    if (!window.confirm(`Usunąć z kartoteki: ${nazwaPracownika(p)}? Konta w FleetStat to nie rusza.`)) return;
+    try {
+      await deleteDoc(doc(db, "pracownicy", p.id));
+      logAction("delete", "pracownicy", { pracownik: nazwaPracownika(p) });
+      showToast("Pracownik usunięty z kartoteki");
+    } catch (e) { console.error("usunPracownika", e); showToast(`⚠️ Nie usunięto: ${e?.message || e}`); }
+  };
+  const zakladkiFirmy = [
+    ...(isAdmin ? [{ id: "pracownicy", label: "Pracownicy biura", licznik: pracownicy.filter(x => x.status !== "zakonczony").length }] : []),
+    ...(canSeeTab("kierowcy") ? [{ id: "kierowcy", label: "Kierowcy" }] : []),
+    ...(canSeeTab("docs") ? [{ id: "docs", label: "Dokumenty firmowe" }] : []),
+  ];
+  const wFirmie = tab === "kierowcy" || tab === "docs";
+  const pokazPracownikow = wFirmie && isAdmin && firmaPracownicy;
+  const wybierzZakladkeFirmy = (id) => {
+    if (id === "pracownicy") { setFirmaPracownicy(true); if (!wFirmie) setTab(canSeeTab("kierowcy") ? "kierowcy" : "docs"); return; }
+    setFirmaPracownicy(false); setTab(id);
+  };
+
   // Przekroczenia granic do modułu „Granice i delegowanie”: `przekroczeniaGranic/{RRRR-MM}`, tylko admin (zgoda usera 1.12.2026).
   const [przekroczeniaGranic, setPrzekroczeniaGranic] = useState([]);
   useEffect(() => {
@@ -3967,7 +4021,7 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
               // Jeden obiekt zamiast trzech propsów przy każdym z 20 wywołań.
               // NavBtn stoi w scope modułu (patrz nad App) — inaczej był przy każdym
               // renderze nowym typem i React przebudowywał CAŁY pasek boczny.
-              const navCtx = { tab, setTab, canSeeTab };
+              const navCtx = { tab, setTab: (id) => { setFirmaPracownicy(false); setTab(id); }, canSeeTab };
 
               const pojazdyChildren = ["vehicles","imi","serwis","gps"];
               const pojazdyOpen = sidebarOpen.pojazdy === undefined
@@ -4006,11 +4060,15 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
                   </div>
                 )}
 
-                {/* Kierowcy — osobna pozycja menu, nie pod Pojazdami (user, 1.12.2026) */}
-                <NavBtn ctx={navCtx} id="kierowcy" label="Kierowcy" icon={<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg>} />
-
-                {/* Dok. firmowe — osobna pozycja menu, nie pod Pojazdami (user, 3.12.2026) */}
-                <NavBtn ctx={navCtx} id="docs" label="Dok. firmowe" icon={<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>} />
+                {/* Moja firma — jedna pozycja zamiast „Kierowcy” i „Dok. firmowe” (user, 3.12.2026). Widoczna, gdy ktoś ma choć jedną z tych zakładek. */}
+                {zakladkiFirmy.length > 0 && (
+                  <button onClick={() => wybierzZakladkeFirmy(zakladkiFirmy[0].id)}
+                    className="w-full flex items-center gap-2.5 py-2 rounded-lg text-sm text-left transition-all"
+                    style={{ paddingLeft: "12px", paddingRight: "12px", background: wFirmie ? "#f3f4f6" : "transparent", color: wFirmie ? "#111827" : "#4b5563", fontWeight: wFirmie ? 600 : 400, fontSize: "14px" }}>
+                    <span className="w-5 flex items-center justify-center flex-shrink-0" style={{ opacity: wFirmie ? 0.9 : 0.5 }}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></span>
+                    Moja firma
+                  </button>
+                )}
                 <NavBtn ctx={navCtx} id="rent" label="Rentowność" icon={<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>} />
                 <NavBtn ctx={navCtx} id="analizy" label="Analizy" icon={<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>} />
                 <NavBtn ctx={navCtx} id="sprawy" label="Sprawy" badge={sprawyList.filter(s => !['zamknieta','wygrana','przegrana'].includes(s.status) && (s.przypisani||[]).includes(user?.email)).length || null} icon={<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M9 3v6"/><line x1="7" y1="13" x2="12" y2="13"/><line x1="7" y1="17" x2="10" y2="17"/></svg>} />
@@ -4622,7 +4680,7 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
                       className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold text-gray-700 border border-gray-200 bg-white hover:bg-gray-50 transition-all">
                       <span className="w-5 flex items-center justify-center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M9 8h6"/><path d="M14 12c0-1.5-3-1.5-3 0s3 1.5 3 0"/><path d="M9 17h3"/></svg></span> FV / Płatności
                     </button>
-                    <button onClick={() => setTab("docs")}
+                    <button onClick={() => wybierzZakladkeFirmy("docs")}
                       className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold text-gray-700 border border-gray-200 bg-white hover:bg-gray-50 transition-all">
                       <span className="w-5 flex items-center justify-center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 20h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-7l-2-2H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"/></svg></span> Dokumenty
                     </button>
@@ -5002,7 +5060,7 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
           )}
 
           {/* ══ DOKUMENTY ══════════════════════════════════════════════════ */}
-          {tab === "docs" && canSeeTab("docs") && (
+          {tab === "docs" && canSeeTab("docs") && !pokazPracownikow && (
             <Suspense fallback={<div className="bg-white rounded-2xl border border-gray-100 p-8 text-center text-sm text-gray-500">Ładowanie dokumentów…</div>}>
               <DokFirmowePanel docs={docs} vehicles={vehicles} canEdit={canEdit} safeHref={safeHref}
                 onOdczytaj={odczytajDokumentFirmy} onZapiszNowy={zapiszNowyDokumentFirmy} onEdytuj={edytujDokumentFirmy} onUsun={usunDokumentFirmy} />
@@ -5215,13 +5273,22 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
             );
           })()}
 
+          {/* ══ MOJA FIRMA — pasek zakładek nad Pracownikami biura, Kierowcami i Dok. firmowymi ══ */}
+          {wFirmie && canSeeTab(tab) && (
+            <PasekFirmy zakladki={zakladkiFirmy} aktywna={pokazPracownikow ? "pracownicy" : tab} onWybierz={wybierzZakladkeFirmy} />
+          )}
+          {pokazPracownikow && (
+            <Suspense fallback={<div className="bg-white rounded-2xl border border-gray-100 p-8 text-center text-sm text-gray-500">Ładowanie pracowników…</div>}>
+              <PracownicyPanel pracownicy={pracownicy} konta={appUsers} onZapisz={zapiszPracownika} onUstawDzial={ustawDzialPracownika} onUsun={usunPracownika} />
+            </Suspense>
+          )}
           {/* Dyspozytor: sama lista terminów dokumentów kierowców (decyzja usera 30.11.2026). */}
           {tab === "kierowcy" && canSeeTab("kierowcy") && !isAdmin && (
             <Suspense fallback={<div className="bg-white rounded-2xl border border-gray-100 p-8 text-center text-sm text-gray-500">Ładowanie terminów…</div>}>
               <KierowcyPanel kierowcy={kierowcy} vehicles={vehicles} isAdmin={false} />
             </Suspense>
           )}
-          {tab === "kierowcy" && canSeeTab("kierowcy") && isAdmin && (() => {
+          {tab === "kierowcy" && canSeeTab("kierowcy") && isAdmin && !pokazPracownikow && (() => {
             // ── PANEL KIEROWCÓW — kartoteka i terminy + podgląd tankowań, dokumentów z trasy, statusów ──
             // Drivers list (from users with role kierowca + assigned vehicles)
             const drivers = appUsers.filter(u => u.role === "kierowca");
@@ -5251,7 +5318,7 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
 
             return (
               <div>
-                <h2 className="text-xl font-bold text-gray-800 mb-4">Panel kierowców</h2>
+                <h2 className="sr-only">Kierowcy</h2>
 
                 {/* Filter bar */}
                 <div className="flex flex-wrap items-center gap-2 mb-4">
@@ -5613,7 +5680,7 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
               { id: "email", label: "Email", icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg> },
             ] : []),
           ].map((item) => (
-            <button key={item.id} onClick={() => setTab(item.id)}
+            <button key={item.id} onClick={() => { setFirmaPracownicy(false); setTab(item.id); }}
               className="flex-shrink-0 flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-xl transition-all min-w-14"
               style={{ color: tab === item.id ? "#111827" : "#6b7280", background: tab === item.id ? "#f3f4f6" : "transparent", fontWeight: tab === item.id ? 600 : 400 }}>
               <span className="leading-none relative">
