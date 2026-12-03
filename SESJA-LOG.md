@@ -9449,3 +9449,18 @@ User: „audyt projektu całego pod kątem spójności bezpieczeństwa, funkcjon
   - **W10 zamknięte tylko w kodzie.** User potwierdził, że w `config/gps` jest „to samo które było” — hasło Atlasa NIE zostało zmienione. Otwarte: zmiana hasła po stronie widziszwszystko (krok usera), potem nowe hasło do `config/gps`.
   - W aplikacji nie ma formularza danych Atlasa (jest tylko callable `setGpsConfig`, nic go nie wywołuje) — kandydat do pakietu 3, user jeszcze nie zdecydował.
   - **Nadal niesprawdzone po zalogowaniu:** skan faktury przez AI na koncie admina (W9), Kalkulator tras na koncie dyspozytora (W20), pierwsze logowanie nowego konta (K1). **K3 czeka** na sekret i decyzję usera — adres importu CSV jest do tego czasu otwarty.
+
+## 2026-12-03 cd.5 — Pakiet 3 audytu „siatka bezpieczeństwa” (KOD, niewdrożone)
+
+User: „jedziemy z pakietem 3”. Zakres: K4, K5, W18, W21, W22, W23, W29, W31. Commity `8c46404` (functions), `8842c6b` (panel kierowcy), `24e8e1c` (front).
+
+- **K4 potwierdzone na bazie (odczyt):** z 793 frachtów ŻADEN nie ma `kmStart` ani `kmEnd` — nie od 24.09, tylko od początku (IV.2026). W `auditLog` jest 91 prób ręcznego wpisania licznika przez kierowców (`manual_kmStart` 50, `manual_kmEnd` 41), zero `can_*` — automat z CAN nigdy nie zadziałał, bo `gpsProxy` jest tylko dla biura. Naprawa: nowa funkcja `zapiszKmKursu` (funkcja, nie reguła na dwa pola — tylko funkcja sprawdzi, że kierowca jest przypisany do auta frachtu); z `zCan` licznik czyta serwer z Atlas. Panel kierowcy pokazuje „✅ Zapisano” dopiero po odpowiedzi serwera.
+  - **Wstecz nic nie uzupełniono.** Z dziennika da się odtworzyć: 48 frachtów z próbą zapisu (1 już nie istnieje), 37 z oboma odczytami, 34 z sensowną różnicą (0–8000 km). Decyzja usera, czy wpisywać.
+- **K5:** `dailyBackup` kopiuje 29 kolekcji + podkolekcje `tx` (paliwo, myto); alarm przy skurczeniu się kolekcji o >20% względem poprzedniego backupu. Poza kopią celowo: `config` (klucze), `gpsBreadcrumbs`, czat, tokeny, logi logowań. **Bot GitHuba (`.github/workflows/backup.yml`) eksportuje tylko `fleet/data`, frachty, koszty/IMI, sprawy, `dddFiles` i surowe pliki DDD** — nowych kolekcji też nie ma; nie ruszałem (dane kadrowe na GitHubie to decyzja usera).
+- **W18:** `GranicaBledu` (wokół treści zakładki i całej aplikacji) + przeładowanie po `vite:preloadError`. Błąd ekranu trafia do `auditLog` jako `blad_ekranu`.
+- **W21:** wybór innej umowy przy wypłacie bez kwot nie kasuje wpisu (znacznik `umowaInnaNizDomyslna` z formularza, nie idzie do bazy).
+- **W22:** `safeHref` przepuszcza lokalne `blob:`.
+- **W23:** komunikaty przy nieudanym zapisie pauzy, sprawy, usunięciu zdarzenia; dane operacyjne zapisywane `setDoc(merge)` pod ID `auto_rok_miesiąc` zamiast `addDoc` po każdym błędzie. **Nie sprawdzałem, czy w `operacyjne` są już duplikaty** powstałe starą ścieżką.
+- **W29:** `zadanieWTle` + `zglosAwarie` — stan w `zadaniaLog/{nazwa}`, mail do adminów przy błędzie (max 1 na 20 h na zadanie). Objęte: `zadaniaAutaPoranne`, `terminyFlotyMail`, `sendFleetEmail8/14/20`, `monthlyOdometerSnapshot`, `refreshKalkulatorRates`, `dailyBackup`. Żadnego próbnego maila nie wysłałem.
+- **W31:** nie robione — próbny koszt to zapis do produkcji i arkusza usera; opis kroku przekazany userowi.
+- Sprawdzone: lint 0 błędów / 57 ostrzeżeń, build, `node --check`. **NIEWDROŻONE; nic nie sprawdzone po zalogowaniu.** Panel kierowcy (K4) musi sprawdzić user na telefonie. Front wymaga wdrożonej `zapiszKmKursu` — kolejność: funkcje → push.
