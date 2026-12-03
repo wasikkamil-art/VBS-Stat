@@ -340,7 +340,7 @@ function PlanRow({ emoji, bg, border, color, title, sub }) {
 // ═══════════════════════════════════════════════════════════════════
 //  PANEL KIEROWCY — mobile-first, osobny layout
 // ═══════════════════════════════════════════════════════════════════
-export default function DriverPanel({ user, vehicle, frachty, pauzy, driverEvents = [], driverActivities = [], fuelEntries = [], driverDocs = [], showToast, onUpdateFracht = () => {} }) {
+export default function DriverPanel({ user, vehicle, frachty, pauzy, driverEvents = [], driverActivities = [], fuelEntries = [], driverDocs = [], showToast }) {
   const [selectedFracht, setSelectedFracht] = useState(null);
   const [driverTab, setDriverTab] = useState("home"); // "home" | "zlecenia" | "pojazd" | "serwis" | "spalanie" | "czas" | "dokumenty" | "mapa"
   const [fuelView, setFuelView] = useState("list"); // "list" | "form" | "stats"
@@ -437,35 +437,17 @@ export default function DriverPanel({ user, vehicle, frachty, pauzy, driverEvent
     // Jeśli wartość się nie zmieniła — nie rób nic
     if (Number(fracht[field]) === num) return;
     try {
-      // Zapis frachtu idzie przez rodzica (onUpdateFracht → dbUpdateFracht → kolekcja `frachty`)
-      onUpdateFracht(fracht.id, { [field]: num });
-      logAction(`manual_${field}`, "frachty", { frachtId: fracht.id, km: num });
+      // Zapis idzie przez Cloud Function `zapiszKmKursu` (audyt 2026-12-03, K4). Wcześniej szedł wprost
+      // do kolekcji `frachty`, gdzie kierowca nie ma prawa zapisu — odmowa trafiała do konsoli, a tu
+      // od razu pokazywało się „✅ Zapisano”. Teraz sukces pokazujemy dopiero po potwierdzeniu z serwera;
+      // nową wartość na ekran przynosi listener kolekcji `frachty`.
+      const res = await httpsCallable(functions, "zapiszKmKursu")({ frachtId: fracht.id, pole: field, km: num });
+      if (!res?.data?.ok) throw new Error(res?.data?.powod || "odmowa");
+      logAction(`manual_${field}`, "frachty", { frachtId: fracht.id, km: res.data.km });
       showToast("✅ Zapisano stan licznika");
     } catch (e) {
       console.error("saveManualKm error", e);
-      showToast("❌ Błąd zapisu");
-    }
-  };
-
-  // Pomocnicza: pobierz aktualny przebieg z CAN dla danego pojazdu (Atlas API)
-  // Zwraca km (number) lub null gdy nie udało się odczytać
-  const captureCanMileage = async () => {
-    if (!vehicle?.plate) return null;
-    try {
-      const gpsProxy = httpsCallable(functions, "gpsProxy");
-      const res = await gpsProxy({ endpoint: "positionsWithCanDetails" });
-      const positions = res?.data?.data?.positionList || res?.data?.data || [];
-      if (!Array.isArray(positions)) return null;
-      const plate = (vehicle.plate || "").replace(/\s+/g, "").toUpperCase();
-      const match = positions.find(p => {
-        const pPlate = ((p.plate || p.deviceName || p.name || "") + "").replace(/\s+/g, "").toUpperCase();
-        return pPlate && (pPlate === plate || pPlate.includes(plate) || plate.includes(pPlate));
-      });
-      const km = Number(match?.can?.mileage?.value);
-      return isFinite(km) && km > 0 ? km : null;
-    } catch (e) {
-      console.warn("CAN mileage capture failed:", e?.message || e);
-      return null;
+      showToast("❌ Nie zapisano stanu licznika — spróbuj ponownie");
     }
   };
 
@@ -508,14 +490,14 @@ export default function DriverPanel({ user, vehicle, frachty, pauzy, driverEvent
       const kmField = kmFieldMap[field];
       if (kmField) {
         (async () => {
-          const km = await captureCanMileage();
-          if (km == null) return;
-          // Nie nadpisuj ręcznie wpisanej wartości (kierowca mógł już skorygować)
-          if (fracht[kmField] && Math.abs(Number(fracht[kmField]) - km) < 5) return;
+          // Licznik czyta i zapisuje serwer (`zapiszKmKursu` z `zCan`) — kierowca nie ma dostępu do `gpsProxy`,
+          // więc dawny odczyt z przeglądarki nigdy nie działał. Serwer sam pilnuje, żeby nie nadpisać wartości
+          // wpisanej ręcznie, jeśli zgadza się z licznikiem. Bez komunikatu: to automat w tle, a gdy się nie
+          // uda, kierowca nadal może wpisać stan licznika ręcznie.
           try {
-            // Zapis frachtu idzie przez rodzica (onUpdateFracht → dbUpdateFracht → kolekcja `frachty`)
-            onUpdateFracht(fracht.id, { [kmField]: km });
-            logAction(`can_${kmField}`, "frachty", { frachtId: fracht.id, km });
+            const res = await httpsCallable(functions, "zapiszKmKursu")({ frachtId: fracht.id, pole: kmField, zCan: true });
+            if (res?.data?.ok && !res.data.bezZmian) logAction(`can_${kmField}`, "frachty", { frachtId: fracht.id, km: res.data.km });
+            else if (!res?.data?.ok) console.warn(`${kmField}: brak odczytu z CAN (${res?.data?.powod || "?"})`);
           } catch (e) {
             console.warn(`${kmField} save failed:`, e?.message || e);
           }
