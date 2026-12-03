@@ -1038,30 +1038,26 @@ export default function Root() {
             // Dokument z UID nie istnieje — szukaj po emailu (mógł być dodany z losowym ID)
             const allUsersSnap = await getDocs(collection(db, "users"));
             const byEmail = allUsersSnap.docs.find(d => d.data().email === u.email);
+            // Od 2026-12-03 (audyt K1) reguły pozwalają utworzyć własny dokument WYŁĄCZNIE z rolą
+            // `podglad` — wcześniej klient wpisywał tu rolę sam (także „pierwszy użytkownik = admin"),
+            // więc każde konto bez dokumentu mogło zrobić z siebie admina. Rolę z dokumentu
+            // przygotowanego przez admina pod losowym ID przenosi teraz Cloud Function `onRoleChange`
+            // (i ona kasuje stary dokument); listener niżej podchwyci zmianę i odświeży uprawnienia.
             if (byEmail) {
-              // Znaleziono dokument z emailem ale złym ID — napraw: utwórz z prawidłowym UID
-              const existingData = byEmail.data();
-              tokenRole = existingData.role || "podglad";
+              tokenRole = byEmail.data().role || "podglad"; // tylko wygląd na pierwsze sekundy
               await setDoc(doc(db, "users", u.uid), {
-                ...existingData,
                 email: u.email,
-                role: tokenRole,
-                migratedFrom: byEmail.id,
-                migratedAt: new Date().toISOString(),
+                role: "podglad",
+                createdAt: new Date().toISOString(),
               });
-              // Usuń stary dokument z losowym ID
-              try { await deleteDoc(doc(db, "users", byEmail.id)); } catch {}
-            } else {
-              // Nowy użytkownik — utwórz dokument
-              if (!tokenRole) {
-                const isFirst = allUsersSnap.empty;
-                tokenRole = isFirst ? "admin" : "podglad";
-                await setDoc(doc(db, "users", u.uid), {
-                  email: u.email,
-                  role: tokenRole,
-                  createdAt: new Date().toISOString(),
-                });
-              }
+            } else if (!tokenRole) {
+              // Nowy użytkownik bez przygotowanego dokumentu — zawsze `podglad`; wyższą rolę nadaje admin.
+              tokenRole = "podglad";
+              await setDoc(doc(db, "users", u.uid), {
+                email: u.email,
+                role: "podglad",
+                createdAt: new Date().toISOString(),
+              });
             }
           }
 
@@ -1128,7 +1124,7 @@ export default function Root() {
 
 function ExportCostsModal({ costs, vehicles, categories, onClose }) {
   const MONTHS = ["Sty","Lut","Mar","Kwi","Maj","Cze","Lip","Sie","Wrz","Paz","Lis","Gru"];
-  const [year, setYear] = useState("2026");
+  const [year, setYear] = useState(String(new Date().getFullYear()));
   const [monthFrom, setMonthFrom] = useState("all");
   const [monthTo, setMonthTo] = useState("all");
   const [vehicle, setVehicle] = useState("all");
@@ -1166,7 +1162,7 @@ function ExportCostsModal({ costs, vehicles, categories, onClose }) {
           <div style={{gridColumn:"1/-1"}}>
             <label style={lbl}>Rok</label>
             <div style={{display:"flex",gap:6}}>
-              {["2025","2026","all"].map(y => (
+              {[...przyciskiLat().map(p => p[0]).filter(k => k !== "all").reverse(), "all"].map(y => (
                 <button key={y} onClick={() => setYear(y)}
                   style={{flex:1,padding:"7px",borderRadius:8,border:"1.5px solid",fontSize:13,fontWeight:600,cursor:"pointer",
                     borderColor: year===y ? "#111827" : "#e5e7eb",
@@ -1362,6 +1358,26 @@ function exportCostsToExcel(costs, vehicles, categories, filterYear, filterMonth
   const fileName = 'FleetStat_Koszty' + (filterYear !== 'all' ? '_'+filterYear : '') + (filterMonth !== 'all' ? '_'+filterMonth : '') + '.xlsx';
   XLSX.writeFile(wb, fileName);
 }
+
+// ── Lata w filtrach i listach wyboru (audyt 2026-12-03) ──
+// Wcześniej `[2024, 2025, 2026]` wpisane na sztywno w 9 miejscach — od 1 stycznia nie dałoby się wybrać
+// nowego roku. Teraz: od pierwszego roku danych do bieżącego; przyciski filtrów = bieżący i poprzedni rok.
+const PIERWSZY_ROK_DANYCH = 2024;
+const lataAplikacji = () => {
+  const biezacy = new Date().getFullYear();
+  const lata = [];
+  for (let y = PIERWSZY_ROK_DANYCH; y <= Math.max(biezacy, PIERWSZY_ROK_DANYCH); y++) lata.push(y);
+  return lata;
+};
+// [klucz, etykieta, kolor, tło, ramka] — kolejność i kolory jak dotąd (bieżący rok niebieski, poprzedni indygo).
+const przyciskiLat = () => {
+  const b = new Date().getFullYear();
+  return [
+    [String(b), String(b), "#0369a1", "#f0f9ff", "#bae6fd"],
+    [String(b - 1), String(b - 1), "#4338ca", "#eef2ff", "#c7d2fe"],
+    ["all", "Wszystkie", "#111827", "#f9fafb", "#e5e7eb"],
+  ];
+};
 
 // ── Per-role default tab access (fallback kiedy user nie ma jeszcze allowedTabs) ──
 const DEFAULT_TABS_BY_ROLE = {
@@ -3304,492 +3320,8 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
       showToast("✅ Koszt zapisany");
     }
   };
-  // ── IMPORT ALL COSTS FROM EXCEL (Total_26) ──
-  const importAllCosts = () => {
-    // All cost data extracted from "Auta VBS 2025 (17).xlsx" → Total_26 sheet
-    // Costs are stored as positive EUR values (were negative in Excel)
-    // Nego + E-Toll + Telepass + Myto Cz → merged into "oplaty" (E-toll / Autostrady)
-    const EXCEL_COSTS = [
-      // ── v3 / WGM 5367K (Siergiej) ──
-      // Styczeń
-      {v:"v3",c:"paliwo",e:1248.89,d:"2026-01-15",n:"Import Excel v17"},
-      {v:"v3",c:"leasing",e:1342.29,d:"2026-01-15",n:"Import Excel v17"},
-      {v:"v3",c:"wyplata",e:1495.3,d:"2026-01-15",n:"Import Excel v17"},
-      {v:"v3",c:"zus",e:400.0,d:"2026-01-15",n:"Import Excel v17"},
-      {v:"v3",c:"polisa",e:105.11,d:"2026-01-15",n:"Import Excel v17"},
-      {v:"v3",c:"oplaty",e:266.99,d:"2026-01-15",n:"Import Excel v17 (Nego)"},
-      {v:"v3",c:"oplaty",e:27.42,d:"2026-01-15",n:"Import Excel v17 (E-Toll)"},
-      {v:"v3",c:"slickshift",e:15.0,d:"2026-01-15",n:"Import Excel v17"},
-      {v:"v3",c:"telefon",e:10.0,d:"2026-01-15",n:"Import Excel v17"},
-      {v:"v3",c:"uruchomienie",e:250.0,d:"2026-01-15",n:"Import Excel v17"},
-      {v:"v3",c:"imi",e:13.0,d:"2026-01-15",n:"Import Excel v17"},
-      {v:"v3",c:"ocpd",e:104.0,d:"2026-01-15",n:"Import Excel v17"},
-      // Luty
-      {v:"v3",c:"paliwo",e:1541.21,d:"2026-02-15",n:"Import Excel v17"},
-      {v:"v3",c:"leasing",e:1342.29,d:"2026-02-15",n:"Import Excel v17"},
-      {v:"v3",c:"wyplata",e:1524.71,d:"2026-02-15",n:"Import Excel v17"},
-      {v:"v3",c:"zus",e:400.0,d:"2026-02-15",n:"Import Excel v17"},
-      {v:"v3",c:"polisa",e:105.11,d:"2026-02-15",n:"Import Excel v17"},
-      {v:"v3",c:"oplaty",e:427.93,d:"2026-02-15",n:"Import Excel v17 (Nego)"},
-      {v:"v3",c:"oplaty",e:87.0,d:"2026-02-15",n:"Import Excel v17 (E-Toll)"},
-      {v:"v3",c:"slickshift",e:15.0,d:"2026-02-15",n:"Import Excel v17"},
-      {v:"v3",c:"telefon",e:10.0,d:"2026-02-15",n:"Import Excel v17"},
-      {v:"v3",c:"hotele",e:96.22,d:"2026-02-15",n:"Import Excel v17"},
-      {v:"v3",c:"uruchomienie",e:250.0,d:"2026-02-15",n:"Import Excel v17"},
-      {v:"v3",c:"imi",e:13.0,d:"2026-02-15",n:"Import Excel v17"},
-      {v:"v3",c:"ocpd",e:104.0,d:"2026-02-15",n:"Import Excel v17"},
-      // Marzec
-      {v:"v3",c:"paliwo",e:2357.37,d:"2026-03-15",n:"Import Excel v17"},
-      {v:"v3",c:"leasing",e:1342.29,d:"2026-03-15",n:"Import Excel v17"},
-      {v:"v3",c:"wyplata",e:2130.53,d:"2026-03-15",n:"Import Excel v17"},
-      {v:"v3",c:"zus",e:400.0,d:"2026-03-15",n:"Import Excel v17"},
-      {v:"v3",c:"serwis",e:117.0,d:"2026-03-15",n:"Import Excel v17"},
-      {v:"v3",c:"polisa",e:105.11,d:"2026-03-15",n:"Import Excel v17"},
-      {v:"v3",c:"oplaty",e:185.5,d:"2026-03-15",n:"Import Excel v17 (Nego)"},
-      {v:"v3",c:"oplaty",e:108.73,d:"2026-03-15",n:"Import Excel v17 (E-Toll)"},
-      {v:"v3",c:"inne",e:14.15,d:"2026-03-15",n:"Import Excel v17"},
-      {v:"v3",c:"slickshift",e:15.0,d:"2026-03-15",n:"Import Excel v17"},
-      {v:"v3",c:"telefon",e:10.0,d:"2026-03-15",n:"Import Excel v17"},
-      {v:"v3",c:"hotele",e:101.3,d:"2026-03-15",n:"Import Excel v17"},
-      {v:"v3",c:"uruchomienie",e:250.0,d:"2026-03-15",n:"Import Excel v17"},
-      {v:"v3",c:"imi",e:13.0,d:"2026-03-15",n:"Import Excel v17"},
-      {v:"v3",c:"ocpd",e:104.0,d:"2026-03-15",n:"Import Excel v17"},
-      // Kwiecień
-      {v:"v3",c:"zus",e:400.0,d:"2026-04-15",n:"Import Excel v17"},
-      {v:"v3",c:"polisa",e:105.11,d:"2026-04-15",n:"Import Excel v17"},
-      {v:"v3",c:"slickshift",e:15.0,d:"2026-04-15",n:"Import Excel v17"},
-      {v:"v3",c:"telefon",e:10.0,d:"2026-04-15",n:"Import Excel v17"},
-      {v:"v3",c:"uruchomienie",e:250.0,d:"2026-04-15",n:"Import Excel v17"},
-      // Maj
-      {v:"v3",c:"zus",e:400.0,d:"2026-05-15",n:"Import Excel v17"},
-      {v:"v3",c:"polisa",e:105.11,d:"2026-05-15",n:"Import Excel v17"},
-      {v:"v3",c:"slickshift",e:15.0,d:"2026-05-15",n:"Import Excel v17"},
-      {v:"v3",c:"telefon",e:10.0,d:"2026-05-15",n:"Import Excel v17"},
-      {v:"v3",c:"uruchomienie",e:250.0,d:"2026-05-15",n:"Import Excel v17"},
-      // Czerwiec
-      {v:"v3",c:"zus",e:400.0,d:"2026-06-15",n:"Import Excel v17"},
-      {v:"v3",c:"polisa",e:105.11,d:"2026-06-15",n:"Import Excel v17"},
-      {v:"v3",c:"slickshift",e:15.0,d:"2026-06-15",n:"Import Excel v17"},
-      {v:"v3",c:"telefon",e:10.0,d:"2026-06-15",n:"Import Excel v17"},
-      {v:"v3",c:"uruchomienie",e:250.0,d:"2026-06-15",n:"Import Excel v17"},
-      // Lipiec
-      {v:"v3",c:"zus",e:400.0,d:"2026-07-15",n:"Import Excel v17"},
-      {v:"v3",c:"polisa",e:105.11,d:"2026-07-15",n:"Import Excel v17"},
-      {v:"v3",c:"slickshift",e:15.0,d:"2026-07-15",n:"Import Excel v17"},
-      {v:"v3",c:"telefon",e:10.0,d:"2026-07-15",n:"Import Excel v17"},
-      {v:"v3",c:"uruchomienie",e:250.0,d:"2026-07-15",n:"Import Excel v17"},
-      // Sierpień
-      {v:"v3",c:"zus",e:400.0,d:"2026-08-15",n:"Import Excel v17"},
-      {v:"v3",c:"polisa",e:105.11,d:"2026-08-15",n:"Import Excel v17"},
-      {v:"v3",c:"slickshift",e:15.0,d:"2026-08-15",n:"Import Excel v17"},
-      {v:"v3",c:"telefon",e:10.0,d:"2026-08-15",n:"Import Excel v17"},
-      {v:"v3",c:"uruchomienie",e:250.0,d:"2026-08-15",n:"Import Excel v17"},
-      // Wrzesień
-      {v:"v3",c:"zus",e:400.0,d:"2026-09-15",n:"Import Excel v17"},
-      {v:"v3",c:"polisa",e:105.11,d:"2026-09-15",n:"Import Excel v17"},
-      {v:"v3",c:"slickshift",e:15.0,d:"2026-09-15",n:"Import Excel v17"},
-      {v:"v3",c:"telefon",e:10.0,d:"2026-09-15",n:"Import Excel v17"},
-      {v:"v3",c:"uruchomienie",e:250.0,d:"2026-09-15",n:"Import Excel v17"},
-      // Październik
-      {v:"v3",c:"zus",e:400.0,d:"2026-10-15",n:"Import Excel v17"},
-      {v:"v3",c:"polisa",e:105.11,d:"2026-10-15",n:"Import Excel v17"},
-      {v:"v3",c:"slickshift",e:15.0,d:"2026-10-15",n:"Import Excel v17"},
-      {v:"v3",c:"telefon",e:10.0,d:"2026-10-15",n:"Import Excel v17"},
-      {v:"v3",c:"uruchomienie",e:250.0,d:"2026-10-15",n:"Import Excel v17"},
-      // Listopad
-      {v:"v3",c:"zus",e:400.0,d:"2026-11-15",n:"Import Excel v17"},
-      {v:"v3",c:"polisa",e:105.11,d:"2026-11-15",n:"Import Excel v17"},
-      {v:"v3",c:"slickshift",e:15.0,d:"2026-11-15",n:"Import Excel v17"},
-      {v:"v3",c:"telefon",e:10.0,d:"2026-11-15",n:"Import Excel v17"},
-      {v:"v3",c:"uruchomienie",e:250.0,d:"2026-11-15",n:"Import Excel v17"},
-      // Grudzień
-      {v:"v3",c:"zus",e:400.0,d:"2026-12-15",n:"Import Excel v17"},
-      {v:"v3",c:"polisa",e:105.11,d:"2026-12-15",n:"Import Excel v17"},
-      {v:"v3",c:"slickshift",e:15.0,d:"2026-12-15",n:"Import Excel v17"},
-      {v:"v3",c:"telefon",e:10.0,d:"2026-12-15",n:"Import Excel v17"},
-      {v:"v3",c:"uruchomienie",e:250.0,d:"2026-12-15",n:"Import Excel v17"},
-      // ── v1 / WGM 0475M (Ivan) ──
-      // Styczeń
-      {v:"v1",c:"paliwo",e:1767.8,d:"2026-01-15",n:"Import Excel v17"},
-      {v:"v1",c:"leasing",e:1461.79,d:"2026-01-15",n:"Import Excel v17"},
-      {v:"v1",c:"wyplata",e:2136.14,d:"2026-01-15",n:"Import Excel v17"},
-      {v:"v1",c:"zus",e:400.0,d:"2026-01-15",n:"Import Excel v17"},
-      {v:"v1",c:"polisa",e:85.11,d:"2026-01-15",n:"Import Excel v17"},
-      {v:"v1",c:"oplaty",e:665.4,d:"2026-01-15",n:"Import Excel v17 (Nego)"},
-      {v:"v1",c:"oplaty",e:93.39,d:"2026-01-15",n:"Import Excel v17 (E-Toll)"},
-      {v:"v1",c:"inne",e:99.72,d:"2026-01-15",n:"Import Excel v17"},
-      {v:"v1",c:"slickshift",e:15.0,d:"2026-01-15",n:"Import Excel v17"},
-      {v:"v1",c:"telefon",e:10.0,d:"2026-01-15",n:"Import Excel v17"},
-      {v:"v1",c:"mandaty",e:750.0,d:"2026-01-15",n:"Import Excel v17"},
-      {v:"v1",c:"uruchomienie",e:250.0,d:"2026-01-15",n:"Import Excel v17"},
-      {v:"v1",c:"imi",e:13.0,d:"2026-01-15",n:"Import Excel v17"},
-      {v:"v1",c:"ocpd",e:104.0,d:"2026-01-15",n:"Import Excel v17"},
-      // Luty
-      {v:"v1",c:"paliwo",e:1225.36,d:"2026-02-15",n:"Import Excel v17"},
-      {v:"v1",c:"leasing",e:1461.79,d:"2026-02-15",n:"Import Excel v17"},
-      {v:"v1",c:"wyplata",e:1524.71,d:"2026-02-15",n:"Import Excel v17"},
-      {v:"v1",c:"zus",e:400.0,d:"2026-02-15",n:"Import Excel v17"},
-      {v:"v1",c:"polisa",e:85.11,d:"2026-02-15",n:"Import Excel v17"},
-      {v:"v1",c:"oplaty",e:252.46,d:"2026-02-15",n:"Import Excel v17 (Nego)"},
-      {v:"v1",c:"oplaty",e:46.0,d:"2026-02-15",n:"Import Excel v17 (E-Toll)"},
-      {v:"v1",c:"slickshift",e:15.0,d:"2026-02-15",n:"Import Excel v17"},
-      {v:"v1",c:"telefon",e:10.0,d:"2026-02-15",n:"Import Excel v17"},
-      {v:"v1",c:"hotele",e:80.0,d:"2026-02-15",n:"Import Excel v17"},
-      {v:"v1",c:"uruchomienie",e:250.0,d:"2026-02-15",n:"Import Excel v17"},
-      {v:"v1",c:"imi",e:13.0,d:"2026-02-15",n:"Import Excel v17"},
-      {v:"v1",c:"ocpd",e:104.0,d:"2026-02-15",n:"Import Excel v17"},
-      // Marzec
-      {v:"v1",c:"paliwo",e:2202.65,d:"2026-03-15",n:"Import Excel v17"},
-      {v:"v1",c:"leasing",e:1461.79,d:"2026-03-15",n:"Import Excel v17"},
-      {v:"v1",c:"wyplata",e:1948.24,d:"2026-03-15",n:"Import Excel v17"},
-      {v:"v1",c:"zus",e:400.0,d:"2026-03-15",n:"Import Excel v17"},
-      {v:"v1",c:"polisa",e:85.11,d:"2026-03-15",n:"Import Excel v17"},
-      {v:"v1",c:"oplaty",e:185.41,d:"2026-03-15",n:"Import Excel v17 (Nego)"},
-      {v:"v1",c:"oplaty",e:103.92,d:"2026-03-15",n:"Import Excel v17 (E-Toll)"},
-      {v:"v1",c:"slickshift",e:15.0,d:"2026-03-15",n:"Import Excel v17"},
-      {v:"v1",c:"telefon",e:10.0,d:"2026-03-15",n:"Import Excel v17"},
-      {v:"v1",c:"uruchomienie",e:250.0,d:"2026-03-15",n:"Import Excel v17"},
-      {v:"v1",c:"imi",e:13.0,d:"2026-03-15",n:"Import Excel v17"},
-      {v:"v1",c:"ocpd",e:104.0,d:"2026-03-15",n:"Import Excel v17"},
-      // Kwiecień
-      {v:"v1",c:"zus",e:400.0,d:"2026-04-15",n:"Import Excel v17"},
-      {v:"v1",c:"polisa",e:85.11,d:"2026-04-15",n:"Import Excel v17"},
-      {v:"v1",c:"slickshift",e:15.0,d:"2026-04-15",n:"Import Excel v17"},
-      {v:"v1",c:"telefon",e:10.0,d:"2026-04-15",n:"Import Excel v17"},
-      {v:"v1",c:"hotele",e:137.0,d:"2026-04-15",n:"Import Excel v17"},
-      {v:"v1",c:"uruchomienie",e:250.0,d:"2026-04-15",n:"Import Excel v17"},
-      {v:"v1",c:"imi",e:13.0,d:"2026-04-15",n:"Import Excel v17"},
-      // Maj
-      {v:"v1",c:"zus",e:400.0,d:"2026-05-15",n:"Import Excel v17"},
-      {v:"v1",c:"polisa",e:85.11,d:"2026-05-15",n:"Import Excel v17"},
-      {v:"v1",c:"slickshift",e:15.0,d:"2026-05-15",n:"Import Excel v17"},
-      {v:"v1",c:"telefon",e:10.0,d:"2026-05-15",n:"Import Excel v17"},
-      {v:"v1",c:"uruchomienie",e:250.0,d:"2026-05-15",n:"Import Excel v17"},
-      // Czerwiec
-      {v:"v1",c:"zus",e:400.0,d:"2026-06-15",n:"Import Excel v17"},
-      {v:"v1",c:"polisa",e:85.11,d:"2026-06-15",n:"Import Excel v17"},
-      {v:"v1",c:"slickshift",e:15.0,d:"2026-06-15",n:"Import Excel v17"},
-      {v:"v1",c:"telefon",e:10.0,d:"2026-06-15",n:"Import Excel v17"},
-      {v:"v1",c:"uruchomienie",e:250.0,d:"2026-06-15",n:"Import Excel v17"},
-      // Lipiec
-      {v:"v1",c:"zus",e:400.0,d:"2026-07-15",n:"Import Excel v17"},
-      {v:"v1",c:"polisa",e:85.11,d:"2026-07-15",n:"Import Excel v17"},
-      {v:"v1",c:"slickshift",e:15.0,d:"2026-07-15",n:"Import Excel v17"},
-      {v:"v1",c:"telefon",e:10.0,d:"2026-07-15",n:"Import Excel v17"},
-      {v:"v1",c:"uruchomienie",e:250.0,d:"2026-07-15",n:"Import Excel v17"},
-      // Sierpień
-      {v:"v1",c:"zus",e:400.0,d:"2026-08-15",n:"Import Excel v17"},
-      {v:"v1",c:"polisa",e:85.11,d:"2026-08-15",n:"Import Excel v17"},
-      {v:"v1",c:"slickshift",e:15.0,d:"2026-08-15",n:"Import Excel v17"},
-      {v:"v1",c:"telefon",e:10.0,d:"2026-08-15",n:"Import Excel v17"},
-      {v:"v1",c:"uruchomienie",e:250.0,d:"2026-08-15",n:"Import Excel v17"},
-      // Wrzesień
-      {v:"v1",c:"zus",e:400.0,d:"2026-09-15",n:"Import Excel v17"},
-      {v:"v1",c:"polisa",e:85.11,d:"2026-09-15",n:"Import Excel v17"},
-      {v:"v1",c:"slickshift",e:15.0,d:"2026-09-15",n:"Import Excel v17"},
-      {v:"v1",c:"telefon",e:10.0,d:"2026-09-15",n:"Import Excel v17"},
-      {v:"v1",c:"uruchomienie",e:250.0,d:"2026-09-15",n:"Import Excel v17"},
-      // Październik
-      {v:"v1",c:"zus",e:400.0,d:"2026-10-15",n:"Import Excel v17"},
-      {v:"v1",c:"polisa",e:85.11,d:"2026-10-15",n:"Import Excel v17"},
-      {v:"v1",c:"slickshift",e:15.0,d:"2026-10-15",n:"Import Excel v17"},
-      {v:"v1",c:"telefon",e:10.0,d:"2026-10-15",n:"Import Excel v17"},
-      {v:"v1",c:"uruchomienie",e:250.0,d:"2026-10-15",n:"Import Excel v17"},
-      // Listopad
-      {v:"v1",c:"zus",e:400.0,d:"2026-11-15",n:"Import Excel v17"},
-      {v:"v1",c:"polisa",e:85.11,d:"2026-11-15",n:"Import Excel v17"},
-      {v:"v1",c:"slickshift",e:15.0,d:"2026-11-15",n:"Import Excel v17"},
-      {v:"v1",c:"telefon",e:10.0,d:"2026-11-15",n:"Import Excel v17"},
-      {v:"v1",c:"uruchomienie",e:250.0,d:"2026-11-15",n:"Import Excel v17"},
-      // Grudzień
-      {v:"v1",c:"zus",e:400.0,d:"2026-12-15",n:"Import Excel v17"},
-      {v:"v1",c:"polisa",e:85.11,d:"2026-12-15",n:"Import Excel v17"},
-      {v:"v1",c:"slickshift",e:15.0,d:"2026-12-15",n:"Import Excel v17"},
-      {v:"v1",c:"telefon",e:10.0,d:"2026-12-15",n:"Import Excel v17"},
-      {v:"v1",c:"uruchomienie",e:250.0,d:"2026-12-15",n:"Import Excel v17"},
-      // ── v5 / WGM 0507M (Włodziu) ──
-      // Styczeń
-      {v:"v5",c:"paliwo",e:1639.69,d:"2026-01-15",n:"Import Excel v17"},
-      {v:"v5",c:"leasing",e:1461.79,d:"2026-01-15",n:"Import Excel v17"},
-      {v:"v5",c:"wyplata",e:2392.48,d:"2026-01-15",n:"Import Excel v17"},
-      {v:"v5",c:"zus",e:400.0,d:"2026-01-15",n:"Import Excel v17"},
-      {v:"v5",c:"polisa",e:82.78,d:"2026-01-15",n:"Import Excel v17"},
-      {v:"v5",c:"oplaty",e:617.0,d:"2026-01-15",n:"Import Excel v17 (Nego)"},
-      {v:"v5",c:"oplaty",e:48.19,d:"2026-01-15",n:"Import Excel v17 (E-Toll)"},
-      {v:"v5",c:"inne",e:53.7,d:"2026-01-15",n:"Import Excel v17"},
-      {v:"v5",c:"slickshift",e:15.0,d:"2026-01-15",n:"Import Excel v17"},
-      {v:"v5",c:"telefon",e:10.0,d:"2026-01-15",n:"Import Excel v17"},
-      {v:"v5",c:"uruchomienie",e:250.0,d:"2026-01-15",n:"Import Excel v17"},
-      {v:"v5",c:"imi",e:13.0,d:"2026-01-15",n:"Import Excel v17"},
-      {v:"v5",c:"ocpd",e:104.0,d:"2026-01-15",n:"Import Excel v17"},
-      // Luty
-      {v:"v5",c:"paliwo",e:1566.4,d:"2026-02-15",n:"Import Excel v17"},
-      {v:"v5",c:"leasing",e:1461.79,d:"2026-02-15",n:"Import Excel v17"},
-      {v:"v5",c:"wyplata",e:1948.24,d:"2026-02-15",n:"Import Excel v17"},
-      {v:"v5",c:"zus",e:400.0,d:"2026-02-15",n:"Import Excel v17"},
-      {v:"v5",c:"polisa",e:82.78,d:"2026-02-15",n:"Import Excel v17"},
-      {v:"v5",c:"oplaty",e:437.9,d:"2026-02-15",n:"Import Excel v17 (Nego)"},
-      {v:"v5",c:"oplaty",e:36.5,d:"2026-02-15",n:"Import Excel v17 (E-Toll)"},
-      {v:"v5",c:"slickshift",e:15.0,d:"2026-02-15",n:"Import Excel v17"},
-      {v:"v5",c:"telefon",e:10.0,d:"2026-02-15",n:"Import Excel v17"},
-      {v:"v5",c:"uruchomienie",e:250.0,d:"2026-02-15",n:"Import Excel v17"},
-      {v:"v5",c:"imi",e:13.0,d:"2026-02-15",n:"Import Excel v17"},
-      {v:"v5",c:"ocpd",e:104.0,d:"2026-02-15",n:"Import Excel v17"},
-      // Marzec
-      {v:"v5",c:"paliwo",e:2468.8,d:"2026-03-15",n:"Import Excel v17"},
-      {v:"v5",c:"leasing",e:1461.79,d:"2026-03-15",n:"Import Excel v17"},
-      {v:"v5",c:"wyplata",e:2287.06,d:"2026-03-15",n:"Import Excel v17"},
-      {v:"v5",c:"zus",e:400.0,d:"2026-03-15",n:"Import Excel v17"},
-      {v:"v5",c:"polisa",e:82.78,d:"2026-03-15",n:"Import Excel v17"},
-      {v:"v5",c:"oplaty",e:291.69,d:"2026-03-15",n:"Import Excel v17 (Nego)"},
-      {v:"v5",c:"oplaty",e:115.98,d:"2026-03-15",n:"Import Excel v17 (E-Toll)"},
-      {v:"v5",c:"inne",e:6.0,d:"2026-03-15",n:"Import Excel v17"},
-      {v:"v5",c:"slickshift",e:15.0,d:"2026-03-15",n:"Import Excel v17"},
-      {v:"v5",c:"telefon",e:10.0,d:"2026-03-15",n:"Import Excel v17"},
-      {v:"v5",c:"hotele",e:114.0,d:"2026-03-15",n:"Import Excel v17"},
-      {v:"v5",c:"uruchomienie",e:250.0,d:"2026-03-15",n:"Import Excel v17"},
-      {v:"v5",c:"imi",e:13.0,d:"2026-03-15",n:"Import Excel v17"},
-      {v:"v5",c:"ocpd",e:104.0,d:"2026-03-15",n:"Import Excel v17"},
-      // Kwiecień
-      {v:"v5",c:"polisa",e:82.78,d:"2026-04-15",n:"Import Excel v17"},
-      {v:"v5",c:"slickshift",e:15.0,d:"2026-04-15",n:"Import Excel v17"},
-      {v:"v5",c:"telefon",e:10.0,d:"2026-04-15",n:"Import Excel v17"},
-      {v:"v5",c:"uruchomienie",e:250.0,d:"2026-04-15",n:"Import Excel v17"},
-      {v:"v5",c:"imi",e:13.0,d:"2026-04-15",n:"Import Excel v17"},
-      {v:"v5",c:"ocpd",e:104.0,d:"2026-04-15",n:"Import Excel v17"},
-      // Maj
-      {v:"v5",c:"polisa",e:82.78,d:"2026-05-15",n:"Import Excel v17"},
-      {v:"v5",c:"slickshift",e:15.0,d:"2026-05-15",n:"Import Excel v17"},
-      {v:"v5",c:"telefon",e:10.0,d:"2026-05-15",n:"Import Excel v17"},
-      {v:"v5",c:"uruchomienie",e:250.0,d:"2026-05-15",n:"Import Excel v17"},
-      // Czerwiec
-      {v:"v5",c:"polisa",e:82.78,d:"2026-06-15",n:"Import Excel v17"},
-      {v:"v5",c:"slickshift",e:15.0,d:"2026-06-15",n:"Import Excel v17"},
-      {v:"v5",c:"telefon",e:10.0,d:"2026-06-15",n:"Import Excel v17"},
-      {v:"v5",c:"uruchomienie",e:250.0,d:"2026-06-15",n:"Import Excel v17"},
-      // Lipiec
-      {v:"v5",c:"polisa",e:82.78,d:"2026-07-15",n:"Import Excel v17"},
-      {v:"v5",c:"slickshift",e:15.0,d:"2026-07-15",n:"Import Excel v17"},
-      {v:"v5",c:"telefon",e:10.0,d:"2026-07-15",n:"Import Excel v17"},
-      {v:"v5",c:"uruchomienie",e:250.0,d:"2026-07-15",n:"Import Excel v17"},
-      // Sierpień
-      {v:"v5",c:"polisa",e:82.78,d:"2026-08-15",n:"Import Excel v17"},
-      {v:"v5",c:"slickshift",e:15.0,d:"2026-08-15",n:"Import Excel v17"},
-      {v:"v5",c:"telefon",e:10.0,d:"2026-08-15",n:"Import Excel v17"},
-      {v:"v5",c:"uruchomienie",e:250.0,d:"2026-08-15",n:"Import Excel v17"},
-      // Wrzesień
-      {v:"v5",c:"polisa",e:82.78,d:"2026-09-15",n:"Import Excel v17"},
-      {v:"v5",c:"slickshift",e:15.0,d:"2026-09-15",n:"Import Excel v17"},
-      {v:"v5",c:"telefon",e:10.0,d:"2026-09-15",n:"Import Excel v17"},
-      {v:"v5",c:"uruchomienie",e:250.0,d:"2026-09-15",n:"Import Excel v17"},
-      // Październik
-      {v:"v5",c:"polisa",e:82.78,d:"2026-10-15",n:"Import Excel v17"},
-      {v:"v5",c:"slickshift",e:15.0,d:"2026-10-15",n:"Import Excel v17"},
-      {v:"v5",c:"telefon",e:10.0,d:"2026-10-15",n:"Import Excel v17"},
-      {v:"v5",c:"uruchomienie",e:250.0,d:"2026-10-15",n:"Import Excel v17"},
-      // Listopad
-      {v:"v5",c:"polisa",e:82.78,d:"2026-11-15",n:"Import Excel v17"},
-      {v:"v5",c:"slickshift",e:15.0,d:"2026-11-15",n:"Import Excel v17"},
-      {v:"v5",c:"telefon",e:10.0,d:"2026-11-15",n:"Import Excel v17"},
-      {v:"v5",c:"uruchomienie",e:250.0,d:"2026-11-15",n:"Import Excel v17"},
-      // Grudzień
-      {v:"v5",c:"polisa",e:82.78,d:"2026-12-15",n:"Import Excel v17"},
-      {v:"v5",c:"slickshift",e:15.0,d:"2026-12-15",n:"Import Excel v17"},
-      {v:"v5",c:"telefon",e:10.0,d:"2026-12-15",n:"Import Excel v17"},
-      {v:"v5",c:"uruchomienie",e:250.0,d:"2026-12-15",n:"Import Excel v17"},
-      // ── v4 / TK 314CL + TK 760AP (Mirek) ──
-      // Styczeń
-      {v:"v4",c:"paliwo",e:1446.22,d:"2026-01-15",n:"Import Excel v17"},
-      {v:"v4",c:"wyplata",e:2032.0,d:"2026-01-15",n:"Import Excel v17 (FV)"},
-      {v:"v4",c:"polisa",e:132.32,d:"2026-01-15",n:"Import Excel v17"},
-      {v:"v4",c:"oplaty",e:2.5,d:"2026-01-15",n:"Import Excel v17 (Nego)"},
-      {v:"v4",c:"oplaty",e:88.42,d:"2026-01-15",n:"Import Excel v17 (E-Toll)"},
-      {v:"v4",c:"inne",e:24.46,d:"2026-01-15",n:"Import Excel v17"},
-      {v:"v4",c:"slickshift",e:15.0,d:"2026-01-15",n:"Import Excel v17"},
-      {v:"v4",c:"telefon",e:10.0,d:"2026-01-15",n:"Import Excel v17"},
-      {v:"v4",c:"inne",e:665.0,d:"2026-01-15",n:"Import Excel v17 (Przyczepa)"},
-      {v:"v4",c:"uruchomienie",e:250.0,d:"2026-01-15",n:"Import Excel v17"},
-      {v:"v4",c:"imi",e:13.0,d:"2026-01-15",n:"Import Excel v17"},
-      {v:"v4",c:"ocpd",e:104.0,d:"2026-01-15",n:"Import Excel v17"},
-      // Luty
-      {v:"v4",c:"paliwo",e:1336.03,d:"2026-02-15",n:"Import Excel v17"},
-      {v:"v4",c:"wyplata",e:1777.2,d:"2026-02-15",n:"Import Excel v17 (FV)"},
-      {v:"v4",c:"polisa",e:132.32,d:"2026-02-15",n:"Import Excel v17"},
-      {v:"v4",c:"oplaty",e:2.58,d:"2026-02-15",n:"Import Excel v17 (Nego)"},
-      {v:"v4",c:"oplaty",e:56.4,d:"2026-02-15",n:"Import Excel v17 (E-Toll)"},
-      {v:"v4",c:"inne",e:37.8,d:"2026-02-15",n:"Import Excel v17"},
-      {v:"v4",c:"slickshift",e:15.0,d:"2026-02-15",n:"Import Excel v17"},
-      {v:"v4",c:"telefon",e:10.0,d:"2026-02-15",n:"Import Excel v17"},
-      {v:"v4",c:"uruchomienie",e:250.0,d:"2026-02-15",n:"Import Excel v17"},
-      {v:"v4",c:"imi",e:13.0,d:"2026-02-15",n:"Import Excel v17"},
-      {v:"v4",c:"ocpd",e:104.0,d:"2026-02-15",n:"Import Excel v17"},
-      // Marzec
-      {v:"v4",c:"paliwo",e:2925.72,d:"2026-03-15",n:"Import Excel v17"},
-      {v:"v4",c:"wyplata",e:2588.33,d:"2026-03-15",n:"Import Excel v17 (FV)"},
-      {v:"v4",c:"polisa",e:132.32,d:"2026-03-15",n:"Import Excel v17"},
-      {v:"v4",c:"oplaty",e:184.3,d:"2026-03-15",n:"Import Excel v17 (Nego)"},
-      {v:"v4",c:"oplaty",e:41.3,d:"2026-03-15",n:"Import Excel v17 (E-Toll)"},
-      {v:"v4",c:"inne",e:23.7,d:"2026-03-15",n:"Import Excel v17"},
-      {v:"v4",c:"slickshift",e:15.0,d:"2026-03-15",n:"Import Excel v17"},
-      {v:"v4",c:"telefon",e:10.0,d:"2026-03-15",n:"Import Excel v17"},
-      {v:"v4",c:"uruchomienie",e:250.0,d:"2026-03-15",n:"Import Excel v17"},
-      {v:"v4",c:"imi",e:13.0,d:"2026-03-15",n:"Import Excel v17"},
-      {v:"v4",c:"ocpd",e:104.0,d:"2026-03-15",n:"Import Excel v17"},
-      // Kwiecień
-      {v:"v4",c:"polisa",e:132.32,d:"2026-04-15",n:"Import Excel v17"},
-      {v:"v4",c:"slickshift",e:15.0,d:"2026-04-15",n:"Import Excel v17"},
-      {v:"v4",c:"telefon",e:10.0,d:"2026-04-15",n:"Import Excel v17"},
-      {v:"v4",c:"uruchomienie",e:250.0,d:"2026-04-15",n:"Import Excel v17"},
-      {v:"v4",c:"imi",e:13.0,d:"2026-04-15",n:"Import Excel v17"},
-      {v:"v4",c:"ocpd",e:104.0,d:"2026-04-15",n:"Import Excel v17"},
-      // Maj
-      {v:"v4",c:"polisa",e:132.32,d:"2026-05-15",n:"Import Excel v17"},
-      {v:"v4",c:"slickshift",e:15.0,d:"2026-05-15",n:"Import Excel v17"},
-      {v:"v4",c:"telefon",e:10.0,d:"2026-05-15",n:"Import Excel v17"},
-      {v:"v4",c:"uruchomienie",e:250.0,d:"2026-05-15",n:"Import Excel v17"},
-      // Czerwiec
-      {v:"v4",c:"polisa",e:132.32,d:"2026-06-15",n:"Import Excel v17"},
-      {v:"v4",c:"slickshift",e:15.0,d:"2026-06-15",n:"Import Excel v17"},
-      {v:"v4",c:"telefon",e:10.0,d:"2026-06-15",n:"Import Excel v17"},
-      {v:"v4",c:"uruchomienie",e:250.0,d:"2026-06-15",n:"Import Excel v17"},
-      // Lipiec
-      {v:"v4",c:"polisa",e:132.32,d:"2026-07-15",n:"Import Excel v17"},
-      {v:"v4",c:"slickshift",e:15.0,d:"2026-07-15",n:"Import Excel v17"},
-      {v:"v4",c:"telefon",e:10.0,d:"2026-07-15",n:"Import Excel v17"},
-      {v:"v4",c:"uruchomienie",e:250.0,d:"2026-07-15",n:"Import Excel v17"},
-      // Sierpień
-      {v:"v4",c:"polisa",e:132.32,d:"2026-08-15",n:"Import Excel v17"},
-      {v:"v4",c:"slickshift",e:15.0,d:"2026-08-15",n:"Import Excel v17"},
-      {v:"v4",c:"telefon",e:10.0,d:"2026-08-15",n:"Import Excel v17"},
-      {v:"v4",c:"uruchomienie",e:250.0,d:"2026-08-15",n:"Import Excel v17"},
-      // Wrzesień
-      {v:"v4",c:"polisa",e:132.32,d:"2026-09-15",n:"Import Excel v17"},
-      {v:"v4",c:"slickshift",e:15.0,d:"2026-09-15",n:"Import Excel v17"},
-      {v:"v4",c:"telefon",e:10.0,d:"2026-09-15",n:"Import Excel v17"},
-      {v:"v4",c:"uruchomienie",e:250.0,d:"2026-09-15",n:"Import Excel v17"},
-      // Październik
-      {v:"v4",c:"polisa",e:132.32,d:"2026-10-15",n:"Import Excel v17"},
-      {v:"v4",c:"slickshift",e:15.0,d:"2026-10-15",n:"Import Excel v17"},
-      {v:"v4",c:"telefon",e:10.0,d:"2026-10-15",n:"Import Excel v17"},
-      {v:"v4",c:"uruchomienie",e:250.0,d:"2026-10-15",n:"Import Excel v17"},
-      // Listopad
-      {v:"v4",c:"polisa",e:132.32,d:"2026-11-15",n:"Import Excel v17"},
-      {v:"v4",c:"slickshift",e:15.0,d:"2026-11-15",n:"Import Excel v17"},
-      {v:"v4",c:"telefon",e:10.0,d:"2026-11-15",n:"Import Excel v17"},
-      {v:"v4",c:"uruchomienie",e:250.0,d:"2026-11-15",n:"Import Excel v17"},
-      // Grudzień
-      {v:"v4",c:"polisa",e:132.32,d:"2026-12-15",n:"Import Excel v17"},
-      {v:"v4",c:"slickshift",e:15.0,d:"2026-12-15",n:"Import Excel v17"},
-      {v:"v4",c:"telefon",e:10.0,d:"2026-12-15",n:"Import Excel v17"},
-      {v:"v4",c:"uruchomienie",e:250.0,d:"2026-12-15",n:"Import Excel v17"},
-      // ── v2 / TK 130EF (Mykola) ──
-      // Styczeń
-      {v:"v2",c:"paliwo",e:1040.08,d:"2026-01-15",n:"Import Excel v17"},
-      {v:"v2",c:"wyplata",e:1200.0,d:"2026-01-15",n:"Import Excel v17"},
-      {v:"v2",c:"serwis",e:518.0,d:"2026-01-15",n:"Import Excel v17"},
-      {v:"v2",c:"oplaty",e:9.41,d:"2026-01-15",n:"Import Excel v17 (Nego)"},
-      {v:"v2",c:"inne",e:750.0,d:"2026-01-15",n:"Import Excel v17"},
-      {v:"v2",c:"telefon",e:10.0,d:"2026-01-15",n:"Import Excel v17"},
-      {v:"v2",c:"mandaty",e:1068.0,d:"2026-01-15",n:"Import Excel v17"},
-      {v:"v2",c:"inne",e:110.0,d:"2026-01-15",n:"Import Excel v17 (Przyczepa)"},
-      {v:"v2",c:"uruchomienie",e:250.0,d:"2026-01-15",n:"Import Excel v17"},
-      {v:"v2",c:"imi",e:13.0,d:"2026-01-15",n:"Import Excel v17"},
-      {v:"v2",c:"ocpd",e:104.0,d:"2026-01-15",n:"Import Excel v17"},
-      // Luty
-      {v:"v2",c:"telefon",e:10.0,d:"2026-02-15",n:"Import Excel v17"},
-      {v:"v2",c:"imi",e:13.0,d:"2026-02-15",n:"Import Excel v17"},
-      {v:"v2",c:"ocpd",e:104.0,d:"2026-02-15",n:"Import Excel v17"},
-      // Marzec
-      {v:"v2",c:"telefon",e:10.0,d:"2026-03-15",n:"Import Excel v17"},
-      // Kwiecień
-      {v:"v2",c:"telefon",e:10.0,d:"2026-04-15",n:"Import Excel v17"},
-      // Maj
-      {v:"v2",c:"telefon",e:10.0,d:"2026-05-15",n:"Import Excel v17"},
-      // Czerwiec
-      {v:"v2",c:"telefon",e:10.0,d:"2026-06-15",n:"Import Excel v17"},
-      // Lipiec
-      {v:"v2",c:"telefon",e:10.0,d:"2026-07-15",n:"Import Excel v17"},
-      // Sierpień
-      {v:"v2",c:"telefon",e:10.0,d:"2026-08-15",n:"Import Excel v17"},
-      // Wrzesień
-      {v:"v2",c:"telefon",e:10.0,d:"2026-09-15",n:"Import Excel v17"},
-      // Październik
-      {v:"v2",c:"telefon",e:10.0,d:"2026-10-15",n:"Import Excel v17"},
-      // Listopad
-      {v:"v2",c:"telefon",e:10.0,d:"2026-11-15",n:"Import Excel v17"},
-      // Grudzień
-      {v:"v2",c:"telefon",e:10.0,d:"2026-12-15",n:"Import Excel v17"},
-    ];
-
-    // Determine which vehicle+month combos the import covers
-    const IMPORT_VIDS = ["v1", "v2", "v3", "v4", "v5"];
-    const IMPORT_MONTHS = ["2026-01","2026-02","2026-03","2026-04","2026-05","2026-06","2026-07","2026-08","2026-09","2026-10","2026-11","2026-12"];
-
-    const existingCount = costs.filter(c =>
-      IMPORT_VIDS.includes(c.vehicleId) &&
-      IMPORT_MONTHS.some(m => (c.date || "").startsWith(m))
-    ).length;
-
-    if (existingCount > 0) {
-      if (!window.confirm(
-        `W systemie jest już ${existingCount} wpisów kosztowych za 2026 dla importowanych pojazdów.\n` +
-        `Import ZASTĄPI wszystkie te wpisy danymi z Excel v17.\n\nKontynuować?`
-      )) return;
-    }
-
-    // Build new cost entries
-    const newCosts = EXCEL_COSTS.map(r => ({
-      id: uid(),
-      vehicleId: r.v,
-      category: r.c,
-      amountPLN: null,
-      amountEUR: r.e,
-      currency: "EUR",
-      date: r.d,
-      note: r.n,
-    }));
-
-    // Remove ALL existing costs for imported vehicles+months, then add new ones
-    const doWymiany = (c) => IMPORT_VIDS.includes(c.vehicleId) && IMPORT_MONTHS.some(m => (c.date || "").startsWith(m));
-    // „Podmień" znaczy: skasuj konkretne dokumenty i dopisz nowe. ID do usunięcia liczymy
-    // z aktualnego stanu PRZED setCosts, żeby nie zgadywać.
-    const usun = costs.filter(doWymiany).map(c => c.id);
-    dbBulkKoszty({ usun, dodaj: newCosts }).catch(e => { console.error("importAllCosts", e); showToast(`⚠️ Import niezapisany: ${e?.message || e}`); });
-    setCosts(p => [...p.filter(c => !doWymiany(c)), ...newCosts]);
-
-    // Also update rentRecords for all 3 months
-    const CAT_TO_RENT_MAP = {
-      paliwo:"paliwo", leasing:"leasing", wyplata:"wyplata", zus:"zus",
-      serwis:"serwis", polisa:"polisa", oplaty:"etoll",
-      hotele:"hotele", mandaty:"mandaty", slickshift:"slickshift",
-      telefon:"telefon", uruchomienie:"uruchomienie", imi:"imi", ocpd:"ocpd",
-      przyczepa:"inne", inne:"inne",
-    };
-
-    Array.from({length: 12}, (_, i) => i).forEach(month => {
-      const monthStr = `2026-${String(month + 1).padStart(2, "0")}`;
-      const monthCosts = EXCEL_COSTS.filter(r => r.d.startsWith(monthStr));
-      const byVehicle = {};
-      monthCosts.forEach(r => {
-        if (!byVehicle[r.v]) byVehicle[r.v] = {};
-        const rentCat = CAT_TO_RENT_MAP[r.c] || "inne";
-        byVehicle[r.v][rentCat] = (byVehicle[r.v][rentCat] || 0) + r.e;
-      });
-
-      Object.entries(byVehicle).forEach(([vid, costsObj]) => {
-        const rounded = Object.fromEntries(Object.entries(costsObj).map(([k, v]) => [k, Math.round(v)]));
-        setRentRecords(p => {
-          const existing = p.find(r => r.vehicleId === vid && r.year === 2026 && r.month === month);
-          if (existing) {
-            return p.map(r => r.id === existing.id ? { ...r, costs: rounded } : r);
-          }
-          return [...p, { id: uid(), vehicleId: vid, year: 2026, month, frachty: 0, costs: rounded }];
-        });
-      });
-    });
-
-    showToast(`✅ Import Excel v17: dodano ${newCosts.length} wpisów kosztów (2026)`);
-  };
+  // USUNIĘTE 2026-12-03 (audyt K6): importAllCosts + przycisk „Import 2026" — jednorazowy seed z Excela v17,
+  // który po jednym potwierdzeniu podmieniał koszty v1–v5 za cały 2026 (344 zaszyte wiersze + rentRecords).
 
   // USUNIĘTE 2026-09-25 wraz z przenosinami kosztów do kolekcji: importFromRent,
   // fix2025Frachty, migrate2025ToFirestore — trzy jednorazowe narzędzia do danych 2025,
@@ -4891,10 +4423,6 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
                         className="px-4 py-2 rounded-lg text-sm font-semibold border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 flex items-center gap-2">
                         📊 Exportuj Excel
                       </button>
-                      <button onClick={importAllCosts}
-                        className="px-4 py-2 rounded-lg text-sm font-semibold border border-purple-200 bg-purple-50 hover:bg-purple-100 text-purple-700 flex items-center gap-2">
-                        📊 Import 2026
-                      </button>
                     </>
                   )}
                   <button onClick={() => setShowAddCost(true)}
@@ -4908,7 +4436,7 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
               {/* ── FILTR ROK + MIESIĄCE ── */}
               <div className="flex items-center gap-2 flex-wrap mb-3">
                 <div className="flex gap-1.5 flex-shrink-0">
-                  {[["2026","2026","#0369a1","#f0f9ff","#bae6fd"],["2025","2025","#4338ca","#eef2ff","#c7d2fe"],["all","Wszystkie","#111827","#f9fafb","#e5e7eb"]].map(([key,label,color,bg,border]) => {
+                  {przyciskiLat().map(([key,label,color,bg,border]) => {
                     const active = filterYear===key && filterMonth==="all";
                     return (
                       <button key={key} onClick={() => { setCostFilterYear(key); setFilterMonth("all"); }}
@@ -5550,7 +5078,7 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
                           </div>
                         </div>
                         {dd.photoUrl && (
-                          <a href={dd.photoUrl} target="_blank" rel="noopener noreferrer">
+                          <a href={safeHref(dd.photoUrl)} target="_blank" rel="noopener noreferrer">
                             <img src={dd.photoUrl} alt="" className="w-16 h-16 object-cover rounded-lg border border-gray-200"/>
                           </a>
                         )}
@@ -5599,7 +5127,7 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
                                   <td className="py-2 pr-3">{tLabel}</td>
                                   <td className="py-2 pr-3 text-gray-500">{vehicleLabel(de.vehicleId)}</td>
                                   <td className="py-2 pr-3">
-                                    {de.photoUrl && <a href={de.photoUrl} target="_blank" rel="noopener noreferrer"><img src={de.photoUrl} alt="" className="w-10 h-10 object-cover rounded border border-gray-200"/></a>}
+                                    {de.photoUrl && <a href={safeHref(de.photoUrl)} target="_blank" rel="noopener noreferrer"><img src={de.photoUrl} alt="" className="w-10 h-10 object-cover rounded border border-gray-200"/></a>}
                                     {de.note && <span className="text-xs text-gray-500 italic">{de.note.slice(0,50)}{de.note.length > 50 ? "…" : ""}</span>}
                                   </td>
                                 </tr>
@@ -6649,7 +6177,7 @@ function ChatTab({ currentUser, appUsers = [], vehicles = [], showToast, onActiv
                               </a>
                             )}
                             {m.fileUrl && m.fileName?.match(/\.(jpg|jpeg|png|gif|webp)$/i) && (
-                              <img src={m.fileUrl} alt={m.fileName} className="mt-2 rounded-lg max-w-full max-h-48 object-cover cursor-pointer" onClick={() => window.open(m.fileUrl, "_blank")} />
+                              <img src={m.fileUrl} alt={m.fileName} className="mt-2 rounded-lg max-w-full max-h-48 object-cover cursor-pointer" onClick={() => window.open(safeHref(m.fileUrl), "_blank", "noopener,noreferrer")} />
                             )}
                           </>
                         )}
@@ -8563,7 +8091,7 @@ function VehicleOrdersSection({ vehicle, frachtyList = [], driverEvents = [], fu
 
                   {/* Link do pełnego dokumentu */}
                   {f.urlZlecenie && (
-                    <a href={f.urlZlecenie} target="_blank" rel="noopener noreferrer"
+                    <a href={safeHref(f.urlZlecenie)} target="_blank" rel="noopener noreferrer"
                       style={{
                         display: "inline-flex", alignItems: "center", gap: 6, padding: "6px 12px",
                         borderRadius: 8, background: "#eff6ff", color: "#1d4ed8",
@@ -11093,13 +10621,10 @@ function UsersTab({ currentUid, showToast, vehicles }) {
     return () => unsub();
   }, []);
 
-  // Defaulty per rola (muszą być zgodne z DEFAULT_TABS_BY_ROLE w App)
-  const DEFAULTS = {
-    admin:      ["dashboard","frachty","fv","costs","vehicles","serwis","rent","analizy","docs","imi","sprawy","chat","gps"],
-    dyspozytor: ["dashboard","frachty","fv","costs","vehicles","kierowcy","serwis","rent","analizy","docs","imi","sprawy","chat","gps"],
-    kierowca:   ["driver"],
-    podglad:    ["dashboard","frachty","vehicles","serwis","analizy","docs","imi","chat"],
-  };
+  // Defaulty per rola — TA SAMA stała co w App (audyt W19, 2026-12-03). Wcześniej była tu osobna kopia
+  // bez `kalkulator`/`planer`/`paliwo`: pierwsze kliknięcie checkboxa zapisywało listę bez nich
+  // i dyspozytor po cichu tracił te zakładki.
+  const DEFAULTS = DEFAULT_TABS_BY_ROLE;
 
   async function saveAllowedTabs(uid, newTabs) {
     try {
@@ -12521,7 +12046,7 @@ function RentownoscTab({ vehicles, records, frachtyList = [], costs = [], eurRat
   const [formYear, setFormYear]   = useState(new Date().getFullYear());
   const [formMonth, setFormMonth] = useState(new Date().getMonth());
 
-  const years = [2024, 2025, 2026];
+  const years = lataAplikacji();
 
   // Mapowanie kategorii kosztów → RENT_COSTS
   const CAT_TO_RENT = {
@@ -13371,7 +12896,7 @@ function TrendyTab({ vehicles, operacyjne, selYear, getRecord, isSettled }) {
         </div>
         <div className="flex gap-2 items-center flex-wrap">
           <span className="text-xs text-gray-500 w-20">Rok:</span>
-          {[2024,2025,2026].map(y=>(
+          {lataAplikacji().map(y=>(
             <button key={y} onClick={()=>toggleArr(tYears,setTYears,y)}
               className={"px-3 py-1 rounded-lg text-xs font-medium transition-all "+(tYears.includes(y)?"bg-blue-500 text-white":"bg-gray-100 text-gray-500 hover:bg-gray-200")}>{y}</button>
           ))}
@@ -13971,7 +13496,7 @@ function RentFormModal({ vehicles, record, initVehicle, initYear, initMonth, onS
             <MF label="Rok">
               <select value={year} onChange={e=>setYear(Number(e.target.value))}
                 className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm focus:outline-none focus:border-gray-400">
-                {[2024,2025,2026].map(y => <option key={y} value={y}>{y}</option>)}
+                {lataAplikacji().map(y => <option key={y} value={y}>{y}</option>)}
               </select>
             </MF>
             <MF label="Miesiąc">
@@ -15905,7 +15430,7 @@ function FVTab({ frachtyList, vehicles, onUpdate }) {
         <div className="mb-5">
           <div className="flex items-center gap-2 flex-wrap mb-3">
             <div className="flex gap-1.5 flex-shrink-0">
-              {[["2026","2026","#0369a1","#f0f9ff","#bae6fd"],["2025","2025","#4338ca","#eef2ff","#c7d2fe"],["all","Wszystkie","#111827","#f9fafb","#e5e7eb"]].map(([key,label,color,bg,border]) => {
+              {przyciskiLat().map(([key,label,color,bg,border]) => {
                 const active = filterYear===key && filterMonth==="all";
                 return (
                   <button key={key} onClick={() => { setFilterYear(key); setFilterMonth("all"); }}
@@ -16027,7 +15552,7 @@ function FVTab({ frachtyList, vehicles, onUpdate }) {
       {/* Filtry */}
       <div className="flex flex-wrap gap-2 mb-5">
         <div className="flex gap-1.5">
-          {[["all","Wszystkie"],["2026","2026"],["2025","2025"]].map(([key,label]) => (
+          {[["all","Wszystkie"], ...przyciskiLat().filter(p => p[0] !== "all").map(p => [p[0], p[1]])].map(([key,label]) => (
             <button key={key} onClick={() => { setFilterYear(key); setFilterMonth("all"); }}
               className="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all"
               style={{ background: filterYear===key && filterMonth==="all" ? "#111827" : "#f3f4f6", color: filterYear===key && filterMonth==="all" ? "#fff" : "#6b7280" }}>
@@ -16502,11 +16027,7 @@ function FrachtyTab({ frachtyList, vehicles, driverEvents = [], fuelEntries = []
           {/* Lata + miesiące w jednym rzędzie */}
           <div className="flex items-center gap-2 flex-wrap mb-3">
             <div className="flex gap-1.5 flex-shrink-0">
-              {[
-                { key: "2026", label: "2026", color: "#0369a1", bg: "#f0f9ff", border: "#bae6fd" },
-                { key: "2025", label: "2025", color: "#4338ca", bg: "#eef2ff", border: "#c7d2fe" },
-                { key: "all",  label: "Wszystkie", color: "#111827", bg: "#f9fafb", border: "#e5e7eb" },
-              ].map(({ key, label, color, bg, border }) => {
+              {przyciskiLat().map(([key, label, color, bg, border]) => {
                 const active = overviewYear === key;
                 return (
                   <button key={key} onClick={() => { setOverviewYear(key); setOverviewMonth("all"); }}
@@ -16897,7 +16418,7 @@ function FrachtyTab({ frachtyList, vehicles, driverEvents = [], fuelEntries = []
                                       )}
                                     </div>
                                     {ev.photoUrl && (
-                                      <a href={ev.photoUrl} target="_blank" rel="noopener noreferrer"
+                                      <a href={safeHref(ev.photoUrl)} target="_blank" rel="noopener noreferrer"
                                         style={{ display: "inline-flex", alignItems: "center", gap: 4, marginTop: 4,
                                           fontSize: 11, color: "#6366f1", textDecoration: "none", padding: "3px 8px",
                                           borderRadius: 6, background: "#f5f3ff", border: "1px solid #e9e5ff" }}>

@@ -12,6 +12,7 @@
 //   - TrackerPublicView (~464 linii) — główny komponent (stepper + mapa + ETA + galerie)
 
 import { useState, useEffect, Fragment } from "react";
+import { safeHref } from "../utils/safeHref";
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // TRACKER PHOTO CARD — pojedyncza karta z galerią zdjęć dla jednej kategorii
@@ -25,7 +26,7 @@ function TrackerPhotoCard({ title, urls }) {
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6 }}>
         {urls.map((url, i) => (
-          <a key={i} href={url} target="_blank" rel="noopener noreferrer"
+          <a key={i} href={safeHref(url)} target="_blank" rel="noopener noreferrer"
             style={{ aspectRatio: "1", borderRadius: 8, overflow: "hidden", border: "1px solid #e2e8f0", background: "#f8fafc", display: "block" }}>
             <img src={url} alt="" loading="lazy"
               style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />

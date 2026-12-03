@@ -15,6 +15,7 @@ import { httpsCallable } from "firebase/functions";
 
 import { db, auth, storage, functions } from "../firebase";
 import { logAction } from "../utils/logAction";
+import { safeHref } from "../utils/safeHref";
 import { isFrachtRozladowany, isStaleUnfinished, getMaxRouteIndex, hasZaladunekActive } from "../utils/frachtStatus";
 import {
   REGULATION, ACTIVITY_TYPES,
@@ -940,7 +941,7 @@ export default function DriverPanel({ user, vehicle, frachty, pauzy, driverEvent
                   <div style={{display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 8}}>
                     {towarPhotos.map((p, i) => (
                       <div key={p.id || i} style={{display: "flex", alignItems: "center", gap: 2}}>
-                        <a href={p.photoUrl} target="_blank" rel="noopener noreferrer"
+                        <a href={safeHref(p.photoUrl)} target="_blank" rel="noopener noreferrer"
                           style={{display: "flex", alignItems: "center", gap: 4, padding: "6px 10px", borderRadius: 8,
                             background: "#f0fdf4", border: "1px solid #bbf7d0", fontSize: 12, color: "#15803d",
                             fontWeight: 500, textDecoration: "none"}}>
@@ -976,7 +977,7 @@ export default function DriverPanel({ user, vehicle, frachty, pauzy, driverEvent
                   <div style={{display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 8}}>
                     {cmrZalPhotos.map((p, i) => (
                       <div key={p.id || i} style={{display: "flex", alignItems: "center", gap: 2}}>
-                        <a href={p.photoUrl} target="_blank" rel="noopener noreferrer"
+                        <a href={safeHref(p.photoUrl)} target="_blank" rel="noopener noreferrer"
                           style={{display: "flex", alignItems: "center", gap: 4, padding: "6px 10px", borderRadius: 8,
                             background: "#eef2ff", border: "1px solid #c7d2fe", fontSize: 12, color: "#4338ca",
                             fontWeight: 500, textDecoration: "none"}}>
@@ -1092,7 +1093,7 @@ export default function DriverPanel({ user, vehicle, frachty, pauzy, driverEvent
                   <div style={{display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 8}}>
                     {s.cmrPhotos.map((p, i) => (
                       <div key={p.id || i} style={{display: "flex", alignItems: "center", gap: 2}}>
-                        <a href={p.photoUrl} target="_blank" rel="noopener noreferrer"
+                        <a href={safeHref(p.photoUrl)} target="_blank" rel="noopener noreferrer"
                           style={{display: "flex", alignItems: "center", gap: 4, padding: "6px 10px", borderRadius: 8,
                             background: "#eef2ff", border: "1px solid #c7d2fe", fontSize: 12, color: "#4338ca",
                             fontWeight: 500, textDecoration: "none"}}>
@@ -1142,7 +1143,7 @@ export default function DriverPanel({ user, vehicle, frachty, pauzy, driverEvent
                   <div style={{display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 8}}>
                     {towarDmgPhotos.map((p, i) => (
                       <div key={p.id || i} style={{display: "flex", alignItems: "center", gap: 2}}>
-                        <a href={p.photoUrl} target="_blank" rel="noopener noreferrer"
+                        <a href={safeHref(p.photoUrl)} target="_blank" rel="noopener noreferrer"
                           style={{display: "flex", alignItems: "center", gap: 4, padding: "6px 10px", borderRadius: 8,
                             background: "#fef2f2", border: "1px solid #fecaca", fontSize: 12, color: "#b91c1c",
                             fontWeight: 500, textDecoration: "none"}}>
@@ -1958,7 +1959,7 @@ export default function DriverPanel({ user, vehicle, frachty, pauzy, driverEvent
                             </div>
                             <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                               {d.photoUrl && (
-                                <a href={d.photoUrl} target="_blank" rel="noopener noreferrer" style={{ fontSize: 18, textDecoration: "none" }} title="Zobacz zdjęcie">📷</a>
+                                <a href={safeHref(d.photoUrl)} target="_blank" rel="noopener noreferrer" style={{ fontSize: 18, textDecoration: "none" }} title="Zobacz zdjęcie">📷</a>
                               )}
                               <button onClick={() => deleteDocEntry(d)} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 14, color: "#d1d5db", padding: 4 }} title="Usuń">✕</button>
                             </div>
