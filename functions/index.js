@@ -31,6 +31,18 @@ initializeApp();
 // Custom Claim. Diagnoza: SESJA-LOG 2026-07-20 (cd. 5).
 const VALID_ROLES = require("./roles.shared.json").ROLES.map(r => r.id);
 
+// Link do zdjęcia/CMR wolno wstawić do maila klienta i oddać publicznemu trackerowi TYLKO wtedy,
+// gdy prowadzi do Firebase Storage. `driverEvents.photoUrl` może zapisać każdy zalogowany, więc bez
+// tego filtra dało się podłożyć dowolny adres (phishing w firmowym mailu). Audyt 2026-12-03, W12.
+const HOSTY_PLIKOW = ["firebasestorage.googleapis.com", "storage.googleapis.com"];
+function naszPlik(url) {
+  if (!url || typeof url !== "string") return false;
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" && (HOSTY_PLIKOW.includes(u.hostname) || u.hostname.endsWith(".firebasestorage.app"));
+  } catch { return false; }
+}
+
 // ═══════════════════════════════════════════════════════════════
 // 1. FIRESTORE TRIGGER — synchronizuje rolę z Custom Claims
 //    Kiedy admin zmieni pole "role" w /users/{uid},
@@ -150,6 +162,41 @@ exports.onRoleChange = onDocumentWritten(
         console.error(`Błąd domykania migracji users/${uid} → ${realUser.uid}:`, err);
       }
       return;
+    }
+
+    // PIERWSZE LOGOWANIE konta założonego z wyprzedzeniem (audyt 2026-12-03, K1).
+    // Od tej daty klient może utworzyć własny `users/{uid}` WYŁĄCZNIE z rolą `podglad` (firestore.rules) —
+    // wcześniej mógł wpisać dowolną, także `admin`, a ten trigger posłusznie nadawał claim. Dlatego rolę
+    // z dokumentu przygotowanego przez admina pod losowym ID przenosimy TUTAJ, po stronie serwera:
+    // przy utworzeniu dokumentu pod prawdziwym UID-em szukamy sieroty z tym samym e-mailem. E-mail bierzemy
+    // z konta Auth (nie z dokumentu — ten pisze klient), a sierotą jest tylko dokument, którego ID nie jest
+    // UID-em żadnego konta, więc nikt nie „adoptuje" cudzego prawdziwego profilu.
+    if (!before && userRecord.email) {
+      try {
+        const mail = userRecord.email.toLowerCase();
+        const wszyscy = await getFirestore().collection("users").get();
+        for (const d of wszyscy.docs) {
+          if (d.id === uid) continue;
+          const dd = d.data() || {};
+          if (String(dd.email || "").toLowerCase() !== mail) continue;
+          if (!dd.role || !VALID_ROLES.includes(dd.role)) continue;
+          let toKonto = true;
+          try { await getAuth().getUser(d.id); }
+          catch (err) { if (err.code === "auth/user-not-found") toKonto = false; else throw err; }
+          if (toKonto) continue;
+          await getFirestore().doc(`users/${uid}`).set({
+            ...dd, email: userRecord.email, migratedFrom: d.id, migratedAt: new Date().toISOString(),
+          });
+          await d.ref.delete();
+          console.log(`🔀 users/${d.id} → users/${uid} (rola ${dd.role}) przy pierwszym logowaniu; claim ustawi trigger tego zapisu.`);
+          return;
+        }
+      } catch (err) {
+        // Nie idziemy dalej: nadanie teraz claimu `podglad` mogłoby nadpisać wyższą rolę, którą konto
+        // już ma w tokenie. Zostaje stan sprzed zapisu; kolejny zapis dokumentu ponowi próbę.
+        console.error(`Błąd przejmowania dokumentu założonego z wyprzedzeniem dla ${uid}:`, err);
+        return;
+      }
     }
 
     // Sprawdź czy claim się zmienił (unikaj pętli)
@@ -1784,10 +1831,9 @@ exports.gpsProxy = onCall(
     if (configSnap.exists && configSnap.data().group) {
       ({ group, username, password } = configSnap.data());
     } else {
-      // Fallback — auto-create config in Firestore for future use
-      group = "vbs"; username = "vbs"; password = "Vbs7";
-      await db.doc("config/gps").set({ group, username, password, updatedAt: new Date().toISOString(), autoCreated: true });
-      console.log("GPS config auto-created in Firestore");
+      // Bez danych dostępowych w kodzie (audyt 2026-12-03, W10). Brak `config/gps` to błąd konfiguracji —
+      // admin ustawia ją w aplikacji (CF `setGpsConfig`), nie funkcja po cichu z wartości zaszytych w repo.
+      throw new HttpsError("failed-precondition", "Brak konfiguracji GPS (config/gps). Ustaw ją w panelu GPS.");
     }
 
     // Build URL
@@ -1808,20 +1854,19 @@ exports.gpsProxy = onCall(
       { name: "base64-pass", headers: { "Authorization": Buffer.from(password).toString("base64") } },
       { name: "basic-user-pass", headers: { "Authorization": "Basic " + Buffer.from(`${username}:${password}`).toString("base64") } },
       { name: "basic-pass", headers: { "Authorization": "Basic " + Buffer.from(password).toString("base64") } },
-      { name: "query-pass", headers: {}, querySuffix: `${url.includes("?") ? "&" : "?"}=${password}` },
+      // Wariant z hasłem w adresie usunięty 2026-12-03 — adres lądował w logach funkcji.
     ];
 
     // If specific auth method is known (saved from previous success), use only that
     const knownAuth = request.data?.authMethod;
-    const tryVariants = knownAuth
-      ? authVariants.filter(v => v.name === knownAuth)
-      : authVariants;
+    const znane = knownAuth ? authVariants.filter(v => v.name === knownAuth) : [];
+    const tryVariants = znane.length ? znane : authVariants;
 
     const results = [];
     for (const variant of tryVariants) {
-      const tryUrl = url + (variant.querySuffix || "");
+      const tryUrl = url;
       try {
-        console.log(`GPS Proxy: trying ${variant.name} -> ${tryUrl}`);
+        console.log(`GPS Proxy: trying ${variant.name} -> ${endpoint}`);
         const resp = await fetch(tryUrl, {
           method: "GET",
           headers: { "Accept": "application/json", ...variant.headers },
@@ -3218,7 +3263,7 @@ exports.trackerData = onRequest(
         const urls = { cmrZal: [], cmrRoz: [], towar: [], damage: [] };
         const cmrRozPerStop = {}; // { 1: [...], 2: [...], ... }
         for (const e of events) {
-          if (!e.photoUrl) continue;
+          if (!naszPlik(e.photoUrl)) continue;
           if (e.type === "cmr_zaladunek_photo") {
             urls.cmrZal.push(e.photoUrl);
           } else if (e.type === "cmr_rozladunek_photo" || e.type === "cmr_photo") {
@@ -3534,7 +3579,7 @@ function parseMultipartReq(req) {
   return new Promise((resolve, reject) => {
     const csvFiles = [];
     const fields = {};
-    const busboy = Busboy({ headers: req.headers });
+    const busboy = Busboy({ headers: req.headers, limits: { fileSize: 5 * 1024 * 1024, files: 10, fields: 50 } });
     busboy.on("field", (name, val) => { fields[name] = val; });
     busboy.on("file", (fieldname, file, info) => {
       const chunks = [];
@@ -3584,7 +3629,9 @@ async function importWWForVehicle(db, vehicles, plate, segments) {
 
   const vehicle = vehicles.find(v => {
     const vp = String(v.plate || "").replace(/\s+/g, "").toUpperCase();
-    return vp && (vp === cleanPlate || vp.includes(cleanPlate) || cleanPlate.includes(vp));
+    // Dopasowanie po fragmencie tylko dla pełnych rejestracji (≥5 znaków) — wcześniej jedna litera
+    // w polu „obiekt" trafiała w pierwsze auto z listy.
+    return vp && (vp === cleanPlate || (vp.length >= 5 && cleanPlate.length >= 5 && (vp.includes(cleanPlate) || cleanPlate.includes(vp))));
   });
   if (!vehicle) return { plate, error: "vehicle_not_found", imported: 0, replaced: 0, skipped: segments.length };
 
@@ -3733,10 +3780,24 @@ async function processWWCsv(db, vehicles, file) {
   return { file: file.filename, imported: imp, replaced: rep, skipped: skp, vehicles: perVehicle };
 }
 
+// Sekret adresu (audyt 2026-12-03, K3). Endpoint był otwarty: anonimowy POST z CSV kasował i wstawiał
+// segmenty czasu pracy. Teraz SendGrid Inbound Parse woła adres z `?k=<sekret>`; bez zgodnego sekretu 403.
+// Ustawienie: `firebase functions:secrets:set WW_INBOUND_SECRET`, potem ten sam ciąg w adresie w SendGrid.
+const WW_INBOUND_SECRET = defineSecret("WW_INBOUND_SECRET");
+function sekretZgodny(podany, oczekiwany) {
+  const a = Buffer.from(String(podany || ""), "utf8");
+  const b = Buffer.from(String(oczekiwany || ""), "utf8");
+  return b.length >= 16 && a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
 exports.wwReportInbound = onRequest(
-  { region: "europe-west1", timeoutSeconds: 120, memory: "512MiB", cors: false },
+  { region: "europe-west1", timeoutSeconds: 120, memory: "512MiB", cors: false, secrets: [WW_INBOUND_SECRET] },
   async (req, res) => {
     if (req.method !== "POST") return res.status(405).send("Method not allowed");
+    if (!sekretZgodny(req.query.k || req.get("x-ww-secret"), WW_INBOUND_SECRET.value())) {
+      console.warn("[wwInbound] odrzucono: brak lub zły sekret");
+      return res.status(403).json({ error: "forbidden" });
+    }
     const ct = req.headers["content-type"] || "";
     if (!ct.includes("multipart/form-data")) {
       return res.status(400).json({ error: "expected_multipart" });
@@ -3779,7 +3840,7 @@ exports.wwReportInbound = onRequest(
       return res.json({ ok: true, imported: totalImported, replaced: totalReplaced, results });
     } catch (e) {
       console.error("[wwInbound] error:", e);
-      return res.status(500).json({ error: "internal", message: e.message });
+      return res.status(500).json({ error: "internal" });
     }
   }
 );
@@ -3905,10 +3966,10 @@ function buildAddressSection(fracht, esc) {
 // Respektuje content flags: cmrZal, cmrRoz, towar, damage. Jeśli wszystko false/empty, zwraca "".
 function buildCmrSection(events, esc, content = {}) {
   if (!Array.isArray(events) || events.length === 0) return "";
-  const cmrZal = (content.cmrZal !== false) ? events.filter(e => e.type === "cmr_zaladunek_photo" && e.photoUrl).slice(0, 6) : [];
-  const cmrRoz = (content.cmrRoz !== false) ? events.filter(e => (e.type === "cmr_rozladunek_photo" || e.type === "cmr_photo") && e.photoUrl).slice(0, 6) : [];
-  const towar  = (content.towar) ? events.filter(e => e.type === "towar_photo" && e.photoUrl).slice(0, 6) : [];
-  const damage = (content.damage) ? events.filter(e => e.type === "towar_damage_photo" && e.photoUrl).slice(0, 6) : [];
+  const cmrZal = (content.cmrZal !== false) ? events.filter(e => e.type === "cmr_zaladunek_photo" && naszPlik(e.photoUrl)).slice(0, 6) : [];
+  const cmrRoz = (content.cmrRoz !== false) ? events.filter(e => (e.type === "cmr_rozladunek_photo" || e.type === "cmr_photo") && naszPlik(e.photoUrl)).slice(0, 6) : [];
+  const towar  = (content.towar) ? events.filter(e => e.type === "towar_photo" && naszPlik(e.photoUrl)).slice(0, 6) : [];
+  const damage = (content.damage) ? events.filter(e => e.type === "towar_damage_photo" && naszPlik(e.photoUrl)).slice(0, 6) : [];
   if (cmrZal.length === 0 && cmrRoz.length === 0 && towar.length === 0 && damage.length === 0) return "";
 
   // URL safe-encoding: tylko `"` (żeby zamknąć attr) — NIE escape `&` na `&amp;`
@@ -4061,10 +4122,22 @@ exports.finalizeTrip = onCall(
     //   frachtId — wymagany
     //   force    — bypass email idempotency (manual resend przez dyspo)
     //   source   — "auto" (DriverPanel post-dotarcie_rozladunek) | "manual" (admin button)
-    const { frachtId, force = false, source = "auto" } = request.data || {};
+    const dane = request.data || {};
+    const frachtId = dane.frachtId;
     if (!frachtId || typeof frachtId !== "string") {
       throw new HttpsError("invalid-argument", "Brak frachtId");
     }
+    // Kto może (audyt 2026-12-03, W8): biuro — wszystko; kierowca — tylko automatyczne domknięcie
+    // frachtu SWOJEGO auta, bez `force` (czyli bez ponownej wysyłki maila do klienta). Wcześniej
+    // wystarczyło być zalogowanym: rola `podglad` albo kierowca innego auta mogli wyłączyć cudzy
+    // tracker i wielokrotnie słać maile do zleceniodawcy.
+    const rolaWolajacego = request.auth.token.role;
+    const biuro = rolaWolajacego === "admin" || rolaWolajacego === "dyspozytor";
+    if (!biuro && rolaWolajacego !== "kierowca") {
+      throw new HttpsError("permission-denied", "Brak uprawnień do zamknięcia kursu.");
+    }
+    const force = biuro ? dane.force === true : false;
+    const source = biuro && dane.source === "manual" ? "manual" : "auto";
 
     const db = getFirestore();
     const fleetRef = db.doc("fleet/data");
@@ -4075,6 +4148,16 @@ exports.finalizeTrip = onCall(
     const frachtyList = await pobierzFrachty(db);
     const fracht = frachtyList.find(f => f && f.id === frachtId);
     if (!fracht) throw new HttpsError("not-found", "Fracht nie znaleziony");
+
+    if (!biuro) {
+      const mail = String(request.auth.token.email || "").toLowerCase();
+      const auto = (fleetData.fleetv2_vehicles || []).find(v => v && v.id === fracht.vehicleId);
+      const moje = !!auto && !!mail && (
+        String(auto.assignedDriver || "").toLowerCase() === mail
+        || (auto.driverHistory || []).some(d => d && !d.to && String(d.email || "").toLowerCase() === mail)
+      );
+      if (!moje) throw new HttpsError("permission-denied", "To nie jest zlecenie Twojego pojazdu.");
+    }
 
     // Email idempotency: blokuj tylko gdy email już wysłany I caller nie wymaga force.
     // (Auto trigger po dotarcie_rozladunek przekazuje force=false → block jest OK żeby
