@@ -23,6 +23,7 @@ import { promptKosztu, wynikOdczytuKosztu } from "./utils/kosztZDokumentu";
 import { RODZAJE_FIRMOWE, PROMPT_FIRMOWY } from "./utils/dokumentyFirmy";
 import PasekFirmy from "./components/PasekFirmy";
 import { danePracownika, nazwaPracownika } from "./utils/pracownicy";
+import { daneZakonczenia } from "./utils/pracownicyDocs";
 import { nbpRateInfo } from "./utils/nbp";
 import { pierwszaRataLeasingu } from "./utils/leasing";
 import { nalozZnakWodny, tekstZnaku, czyDaSieOznaczyc } from "./utils/znakWodny";
@@ -2510,12 +2511,109 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
     } catch (e) { console.error("ustawDzialPracownika", e); showToast(`⚠️ Dział się nie zapisał: ${e?.message || e}`); }
   };
   const usunPracownika = async (p) => {
+    // Osoba z umowami albo dokumentami nie znika z kartoteki — inaczej zostałyby pliki bez właściciela.
+    const ile = pracownicyDocs.filter(d => d.pracownikId === p.id).length;
+    if (ile > 0) { showToast(`⚠️ ${nazwaPracownika(p)} ma ${ile} ${ile === 1 ? "dokument" : "dokumenty/ów"} — ustaw status „Współpraca zakończona” albo najpierw usuń dokumenty`); return; }
     if (!window.confirm(`Usunąć z kartoteki: ${nazwaPracownika(p)}? Konta w FleetStat to nie rusza.`)) return;
     try {
       await deleteDoc(doc(db, "pracownicy", p.id));
       logAction("delete", "pracownicy", { pracownik: nazwaPracownika(p) });
       showToast("Pracownik usunięty z kartoteki");
     } catch (e) { console.error("usunPracownika", e); showToast(`⚠️ Nie usunięto: ${e?.message || e}`); }
+  };
+  // Umowy i dokumenty pracowników biura: `pracownicyDocs/{id}` + Storage `pracownicyDocs/{pracownikId}/…` — tylko admin.
+  const [pracownicyDocs, setPracownicyDocs] = useState([]);
+  useEffect(() => {
+    if (!isAdmin) return;
+    const unsub = onSnapshot(collection(db, "pracownicyDocs"), (snap) => {
+      setPracownicyDocs(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    }, (err) => console.error("pracownicyDocs onSnapshot error", err));
+    return () => unsub();
+  }, [isAdmin]);
+  const wgrajPlikPracownika = async (p, oryginal) => {
+    const plik = await przygotujPlikPojazdu(oryginal);
+    const id = uid();
+    const ext = (plik.name.split(".").pop() || "pdf").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const storagePath = `pracownicyDocs/${p.id}/${id}.${ext}`;
+    const r = storageRef(storage, storagePath);
+    await uploadBytes(r, plik, { contentType: plik.type || undefined });
+    return { id, pola: { fileUrl: await getDownloadURL(r), storagePath, fileName: plik.name, fileType: plik.type || "" } };
+  };
+  const BEZ_PLIKU = { fileUrl: "", storagePath: "", fileName: "", fileType: "" };
+  const usunPlikPracownika = (sciezka) => { if (sciezka) deleteObject(storageRef(storage, sciezka)).catch(e => console.warn("pracownicyDocs: plik został w Storage", e)); };
+  // AI czyta umowę przed zapisem: plik na chwilę do Storage, po odczycie kasowany.
+  const odczytajUmowePracownika = async (p, oryginal) => {
+    const plik = await przygotujPlikPojazdu(oryginal);
+    if (!/\.(pdf|jpe?g|png|webp)$/i.test(plik.name)) throw new Error("AI czyta PDF i zdjęcia (JPG, PNG, WEBP, HEIC)");
+    const r = storageRef(storage, `pracownicyDocs/${p.id}/tmp_${uid()}.${(plik.name.split(".").pop() || "pdf").toLowerCase().replace(/[^a-z0-9]/g, "")}`);
+    await uploadBytes(r, plik, { contentType: plik.type || undefined });
+    try {
+      logAction("read", "pracownicyDocs", { pracownik: nazwaPracownika(p), plik: oryginal.name, action: "odczyt-ai-umowy" });
+      return await zapytajODokument({ fileUrl: await getDownloadURL(r), fileType: plik.type, fileName: plik.name }, PROMPT_UMOWA, 600);
+    } finally { deleteObject(r).catch(e => console.warn("pracownicyDocs: plik tymczasowy został w Storage", e)); }
+  };
+  const zapiszUmowePracownika = async (p, id, formularz, plik) => {
+    try {
+      const dane = daneUmowy(formularz), teraz = new Date().toISOString();
+      const wgrany = plik ? await wgrajPlikPracownika(p, plik) : null;
+      const opis = { ...dane, label: nazwaUmowy(dane), expiryDate: dane.do };
+      if (id) {
+        const stara = pracownicyDocs.find(x => x.id === id);
+        await updateDoc(doc(db, "pracownicyDocs", id), { ...opis, ...(wgrany ? wgrany.pola : {}), updatedAt: teraz, updatedBy: user?.email || "" });
+        if (wgrany && stara) usunPlikPracownika(stara.storagePath);
+      } else {
+        await setDoc(doc(db, "pracownicyDocs", wgrany?.id || uid()), { pracownikId: p.id, kind: KIND_UMOWA, ...opis, ...(wgrany ? wgrany.pola : BEZ_PLIKU), uploadedAt: teraz, uploadedBy: user?.email || "" });
+      }
+      logAction(id ? "update" : "add", "pracownicyDocs", { pracownik: nazwaPracownika(p), umowa: opis.label, od: dane.od, do: dane.do, plik: !!wgrany });
+      showToast(`✅ Zapisano: ${opis.label}`);
+      return true;
+    } catch (e) {
+      console.error("zapiszUmowePracownika", e);
+      showToast(`⚠️ Umowa się nie zapisała: ${e?.message || e}`);
+      return false;
+    }
+  };
+  // Zakończenie umowy: koniec wpisany w umowie + (opcjonalnie) skan pisma w dokumentach pracownika.
+  const zakonczUmowePracownika = async (p, u, formularz, plik) => {
+    try {
+      const z = daneZakonczenia(formularz), teraz = new Date().toISOString();
+      let pismoId = "";
+      if (plik) {
+        const wgrany = await wgrajPlikPracownika(p, plik);
+        pismoId = wgrany.id;
+        await setDoc(doc(db, "pracownicyDocs", wgrany.id), { pracownikId: p.id, kind: "rozwiazanie", label: `Rozwiązanie: ${nazwaUmowy(u)}`, umowaId: u.id, notes: z.uwagi, ...wgrany.pola, uploadedAt: teraz, uploadedBy: user?.email || "" });
+      }
+      await updateDoc(doc(db, "pracownicyDocs", u.id), { do: z.data, expiryDate: z.data, zakonczenie: { ...z, pismoId, kto: user?.email || "", kiedy: teraz }, updatedAt: teraz, updatedBy: user?.email || "" });
+      logAction("update", "pracownicyDocs", { pracownik: nazwaPracownika(p), action: "zakonczenie-umowy", umowa: nazwaUmowy(u), sposob: z.sposob, koniec: z.data, pismo: !!plik });
+      showToast(`✅ Zakończenie umowy zapisane — koniec ${z.data.split("-").reverse().join(".")}`);
+      return true;
+    } catch (e) {
+      console.error("zakonczUmowePracownika", e);
+      showToast(`⚠️ Zakończenie się nie zapisało: ${e?.message || e}`);
+      return false;
+    }
+  };
+  const wgrajDokumentPracownika = async (p, plik, opis) => {
+    try {
+      const wgrany = await wgrajPlikPracownika(p, plik);
+      await setDoc(doc(db, "pracownicyDocs", wgrany.id), { pracownikId: p.id, kind: opis.kind || "inne", label: plik.name.replace(/\.[^.]+$/, ""), notes: "", ...wgrany.pola, uploadedAt: new Date().toISOString(), uploadedBy: user?.email || "" });
+      logAction("add", "pracownicyDocs", { pracownik: nazwaPracownika(p), rodzaj: opis.kind || "inne", plik: plik.name });
+      showToast(`✅ Wgrano: ${plik.name}`);
+      return true;
+    } catch (e) {
+      console.error("wgrajDokumentPracownika", e);
+      showToast(`⚠️ Nie wgrano „${plik.name}”: ${e?.message || e}`);
+      return false;
+    }
+  };
+  const usunDokumentPracownika = async (d) => {
+    if (!window.confirm(`Usunąć „${d.label || d.fileName || "dokument"}”${d.fileUrl ? " razem z plikiem" : ""}? Tego nie da się cofnąć.`)) return;
+    try {
+      await deleteDoc(doc(db, "pracownicyDocs", d.id));
+      usunPlikPracownika(d.storagePath);
+      logAction("delete", "pracownicyDocs", { id: d.id, rodzaj: d.kind, label: d.label || "" });
+      showToast("Usunięto");
+    } catch (e) { console.error("usunDokumentPracownika", e); showToast(`⚠️ Nie usunięto: ${e?.message || e}`); }
   };
   const zakladkiFirmy = [
     ...(isAdmin ? [{ id: "pracownicy", label: "Pracownicy biura", licznik: pracownicy.filter(x => x.status !== "zakonczony").length }] : []),
@@ -5065,7 +5163,10 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
           )}
           {pokazPracownikow && (
             <Suspense fallback={<div className="bg-white rounded-2xl border border-gray-100 p-8 text-center text-sm text-gray-500">Ładowanie pracowników…</div>}>
-              <PracownicyPanel pracownicy={pracownicy} konta={appUsers} onZapisz={zapiszPracownika} onUstawDzial={ustawDzialPracownika} onUsun={usunPracownika} />
+              <PracownicyPanel pracownicy={pracownicy} konta={appUsers} docs={pracownicyDocs} safeHref={safeHref}
+                onZapisz={zapiszPracownika} onUstawDzial={ustawDzialPracownika} onUsun={usunPracownika}
+                onZapiszUmowe={zapiszUmowePracownika} onOdczytajUmowe={odczytajUmowePracownika} onZakoncz={zakonczUmowePracownika}
+                onWgrajDokument={wgrajDokumentPracownika} onUsunDokument={usunDokumentPracownika} />
             </Suspense>
           )}
           {/* ══ DOKUMENTY ══════════════════════════════════════════════════ */}

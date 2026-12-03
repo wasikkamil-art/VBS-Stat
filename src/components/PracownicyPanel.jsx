@@ -1,6 +1,8 @@
 // Pracownicy biura — zakładka panelu „Moja firma” (XII.2026). TYLKO ADMIN. Prezentacyjny: zapis przez callbacki.
 import { useMemo, useState } from "react";
 import { KOLOR, POLE, Ikona, I } from "./czesciKarty";
+import KartaPracownika from "./KartaPracownika";
+import { umowyPracownika, dokumentyPracownika, ostrzezeniaPracownika } from "../utils/pracownicyDocs";
 import { DZIALY, DZIAL, STATUSY_PRACOWNIKA, nazwaPracownika, inicjaly, pustyPracownik, bladPracownika, kontoPracownika, listaPracownikow, licznikiDzialow } from "../utils/pracownicy";
 
 const BIALE = { background: "#fff" };
@@ -57,12 +59,24 @@ function OknoPracownika({ p, pozostali, onZapisz, onClose }) {
   );
 }
 
-export default function PracownicyPanel({ pracownicy = [], konta = [], onZapisz, onUstawDzial, onUsun }) {
+export default function PracownicyPanel({ pracownicy = [], konta = [], docs = [], dzis: dzisZewn, onZapisz, onUstawDzial, onUsun, onZapiszUmowe, onOdczytajUmowe, onZakoncz, onWgrajDokument, onUsunDokument, safeHref }) {
+  const dzis = useMemo(() => dzisZewn ?? new Date().setHours(0, 0, 0, 0), [dzisZewn]);
+  const [otwartyId, setOtwartyId] = useState(null);
+  const otwarty = pracownicy.find(x => x.id === otwartyId) || null;
   const [dzial, setDzial] = useState("wszystkie");
   const [szukaj, setSzukaj] = useState("");
   const [okno, setOkno] = useState(null);   // { p } albo { nowy: true }
   const liczniki = useMemo(() => licznikiDzialow(pracownicy), [pracownicy]);
   const lista = useMemo(() => listaPracownikow(pracownicy, { dzial, szukaj }), [pracownicy, dzial, szukaj]);
+  const oknoEdycji = okno && <OknoPracownika key={okno.p?.id || "nowy"} p={okno.p || null} pozostali={pracownicy.filter(x => x.id !== okno.p?.id)} onZapisz={onZapisz} onClose={() => setOkno(null)} />;
+  if (otwarty) return (
+    <>
+      <KartaPracownika p={otwarty} docs={docs} konto={kontoPracownika(otwarty, konta)} dzis={dzis} safeHref={safeHref}
+        onWroc={() => setOtwartyId(null)} onEdytuj={(x) => setOkno({ p: x })}
+        onZapiszUmowe={onZapiszUmowe} onOdczytajUmowe={onOdczytajUmowe} onZakoncz={onZakoncz} onWgrajDokument={onWgrajDokument} onUsunDokument={onUsunDokument} />
+      {oknoEdycji}
+    </>
+  );
   return (
     <div className={KARTA}>
       <header className="px-5 py-4" style={{ background: KOLOR.granat, borderBottom: `4px solid ${KOLOR.zolty}` }}>
@@ -85,17 +99,18 @@ export default function PracownicyPanel({ pracownicy = [], konta = [], onZapisz,
         {pracownicy.length === 0 ? <p className="text-sm text-gray-600">Kartoteka jest pusta. Dodaj pierwszą osobę przyciskiem „Dodaj pracownika”.</p>
           : lista.length === 0 ? <p className="text-sm text-gray-600">Nikt nie pasuje do wybranego działu albo wyszukiwania.</p> : (
           <table className="w-full text-sm">
-            <thead><tr><th className={TH}>Imię i nazwisko</th><th className={TH}>Dział</th><th className={TH}>Telefon</th><th className={TH}>E-mail</th><th className={TH}>Dostęp do FleetStat</th><th className={TH}><span className="sr-only">Akcje</span></th></tr></thead>
+            <thead><tr><th className={TH}>Imię i nazwisko</th><th className={TH}>Dział</th><th className={TH}>Telefon</th><th className={TH}>E-mail</th><th className={TH}>Umowy i dokumenty</th><th className={TH}>Dostęp do FleetStat</th><th className={TH}><span className="sr-only">Akcje</span></th></tr></thead>
             <tbody>
               {lista.map((p, i) => {
                 const konto = kontoPracownika(p, konta), nazwa = nazwaPracownika(p), nieaktywny = p.status === "zakonczony";
+                const umowy = umowyPracownika(docs, p.id), ileDok = dokumentyPracownika(docs, p.id).length, ostrz = ostrzezeniaPracownika(p, umowy, dzis)[0];
                 return (
                   <tr key={p.id} className="border-t border-gray-100" style={nieaktywny ? { opacity: 0.6 } : undefined}>
                     <td className="py-2.5 pr-3">
                       <div className="flex items-center gap-3">
                         <span className="w-9 h-9 rounded-full flex items-center justify-center text-xs font-bold text-white flex-shrink-0" style={{ background: KOLORY_AWATARA[i % KOLORY_AWATARA.length] }} aria-hidden="true">{inicjaly(p)}</span>
                         <div className="min-w-0">
-                          <div className="font-semibold text-gray-900">{nazwa}</div>
+                          <button type="button" onClick={() => setOtwartyId(p.id)} className="font-semibold text-gray-900 underline-offset-2 hover:underline text-left">{nazwa}</button>
                           <div className="text-xs text-gray-600">{[p.stanowisko, nieaktywny && "współpraca zakończona", p.uwagi].filter(Boolean).join(" · ") || "—"}</div>
                         </div>
                       </div>
@@ -107,12 +122,17 @@ export default function PracownicyPanel({ pracownicy = [], konta = [], onZapisz,
                     </td>
                     <td className="py-2.5 pr-3 whitespace-nowrap text-gray-800">{p.telefon || "—"}</td>
                     <td className="py-2.5 pr-3 text-gray-800">{p.email || "—"}</td>
+                    <td className="py-2.5 pr-3 whitespace-nowrap text-xs">
+                      <span className="text-gray-800">{umowy.length} {umowy.length === 1 ? "umowa" : "umów"} · {ileDok} dok.</span>
+                      {ostrz && <span className="ml-2 font-semibold px-2 py-0.5 rounded-md" style={ostrz.waga === "pilne" ? { background: "#fee2e2", color: "#991b1b" } : { background: "#fef3c7", color: "#92400e" }} title={ostrz.tekst}>{ostrz.waga === "pilne" ? "brak umowy" : "do sprawdzenia"}</span>}
+                    </td>
                     <td className="py-2.5 pr-3 whitespace-nowrap">
                       {konto
                         ? <span className="text-xs font-semibold px-2 py-1 rounded-md" style={{ background: "#dcfce7", color: "#166534" }}>ma konto · {ROLE[konto.role] || konto.role || "bez roli"}</span>
                         : <span className="text-xs font-medium px-2 py-1 rounded-md" style={{ background: "#f3f4f6", color: "#374151" }}>bez konta</span>}
                     </td>
                     <td className="py-2.5 whitespace-nowrap text-right">
+                      <button type="button" onClick={() => setOtwartyId(p.id)} className="inline-flex items-center gap-1 text-xs font-semibold px-2 py-1.5 rounded-lg hover:bg-gray-100" style={{ color: KOLOR.granat }} aria-label={`Podgląd: ${nazwa}`}><Ikona d={I.oko} /> Podgląd</button>
                       <button type="button" onClick={() => setOkno({ p })} aria-label={`Edytuj: ${nazwa}`} className="text-gray-500 hover:text-gray-900 p-1.5"><Ikona d={I.olowek} /></button>
                       <button type="button" onClick={() => onUsun(p)} aria-label={`Usuń: ${nazwa}`} className="text-gray-500 hover:text-red-700 p-1.5"><Ikona d={I.kosz} /></button>
                     </td>
@@ -124,7 +144,7 @@ export default function PracownicyPanel({ pracownicy = [], konta = [], onZapisz,
         )}
         <p className="text-xs text-gray-500 mt-3">„Ma konto” pokazuje, czy osoba ma dostęp do FleetStat i w jakiej roli — dopasowanie po e-mailu, a gdy go brak, po imieniu i nazwisku. Dostęp nadaje się w „Użytkownicy”.</p>
       </div>
-      {okno && <OknoPracownika key={okno.p?.id || "nowy"} p={okno.p || null} pozostali={pracownicy.filter(x => x.id !== okno.p?.id)} onZapisz={onZapisz} onClose={() => setOkno(null)} />}
+      {oknoEdycji}
     </div>
   );
 }

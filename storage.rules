@@ -82,6 +82,12 @@ service firebase.storage {
       allow create, update: if isAdmin() && maxMB(25);
       allow delete:         if isAdmin();
     }
+    // Umowy i dokumenty pracowników biura: `pracownicyDocs/{pracownikId}/{id}.{ext}` — tylko admin (3.12.2026).
+    match /pracownicyDocs/{allPaths=**} {
+      allow read:           if isAdmin();
+      allow create, update: if isAdmin() && maxMB(25);
+      allow delete:         if isAdmin();
+    }
     match /sprawy/{allPaths=**} {
       allow read:           if canEdit();
       allow create, update: if canEdit() && maxMB(25);

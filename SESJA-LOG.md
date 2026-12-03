@@ -9413,3 +9413,13 @@ User pokazał zrzut panelu „Moja firma” (zakładki) i poprosił o podobny: d
 - ⚠️ Do wiadomości usera: konto Wioletty ma dziś rolę `dyspozytor` (user mówił, że dostęp mają Arek i Agnieszka). Niczego nie zmieniałem. Konta `vbs.trans@…` i `deoen@…` (admin) nie są przypisane do nikogo z kartoteki.
 - Sprawdzone: test logiki (`test_prac.mjs`), lint 0 błędów, build, atrapa `?widok=pracownicy`. **NIE sprawdzone po zalogowaniu**: nowe menu i przełączanie zakładek w prawdziwej aplikacji, zapis pracownika z przeglądarki, widok u dyspozytora (powinien widzieć „Moja firma” z Kierowcami i Dokumentami, bez Pracowników).
 - cd.: user potwierdził „działa”; zgłosił, że na zakładce Dokumenty firmowe pasek „Moja firma” był POD treścią. Przyczyna: blok dokumentów stoi w `App.jsx` wcześniej niż blok kierowców, a pasek wstawiłem przed kierowcami. Pasek i lista pracowników przeniesione przed blok dokumentów — teraz są nad każdą zakładką.
+
+## 2026-12-03 cd.3 — Karta pracownika biura: podgląd, umowy (zawarcie i zakończenie), dokumenty
+
+User: „do każdego pracownika trzeba zrobić też możliwość podglądu dla adminów oraz możliwości wgrywania oraz generowania zawierania umów oraz rozwiązywania ich”. Wybory usera: treść umów z WZORÓW FIRMY (mają szablon dla kierowców i UZ dla spedytorów) · rodzaje: zlecenie i B2B, **umowa o pracę to furtka — w kodzie, nie na produkcji** · zakończenie: wypowiedzenie, porozumienie stron, sama rejestracja końca · na razie tylko biuro, kierowcy później.
+
+- Nowe: `src/utils/pracownicyDocs.js` (`UOP_WLACZONE = false`, sposoby zakończenia, rodzaje dokumentów, ostrzeżenia o braku albo końcu umowy) i `src/components/KartaPracownika.jsx` (podgląd: dane, dostęp do FS, umowy z „Dodaj umowę” — plik + odczyt AI — i „Zakończ umowę”, dokumenty z wgrywaniem). W tabeli pracowników doszła kolumna „Umowy i dokumenty” i przycisk „Podgląd”.
+- Dane: kolekcja `pracownicyDocs` + Storage `pracownicyDocs/{pracownikId}/…`, reguły tylko admin — **w plikach reguł, NIEWDROŻONE do czasu zgody usera**; bez nich zapis umów i dokumentów zwróci odmowę.
+- Osoby z umowami albo dokumentami nie da się usunąć z kartoteki (zostałyby pliki bez właściciela).
+- **Generowanie treści umów NIE jest zrobione** — czeka na wzory od usera (Word albo PDF). Umowy o pracę w panelu KIEROWCÓW nadal są widoczne na liście rodzajów (dodane 1.12 na prośbę usera) — do decyzji, czy też schować.
+- Sprawdzone: test logiki (`test_pracdocs.mjs`), lint 0 błędów, build, atrapa (lista + karta). **NIE sprawdzone**: zapis czegokolwiek na produkcji, odczyt AI umowy pracownika.

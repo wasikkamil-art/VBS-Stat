@@ -245,6 +245,10 @@ service cloud.firestore {
     match /pracownicy/{pracownikId} {
       allow read, write: if isAdmin();
     }
+    // Umowy i dokumenty pracowników biura (karta pracownika) — tylko admin, jak `kierowcyDocs`.
+    match /pracownicyDocs/{docId} {
+      allow read, write: if isAdmin();
+    }
 
     match /planyTras/{frachtId} {
       allow read: if canRead();
