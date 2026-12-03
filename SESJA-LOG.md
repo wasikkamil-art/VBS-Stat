@@ -9401,3 +9401,4 @@ User: „chcę tam mieć wgrywarkę AI dokumentów z rozpoznawaniem, kolory jak 
 - Mail „Terminy”: nowy blok „Dokumenty firmowe” w `functions/lib/terminyFloty.js` + `terminyFlotyWyslij`. **Funkcja NIE wdrożona — czeka na zgodę usera.**
 - Sprawdzone: test logiki i maila (`test_firmowe.mjs`), lint 0 błędów, build, atrapa `?widok=firmowe` (panel i okno po odczycie). **NIE sprawdzone**: odczyt AI prawdziwego dokumentu, zapis, edycja i usuwanie po zalogowaniu, widok u dyspozytora.
 - Do decyzji: „Dok. firmowe” nadal siedzi w menu pod grupą „Pojazdy”.
+- cd.: user „Tak, wdróż” — `terminyFlotyMail` wdrożona 3.12 (blok „Dokumenty firmowe” w mailu; pierwszy przebieg z nowym kodem: poniedziałek 7.12 7:00 — niesprawdzony na żywo). User: „doki wyjąć z pojazdów, bo to nie jest logiczne” — „Dok. firmowe” to teraz osobna pozycja głównego menu (pod „Kierowcy”). Uprawnień nie ruszałem.
