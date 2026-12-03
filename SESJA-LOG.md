@@ -9389,3 +9389,15 @@ User: „Tak, dorób” (Kolabau ma dwa przelewy za 10.2026).
 i przelew za 09.2026 oraz przelew za 10.2026 (wpisy bez kwot, tak jak ma być).
 **Sprawdzone:** dwa linki w wierszu w atrapie, logika listy testem, lint, build.
 **NIE sprawdzone:** dopisanie drugiego przelewu i usuwanie „×” po zalogowaniu (atrapa nie ma tej ścieżki).
+
+## 2026-12-03 — Dok. firmowe: nowy panel z wgrywarką AI, kolory VBS, terminy
+
+User: „chcę tam mieć wgrywarkę AI dokumentów z rozpoznawaniem, kolory jak w poprzednich modułach; z założenia trafiają tam dokumenty, które dotyczą firmy i nie są związane unikatowo z jednym autem; szata jak w panelu kierowców; przypomnienia”.
+
+- Stan zastany: stary `DocsTab` w `App.jsx` (ok. 940 linii z oknami) i **tylko 2 dokumenty** w bazie. Przebudowa bez migracji — dane zostają w tablicy `fleetv2_docs`.
+- Nowe: `src/utils/dokumentyFirmy.js` (20 rodzajów w 6 grupach — stare identyfikatory zachowane; prompt AI; propozycja z odczytu z ostrzeżeniem, gdy dokument dotyczy jednego auta albo kierowcy; terminy, liczniki) i `src/components/DokFirmowePanel.jsx` (nagłówek VBS z licznikami, „Wgraj dokument” — kilka plików naraz, kolejka okien do zatwierdzenia; „Dodaj bez pliku”; tabela „Terminy — do załatwienia” do 60 dni; kartoteka w grupach z filtrem; edycja i usuwanie razem z plikiem).
+- Stary kod wycięty z `App.jsx` (`DocsTab`, `BulkUploadModal`, `AddDocModal`, `FilePreviewModal`, `DocStatusBadge`, `daysUntil`, `DOC_TYPES`, `COVERAGE_OPTIONS`…): paczka główna −18 KB. Pojazdy → „Wgraj dokument” używa teraz nowej listy rodzajów.
+- Naprawione przy okazji: alert dokumentów na pulpicie czytał nieistniejące pole `validTo` i nigdy nie zadziałał — teraz czyta `expiryDate`.
+- Mail „Terminy”: nowy blok „Dokumenty firmowe” w `functions/lib/terminyFloty.js` + `terminyFlotyWyslij`. **Funkcja NIE wdrożona — czeka na zgodę usera.**
+- Sprawdzone: test logiki i maila (`test_firmowe.mjs`), lint 0 błędów, build, atrapa `?widok=firmowe` (panel i okno po odczycie). **NIE sprawdzone**: odczyt AI prawdziwego dokumentu, zapis, edycja i usuwanie po zalogowaniu, widok u dyspozytora.
+- Do decyzji: „Dok. firmowe” nadal siedzi w menu pod grupą „Pojazdy”.

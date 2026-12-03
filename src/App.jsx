@@ -20,6 +20,7 @@ import { PROMPT_DOWOD, promptDokumentu, promptRozpoznania, pojazdZDokumentu } fr
 import { rozpoznajPlik } from "./utils/podzielSkan";
 import { typPozycji, podzielKwote } from "./utils/dowodRejestracyjny";
 import { promptKosztu, wynikOdczytuKosztu } from "./utils/kosztZDokumentu";
+import { RODZAJE_FIRMOWE, PROMPT_FIRMOWY } from "./utils/dokumentyFirmy";
 import { nbpRateInfo } from "./utils/nbp";
 import { pierwszaRataLeasingu } from "./utils/leasing";
 import { nalozZnakWodny, tekstZnaku, czyDaSieOznaczyc } from "./utils/znakWodny";
@@ -66,6 +67,7 @@ const PlanerZaladunku = lazy(() => import("./components/PlanerZaladunku"));
 const PojazdyPanel = lazy(() => import("./components/PojazdyPanel"));
 const KierowcyPanel = lazy(() => import("./components/KierowcyPanel"));
 const OknoKosztu = lazy(() => import("./components/OknoKosztu"));
+const DokFirmowePanel = lazy(() => import("./components/DokFirmowePanel"));
 const WyplatyKierowcow = lazy(() => import("./components/WyplatyKierowcow"));
 const DelegowanieKierowcow = lazy(() => import("./components/DelegowanieKierowcow"));
 const ZadaniaAuta = lazy(() => import("./components/ZadaniaAuta"));
@@ -670,44 +672,6 @@ const VEHICLE_TYPES = [
   { value: "Chłodnia", label: "Chłodnia (stare — zaznacz w Wyposażeniu)" },
   { value: "Plandeka", label: "Plandeka (stare — zaznacz w Wyposażeniu)" },
 ];
-
-const DOC_TYPES = [
-  { id: "oc",        label: "OC",               icon: "🛡️",  color: "#3b82f6", group: "Ubezpieczenia" },
-  { id: "ocp",       label: "OC przewoźnika",   icon: "🚚",  color: "#1d4ed8", group: "Ubezpieczenia" },
-  { id: "ac",        label: "AC",               icon: "🚗",  color: "#6366f1", group: "Ubezpieczenia" },
-  { id: "gap",       label: "GAP",              icon: "📊",  color: "#6d28d9", group: "Ubezpieczenia" },
-  { id: "nnw",       label: "NNW",              icon: "🏥",  color: "#ec4899", group: "Ubezpieczenia" },
-  { id: "assistance",label: "Assistance",       icon: "🆘",  color: "#c2410c", group: "Ubezpieczenia" },
-  { id: "cargo",     label: "Ubezp. ładunku",   icon: "📦",  color: "#14b8a6", group: "Ubezpieczenia" },
-  { id: "licencja",  label: "Licencja transp.", icon: "📜",  color: "#b45309", group: "Licencje" },
-  { id: "zezwolenie",label: "Zezwolenie PL/EU", icon: "🌍",  color: "#047857", group: "Licencje" },
-  { id: "przeglad",  label: "Przegląd tech.",   icon: "🔩",  color: "#6b7280", group: "Badania" },
-  { id: "tachlegalizacja", label: "Legalizacja tachografu", icon: "⏱️", color: "#b91c1c", group: "Badania" },
-  { id: "prawo_jazdy",label: "Prawo jazdy",     icon: "🪪",  color: "#0ea5e9", group: "Kierowca" },
-  { id: "karta_kierowcy",label: "Karta kierowcy",icon: "💳", color: "#64748b", group: "Kierowca" },
-  { id: "umowa_leasing", label: "Umowa leasing",   icon: "📝",  color: "#0d9488", group: "Umowy" },
-  { id: "umowa_gps",     label: "Umowa GPS/monitoring", icon: "📡", color: "#7c3aed", group: "Umowy" },
-  { id: "umowa_serwis",  label: "Umowa serwisowa", icon: "🔧",  color: "#ea580c", group: "Umowy" },
-  { id: "umowa_inna",    label: "Inna umowa",      icon: "📄",  color: "#64748b", group: "Umowy" },
-  { id: "inne",      label: "Inne",             icon: "📋",  color: "#6b7280", group: "Inne" },
-];
-
-// ─── COVERAGE OPTIONS (zakres ubezpieczenia) ─────────────────────────────────
-const COVERAGE_OPTIONS = [
-  { id: "autoszyba",       label: "Autoszyba",         icon: "🪟" },
-  { id: "opony",           label: "Opony",             icon: "🔄" },
-  { id: "holowanie",       label: "Holowanie",         icon: "🚛" },
-  { id: "pojazd_zastepczy",label: "Pojazd zastępczy",  icon: "🚗" },
-  { id: "kradziez",        label: "Kradzież",          icon: "🔒" },
-  { id: "zywioly",         label: "Żywioły",           icon: "🌊" },
-  { id: "nnw_pasazerowie", label: "NNW pasażerów",     icon: "🧑‍🤝‍🧑" },
-  { id: "szyby_lampy",     label: "Szyby i lampy",     icon: "💡" },
-  { id: "wandalizm",       label: "Wandalizm",         icon: "🚨" },
-  { id: "stluczka_parkingowa", label: "Stłuczka parkingowa", icon: "🅿️" },
-];
-
-const INSURANCE_TYPES = ["oc","ocp","ac","gap","nnw","assistance","cargo"];
-const CONTRACT_TYPES  = ["umowa_leasing","umowa_gps","umowa_serwis","umowa_inna"];
 
 // TRIP SUMMARY — wydzielone do src/utils/tripStats.js + src/components/TripSummaryPanel.jsx
 // (2026-04-28 #5c krok 2). Były tutaj: parsePlannedDateTime, calcTripPunctuality,
@@ -1976,7 +1940,7 @@ function App({ user, role, appUsers = [], allowedTabs = null }) {
   // Od 25.11 dochodzą dwa rozgałęzienia TYLKO DLA ADMINA: faktura → propozycja kosztu (plik faktury się
   // nie zapisuje), dokument firmowy → propozycja wpisu w „Dok. firmowych”. U dyspozytora obie rzeczy
   // idą po staremu do dokumentów auta.
-  const rodzajeFirmowe = DOC_TYPES.map(t => ({ id: t.id, label: t.label, group: t.group }));
+  const rodzajeFirmowe = RODZAJE_FIRMOWE;
   const kategorieKosztow = (categories.length ? categories : SEED_CATEGORIES).map(c => ({ id: c.id, label: c.label }));
   const wgrajZRozpoznaniem = async (v, pliki, rodzaje) => {
     const wynik = [];
@@ -2127,6 +2091,66 @@ function App({ user, role, appUsers = [], allowedTabs = null }) {
       console.error("zapiszDokumentFirmowy", e);
       showToast(`⚠️ Nie zapisano dokumentu: ${e?.message || e}`);
       return false;
+    }
+  };
+  // ── Dok. firmowe — nowy panel (3.12.2026): wgrywarka z rozpoznaniem AI. Dane zostają w tablicy `fleetv2_docs`. ──
+  // Odczyt: plik idzie na chwilę do Storage (AI czyta po adresie), potem jest kasowany; do bazy nic nie trafia.
+  const odczytajDokumentFirmy = async (oryginal) => {
+    const plik = await przygotujPlikPojazdu(oryginal);
+    if (!/\.(pdf|jpe?g|png|webp)$/i.test(plik.name)) throw new Error("AI czyta PDF i zdjęcia (JPG, PNG, WEBP, HEIC)");
+    const r = storageRef(storage, `docs/${auth.currentUser?.uid || "anon"}/tmp_${uid()}.${(plik.name.split(".").pop() || "pdf").toLowerCase().replace(/[^a-z0-9]/g, "")}`);
+    await uploadBytes(r, plik, { contentType: plik.type || undefined });
+    try {
+      const odp = await zapytajODokument({ fileUrl: await getDownloadURL(r), fileType: plik.type, fileName: plik.name }, PROMPT_FIRMOWY, 900);
+      logAction("read", "docs", { action: "odczyt-ai-dokumentu-firmowego", plik: oryginal.name, rodzaj: odp?.rodzaj || "" });
+      return odp;
+    } finally { deleteObject(r).catch(e => console.warn("dok. firmowe: plik tymczasowy został w Storage", e)); }
+  };
+  // Nowy dokument po zatwierdzeniu w oknie; `oryginal` = plik albo null (wpis bez pliku).
+  const zapiszNowyDokumentFirmy = async (dane, oryginal) => {
+    try {
+      const id = uid();
+      let pola = { fileUrl: "", fileName: "", fileType: "", storagePath: "" };
+      if (oryginal) {
+        const plik = await przygotujPlikPojazdu(oryginal);
+        const ext = (plik.name.split(".").pop() || "pdf").toLowerCase().replace(/[^a-z0-9]/g, "");
+        const storagePath = `docs/${auth.currentUser?.uid || "anon"}/${id}.${ext}`;
+        const r = storageRef(storage, storagePath);
+        await uploadBytes(r, plik, { contentType: plik.type || undefined });
+        pola = { fileUrl: await getDownloadURL(r), fileName: plik.name, fileType: plik.type || "", storagePath };
+      }
+      await dbAddToArrayFieldVerified(SK.docs, { id, vehicleId: "", ...dane, ...pola, fileData: null, zrodlo: oryginal ? "skan" : "recznie", addedAt: new Date().toISOString(), addedBy: user?.email || "" });
+      logAction("add", "docs", { id, type: dane.type, label: dane.label, plik: !!oryginal });
+      showToast("✅ Dokument zapisany w „Dok. firmowych”");
+      return true;
+    } catch (e) {
+      console.error("zapiszNowyDokumentFirmy", e);
+      showToast(`⚠️ Dokument się NIE zapisał: ${e?.message || e}`);
+      return false;
+    }
+  };
+  const edytujDokumentFirmy = async (d, dane) => {
+    try {
+      await dbUpdateInArrayField(SK.docs, d.id, { ...dane, updatedAt: new Date().toISOString(), updatedBy: user?.email || "" });
+      logAction("update", "docs", { id: d.id, type: dane.type, label: dane.label });
+      showToast("✅ Zmiany zapisane");
+      return true;
+    } catch (e) {
+      console.error("edytujDokumentFirmy", e);
+      showToast(`⚠️ Zmiany się NIE zapisały: ${e?.message || e}`);
+      return false;
+    }
+  };
+  const usunDokumentFirmy = async (d) => {
+    if (!window.confirm(`Usunąć dokument „${d.label || "bez nazwy"}”${d.fileUrl ? " razem z plikiem" : ""}? Tego nie da się cofnąć.`)) return;
+    try {
+      await dbDeleteFromArrayField(SK.docs, d.id);
+      if (d.storagePath) deleteObject(storageRef(storage, d.storagePath)).catch(e => console.warn("dok. firmowe: plik został w Storage", e));
+      logAction("delete", "docs", { id: d.id, type: d.type, label: d.label });
+      showToast("Dokument usunięty");
+    } catch (e) {
+      console.error("usunDokumentFirmy", e);
+      showToast(`⚠️ Dokument NIE został usunięty: ${e?.message || e}`);
     }
   };
   // Zapis po zatwierdzeniu w oknie: opis dokumentu (z rodzajem) + zaznaczone pola karty auta.
@@ -4521,8 +4545,8 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
                     return r.terminPlatnosci < todayStr && !["paid","zapłacona"].includes(r.statusFV?.toLowerCase());
                   }).length;
 
-                  const docAlerts = docs.filter(d => d.validTo && d.validTo <= in30Str && d.validTo >= todayStr).length;
-                  const expiredDocs = docs.filter(d => d.validTo && d.validTo < todayStr).length;
+                  const docAlerts = docs.filter(d => !d.bezterminowo && d.expiryDate && d.expiryDate <= in30Str && d.expiryDate >= todayStr).length;
+                  const expiredDocs = docs.filter(d => !d.bezterminowo && d.expiryDate && d.expiryDate < todayStr).length;
 
                   // Sprawdź tachografy — ręczny start
                   const tachoAlerts = vehicles.map(v => {
@@ -4978,46 +5002,10 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
 
           {/* ══ DOKUMENTY ══════════════════════════════════════════════════ */}
           {tab === "docs" && canSeeTab("docs") && (
-            <DocsTab
-              docs={docs} vehicles={vehicles}
-              onAdd={async (d) => {
-                const docId = uid();
-                let docToSave = { ...d, id: docId };
-                // Upload file to Storage instead of saving base64 in Firestore
-                if (d.fileData && user?.uid) {
-                  try {
-                    const ext = d.fileName?.split(".").pop() || "pdf";
-                    const path = `docs/${user.uid}/${docId}.${ext}`;
-                    const sRef = storageRef(storage, path);
-                    // Convert base64 data URL to blob
-                    const resp = await fetch(d.fileData);
-                    const blob = await resp.blob();
-                    await uploadBytes(sRef, blob);
-                    const fileUrl = await getDownloadURL(sRef);
-                    docToSave = { ...docToSave, fileUrl, fileData: null };
-                  } catch(e) {
-                    console.error("Doc file upload error:", e);
-                    // Fallback: save without file rather than losing the doc
-                    docToSave = { ...docToSave, fileData: null };
-                  }
-                }
-                // Verified add: po write czyta fleet/data ponownie + retry × 2.
-                // Catch failed writes których SDK nie zgłosił (QUIC drops, transient 400).
-                await dbAddToArrayFieldVerified(SK.docs, docToSave).catch(e => {
-                  console.error("[docs] add+verify FAILED", e);
-                  // Głośny alert — toast user przeoczył 10x. Doc NIE został zapisany.
-                  alert(`❌ BŁĄD ZAPISU DOKUMENTU\n\nDokument NIE został zapisany w bazie (po 3 próbach z weryfikacją).\n\nPowód: ${e.message || e}\n\nSprawdź połączenie z internetem i spróbuj ponownie.\nJeśli problem się powtarza — zrób screenshot tego komunikatu.`);
-                });
-              }}
-              onDelete={(id) => dbDeleteFromArrayField(SK.docs, id).catch(e => {
-                console.error("[docs] delete FAILED", e);
-                alert(`❌ BŁĄD USUWANIA DOKUMENTU\n\nDokument NIE został usunięty.\n\nPowód: ${e.message || e}\n\nSpróbuj ponownie. Jeśli komunikat o "BLOCKED" — to ochrona przed bug, zgłoś.`);
-              })}
-              onEdit={(id, data) => dbUpdateInArrayField(SK.docs, id, data).catch(e => {
-                console.error("[docs] edit FAILED", e);
-                alert(`❌ BŁĄD EDYCJI DOKUMENTU\n\nZmiany NIE zostały zapisane.\n\nPowód: ${e.message || e}\n\nSpróbuj ponownie.`);
-              })}
-            />
+            <Suspense fallback={<div className="bg-white rounded-2xl border border-gray-100 p-8 text-center text-sm text-gray-500">Ładowanie dokumentów…</div>}>
+              <DokFirmowePanel docs={docs} vehicles={vehicles} canEdit={canEdit} safeHref={safeHref}
+                onOdczytaj={odczytajDokumentFirmy} onZapiszNowy={zapiszNowyDokumentFirmy} onEdytuj={edytujDokumentFirmy} onUsun={usunDokumentFirmy} />
+            </Suspense>
           )}
 
           {/* ══ GPS / MONITORING ════════════════════════════════════════════ */}
@@ -12020,953 +12008,6 @@ Extract ALL fields exactly as they appear. Return ONLY clean JSON, no text befor
     </div>
   );
 }
-
-
-// ═══════════════════════════════════════════════════════════════════════════════
-// DOCS TAB
-// ═══════════════════════════════════════════════════════════════════════════════
-function daysUntil(dateStr) {
-  if (!dateStr) return null;
-  return Math.ceil((new Date(dateStr) - new Date()) / 86400000);
-}
-
-function DocStatusBadge({ expiryDate }) {
-  const d = daysUntil(expiryDate);
-  if (d === null) return null;
-  if (d < 0)   return <span className="px-2 py-0.5 rounded-full text-xs font-bold" style={{ background:"#fef2f2",color: "#b91c1c" }}>⚠ Wygasło</span>;
-  if (d <= 30) return <span className="px-2 py-0.5 rounded-full text-xs font-bold" style={{ background:"#fef2f2",color: "#b91c1c" }}>🔴 {d} dni</span>;
-  if (d <= 60) return <span className="px-2 py-0.5 rounded-full text-xs font-bold" style={{ background:"#fffbeb",color: "#d97706" }}>🟡 {d} dni</span>;
-  return <span className="px-2 py-0.5 rounded-full text-xs font-medium" style={{ background:"#f0fdf4",color: "#15803d" }}>🟢 {d} dni</span>;
-}
-
-function FilePreviewModal({ file, onClose }) {
-  if (!file) return null;
-  const isPdf = file.fileType === "application/pdf";
-  const src = file.fileUrl || file.fileData; // prefer Storage URL, fallback to legacy base64
-  if (!src) return null;
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      style={{ background:"rgba(0,0,0,0.7)", backdropFilter:"blur(6px)" }}>
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-screen flex flex-col overflow-hidden">
-        <div className="flex items-center justify-between px-5 py-3 border-b border-gray-100">
-          <span className="text-sm font-bold text-gray-900 truncate">{file.fileName}</span>
-          <button onClick={onClose} className="w-7 h-7 rounded-lg bg-gray-100 flex items-center justify-center text-gray-500 text-xs ml-3 flex-shrink-0">✕</button>
-        </div>
-        <div className="flex-1 overflow-auto p-4 flex items-center justify-center" style={{ minHeight:400 }}>
-          {isPdf
-            ? <iframe src={src} className="w-full rounded-lg" style={{ height:520, border:"none" }} title={file.fileName} />
-            : <img src={src} alt={file.fileName} className="max-w-full max-h-96 rounded-xl object-contain shadow" />
-          }
-        </div>
-        <div className="px-5 py-3 border-t border-gray-100 flex justify-end">
-          <a href={src} download={file.fileName} target="_blank" rel="noopener noreferrer"
-            className="px-4 py-2 rounded-xl text-xs font-semibold text-white"
-            style={{ background:"#111827" }}>
-            ⬇ Pobierz
-          </a>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function DocsTab({ docs, vehicles, onAdd, onDelete, onEdit }) {
-  const [showAdd, setShowAdd]       = useState(false);
-  const [editDoc, setEditDoc]           = useState(null);
-  const [preview, setPreview]           = useState(null);
-  const [filterV, setFilterV]           = useState("all");
-  const [filterG, setFilterG]           = useState("all");
-  const [showReminders, setShowReminders] = useState(false);
-  const [showBulkUpload, setShowBulkUpload] = useState(false);
-
-  const filtered = docs.filter(d => {
-    if (filterV !== "all" && d.vehicleId !== filterV) return false;
-    const dt = DOC_TYPES.find(t => t.id === d.type);
-    if (filterG !== "all" && dt?.group !== filterG) return false;
-    return true;
-  }).sort((a,b) => {
-    const da = daysUntil(a.expiryDate) ?? 9999;
-    const db = daysUntil(b.expiryDate) ?? 9999;
-    return da - db;
-  });
-
-  const expiredCount = docs.filter(d => (daysUntil(d.expiryDate) ?? 1) < 0).length;
-  const soon30       = docs.filter(d => { const x=daysUntil(d.expiryDate); return x!==null&&x>=0&&x<=30; }).length;
-  const soon60       = docs.filter(d => { const x=daysUntil(d.expiryDate); return x!==null&&x>30&&x<=60; }).length;
-  const groups       = [...new Set(DOC_TYPES.map(t => t.group))];
-
-  // reminders: all docs with expiryDate, sorted
-  const reminders = docs
-    .filter(d => d.expiryDate)
-    .map(d => ({
-      ...d,
-      days: daysUntil(d.expiryDate),
-      vehicle: vehicles.find(v => v.id === d.vehicleId),
-      dt: DOC_TYPES.find(t => t.id === d.type) || DOC_TYPES.at(-1),
-    }))
-    .sort((a,b) => a.days - b.days);
-
-  const DocRow = ({ doc }) => {
-    const dt = DOC_TYPES.find(t => t.id === doc.type) || DOC_TYPES.at(-1);
-    const d  = daysUntil(doc.expiryDate);
-    const isExpired = d !== null && d < 0;
-    const isUrgent  = d !== null && d >= 0 && d <= 30;
-    const hasFile   = !!(doc.fileUrl || doc.fileData);
-    return (
-      <div className="bg-white rounded-xl border flex gap-3 px-4 py-3 transition-all hover:shadow-sm"
-        style={{ borderColor: isExpired?"#fecaca": isUrgent?"#fde68a":"#e5e7eb" }}>
-        {/* icon */}
-        <div className="w-9 h-9 rounded-xl flex items-center justify-center text-base flex-shrink-0 mt-0.5"
-          style={{ background: dt.color+"18" }}>{dt.icon}</div>
-        {/* content */}
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-sm font-semibold text-gray-900">{dt.label}</span>
-            {doc.label && <span className="text-xs text-gray-500">· {doc.label}</span>}
-            <DocStatusBadge expiryDate={doc.expiryDate} />
-            {hasFile && (
-              <button onClick={() => setPreview(doc)}
-                className="px-2 py-0.5 rounded-full text-xs font-medium flex items-center gap-1 hover:opacity-80 transition-all"
-                style={{ background:"#eff6ff", color: "#3b82f6" }}>
-                {doc.fileType==="application/pdf" ? "📄" : "🖼️"} {doc.fileName || "Plik"}
-              </button>
-            )}
-          </div>
-          <div className="flex flex-wrap gap-x-3 gap-y-0.5 mt-0.5">
-            {doc.issueDate && <span className="text-xs text-gray-500">Zawarcie: {fmtDate(doc.issueDate)}</span>}
-            {doc.coverageStart
-              ? <span className="text-xs font-medium text-gray-600">Ważna: {fmtDate(doc.coverageStart)} – {doc.expiryDate ? fmtDate(doc.expiryDate) : "?"}{d!==null && (d>=0 ? ` (${d} dni do wygaśnięcia)` : " (wygasła)")}</span>
-              : doc.expiryDate && <span className="text-xs font-medium text-gray-600">Ważny do: {fmtDate(doc.expiryDate)}{d!==null && (d>=0 ? ` (${d} dni)` : " (wygasła)")}</span>}
-            {doc.insurer     && <span className="text-xs text-gray-500">🏢 {doc.insurer}</span>}
-            {doc.policyNumber&& <span className="text-xs text-gray-500" style={{fontFamily:"'DM Mono',monospace"}}>#{doc.policyNumber}</span>}
-            {doc.cost        && <span className="text-xs text-gray-500">💰 {Number(doc.cost).toLocaleString("pl-PL")} zł</span>}
-          </div>
-          {/* Coverage tags */}
-          {((doc.coverage && doc.coverage.length > 0) || (doc.customCoverage && doc.customCoverage.length > 0)) && (
-            <div className="flex flex-wrap gap-1 mt-1">
-              {(doc.coverage||[]).map(covId => {
-                const cov = COVERAGE_OPTIONS.find(c => c.id === covId);
-                return cov ? (
-                  <span key={covId} className="px-1.5 py-0.5 rounded text-xs font-medium"
-                    style={{ background:"#dbeafe", color: "#1e40af", fontSize:"10px" }}>
-                    {cov.icon} {cov.label}
-                  </span>
-                ) : null;
-              })}
-              {(doc.customCoverage||[]).map(tag => (
-                <span key={tag} className="px-1.5 py-0.5 rounded text-xs font-medium"
-                  style={{ background:"#f0fdf4", color: "#166534", fontSize:"10px" }}>
-                  🏷️ {tag}
-                </span>
-              ))}
-            </div>
-          )}
-          {/* Contract info */}
-          {(doc.kontrahent || doc.kwotaMiesieczna || doc.nrUmowy) && (
-            <div className="flex flex-wrap gap-x-3 gap-y-0.5 mt-0.5">
-              {doc.kontrahent && <span className="text-xs text-gray-500">🤝 {doc.kontrahent}</span>}
-              {doc.nrUmowy && <span className="text-xs text-gray-500" style={{fontFamily:"'DM Mono',monospace"}}>📝 {doc.nrUmowy}</span>}
-              {doc.kwotaMiesieczna && <span className="text-xs text-gray-500 font-medium">💳 {Number(doc.kwotaMiesieczna).toLocaleString("pl-PL")} zł/mies.</span>}
-              {doc.minOkres && <span className="text-xs text-gray-500">⏳ min. {doc.minOkres} mies.</span>}
-              {doc.okresWypowiedzenia && <span className="text-xs text-gray-500">📅 wypow. {doc.okresWypowiedzenia} mies.</span>}
-            </div>
-          )}
-          {doc.warunki && <div className="text-xs text-gray-500 mt-0.5 truncate">📋 {doc.warunki}</div>}
-          {doc.notes && <div className="text-xs text-gray-500 mt-0.5 truncate italic">{doc.notes}</div>}
-          {/* reminders */}
-          {doc.reminders?.length > 0 && (
-            <div className="flex flex-wrap gap-1 mt-1.5">
-              {doc.reminders.map((r,i) => (
-                <span key={i} className="px-2 py-0.5 rounded-full text-xs font-medium flex items-center gap-1"
-                  style={{ background:"#f5f3ff", color: "#7c3aed" }}>
-                  🔔 {r.daysBefore} dni przed
-                  {r.note && <span className="text-purple-300 font-normal">· {r.note}</span>}
-                </span>
-              ))}
-            </div>
-          )}
-        </div>
-        {/* actions */}
-        <div className="flex flex-col gap-1 flex-shrink-0">
-          <button onClick={() => setEditDoc(doc)}
-            className="w-7 h-7 rounded-lg flex items-center justify-center text-gray-500 hover:text-gray-700 hover:bg-gray-100 transition-all text-xs">✏️</button>
-          <button onClick={() => onDelete(doc.id)}
-            className="w-7 h-7 rounded-lg flex items-center justify-center text-gray-300 hover:text-red-400 hover:bg-red-50 transition-all text-xs">✕</button>
-        </div>
-      </div>
-    );
-  };
-
-  return (
-    <div>
-      {/* HEADER */}
-      <div className="flex items-center justify-between mb-5 flex-wrap gap-3">
-        <div>
-          <h2 className="text-xl font-bold text-gray-900">Dokumenty firmowe</h2>
-          <p className="text-sm text-gray-500 mt-0.5">{docs.length} dokumentów · {docs.filter(d=>d.fileUrl||d.fileData).length} z plikiem</p>
-          <p className="text-xs text-gray-500 mt-1" style={{ maxWidth: 560 }}>Umowy, OC przewoźnika, licencje i inne dokumenty firmy. „Wgraj z AI” samo rozpozna rodzaj i daty. Dokumenty konkretnego auta (dowód, polisy, UDT) wgrywaj w Pojazdach, w karcie auta.</p>
-        </div>
-        <div className="flex gap-2 flex-wrap">
-          <button onClick={() => setShowBulkUpload(true)}
-            className="px-3 py-2 rounded-xl text-sm font-semibold border transition-all hover:bg-gray-50 flex items-center gap-1.5"
-            style={{ borderColor:"#e5e7eb", color: "#374151" }}>
-            🤖 Wgraj z AI
-          </button>
-          <button onClick={() => setShowReminders(true)}
-            className="relative px-3 py-2 rounded-xl text-sm font-semibold border transition-all hover:bg-gray-50"
-            style={{ borderColor:"#e5e7eb", color: "#374151" }}>
-            🔔 Przypomnienia
-            {(expiredCount+soon30) > 0 && (
-              <span className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full text-white text-xs flex items-center justify-center font-bold"
-                style={{ background:"#dc2626", fontSize:10 }}>{expiredCount+soon30}</span>
-            )}
-          </button>
-          <button onClick={() => setShowAdd(true)}
-            className="px-4 py-2 rounded-xl text-sm font-bold text-white hover:opacity-90 transition-all"
-            style={{ background:"#111827" }}>
-            + Dodaj dokument
-          </button>
-        </div>
-      </div>
-
-      {/* ALERT STRIP */}
-      {(expiredCount>0||soon30>0||soon60>0) && (
-        <div className="flex flex-wrap gap-2 mb-5">
-          {expiredCount>0 && <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium" style={{background:"#fef2f2",border:"1px solid #fecaca",color: "#b91c1c"}}>⚠️ <strong>{expiredCount}</strong> {expiredCount===1?"dokument wygasł":"dokumenty wygasły"}</div>}
-          {soon30>0      && <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium" style={{background:"#fef9c3",border:"1px solid #fde047",color: "#854d0e"}}>🔴 <strong>{soon30}</strong> wygasa w ciągu 30 dni</div>}
-          {soon60>0      && <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium" style={{background:"#fffbeb",border:"1px solid #fde68a",color: "#92400e"}}>🟡 <strong>{soon60}</strong> wygasa w ciągu 60 dni</div>}
-        </div>
-      )}
-
-      {/* FILTERS */}
-      <div className="flex flex-wrap gap-2 mb-5">
-        <select value={filterV} onChange={e=>setFilterV(e.target.value)}
-          className="px-3 py-1.5 rounded-lg text-xs border border-gray-200 outline-none bg-white text-gray-700">
-          <option value="all">Wszystkie pojazdy</option>
-          {vehicles.map(v=><option key={v.id} value={v.id}>{v.plate}{v.plate2?` / ${v.plate2}`:""}</option>)}
-        </select>
-        <select value={filterG} onChange={e=>setFilterG(e.target.value)}
-          className="px-3 py-1.5 rounded-lg text-xs border border-gray-200 outline-none bg-white text-gray-700">
-          <option value="all">Wszystkie typy</option>
-          {groups.map(g=><option key={g} value={g}>{g}</option>)}
-        </select>
-      </div>
-
-      {/* dokumenty firmy (bez pojazdu) — na górze, to jest główna zawartość tej zakładki */}
-      {(() => {
-        const orphans = filtered.filter(d => !vehicles.find(v => v.id === d.vehicleId));
-        if (!orphans.length) return null;
-        return (
-          <div className="mb-6">
-            <div className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-2.5">Firma</div>
-            <div className="space-y-2">{orphans.map(doc => <DocRow key={doc.id} doc={doc} />)}</div>
-          </div>
-        );
-      })()}
-
-      {/* wpisy przypięte do auta — pozostałość sprzed panelu Pojazdy; nowe dokumenty aut idą do karty auta */}
-      {vehicles.map(v => {
-        const vDocs = filtered.filter(d => d.vehicleId === v.id);
-        if (!vDocs.length) return null;
-        return (
-          <div key={v.id} className="mb-6">
-            <div className="flex items-center gap-2 mb-2.5">
-              <span className="text-xs font-bold text-gray-500 uppercase tracking-wider" style={{fontFamily:"'DM Mono',monospace"}}>
-                {v.plate}{v.plate2?` / ${v.plate2}`:""}
-              </span>
-              <span className="text-xs text-gray-500">· {v.brand} {v.year}{activeDriverName(v) ? ` · ${activeDriverName(v)}` : ""}</span>
-              <span className="text-xs text-gray-300">({vDocs.length})</span>
-            </div>
-            <div className="space-y-2">
-              {vDocs.map(doc => <DocRow key={doc.id} doc={doc} />)}
-            </div>
-          </div>
-        );
-      })}
-
-      {docs.length === 0 && (
-        <div className="text-center py-20 text-gray-500">
-          <div className="text-5xl mb-4">🛡️</div>
-          <div className="font-semibold text-gray-500 mb-1">Brak dokumentów</div>
-          <div className="text-sm">Kliknij „Dodaj dokument" — możesz też wgrać plik PDF lub zdjęcie</div>
-        </div>
-      )}
-
-      {/* REMINDERS PANEL */}
-      {showReminders && (
-        <div className="fixed inset-0 z-40 flex items-end sm:items-center justify-center p-0 sm:p-4"
-          style={{ background:"rgba(0,0,0,0.35)", backdropFilter:"blur(4px)" }}>
-          <div className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl max-h-screen overflow-y-auto"
-            style={{ fontFamily:"'DM Sans',sans-serif" }}>
-            <div className="flex justify-between items-center px-6 pt-5 pb-4 border-b border-gray-100 sticky top-0 bg-white">
-              <h3 className="text-base font-bold text-gray-900">🔔 Przypomnienia</h3>
-              <button onClick={() => setShowReminders(false)} className="w-7 h-7 rounded-lg bg-gray-100 flex items-center justify-center text-gray-500 text-xs">✕</button>
-            </div>
-            <div className="px-6 py-4 space-y-3">
-              {reminders.length === 0 && <p className="text-sm text-gray-500 text-center py-8">Brak dokumentów z datą ważności</p>}
-              {reminders.map(r => (
-                <div key={r.id} className="flex items-center gap-3 p-3 rounded-xl"
-                  style={{ background: r.days<0?"#fef2f2": r.days<=30?"#fef9c3": r.days<=60?"#fffbeb":"#f9fafb",
-                           border: `1px solid ${r.days<0?"#fecaca":r.days<=30?"#fde047":r.days<=60?"#fde68a":"#e5e7eb"}` }}>
-                  <span className="text-xl">{r.dt.icon}</span>
-                  <div className="flex-1 min-w-0">
-                    <div className="text-sm font-semibold text-gray-900 truncate">{r.dt.label}{r.label?` · ${r.label}`:""}</div>
-                    <div className="text-xs text-gray-500">{r.vehicle?.plate||"—"} · ważny do {fmtDate(r.expiryDate)}</div>
-                    {r.reminders?.map((rem,i) => (
-                      <div key={i} className="text-xs mt-0.5" style={{color: "#7c3aed"}}>🔔 {rem.daysBefore} dni przed{rem.note?` · ${rem.note}`:""}</div>
-                    ))}
-                  </div>
-                  <DocStatusBadge expiryDate={r.expiryDate} />
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* BULK UPLOAD */}
-      {showBulkUpload && (
-        <BulkUploadModal
-          vehicles={vehicles}
-          onSave={(docs) => { docs.forEach(d => onAdd(d)); setShowBulkUpload(false); }}
-          onClose={() => setShowBulkUpload(false)}
-        />
-      )}
-
-      {/* ADD / EDIT MODAL */}
-      {(showAdd || editDoc) && (
-        <AddDocModal
-          vehicles={vehicles} doc={editDoc}
-          onSave={(data) => {
-            if (editDoc) { onEdit(editDoc.id, data); setEditDoc(null); }
-            else { onAdd(data); setShowAdd(false); }
-          }}
-          onClose={() => { setShowAdd(false); setEditDoc(null); }}
-        />
-      )}
-
-      {/* FILE PREVIEW */}
-      {preview && <FilePreviewModal file={preview} onClose={() => setPreview(null)} />}
-    </div>
-  );
-}
-
-// ═══════════════════════════════════════════════════════════════════════════════
-// BULK UPLOAD MODAL — multi-file + AI extraction
-// ═══════════════════════════════════════════════════════════════════════════════
-function BulkUploadModal({ vehicles, onSave, onClose }) {
-  const [queue, setQueue]   = useState([]); // [{id, fileName, fileType, fileData, status, extracted, edited}]
-  const [saving, setSaving] = useState(false);
-  const dropRef  = useRef();
-  const fileRef  = useRef();
-
-  const addFiles = async (files) => {
-    const allowed = ["application/pdf","image/jpeg","image/png","image/jpg","image/webp"];
-    const uploaderUid = auth.currentUser?.uid || "anon";
-    for (const file of files) {
-      if (!allowed.includes(file.type)) continue;
-      if (file.size > 8 * 1024 * 1024) continue;
-      const id = uid();
-      // Upload do Storage OD RAZU — AI dostaje URL zamiast base64 (omija limit body Vercela 413
-      // na dużych PDF). Pliki niezapisane sprzątane: removeItem / handleSaveAll / handleClose.
-      let fileUrl = null, storagePath = null;
-      try {
-        const ext = file.name?.split(".").pop() || "pdf";
-        storagePath = `docs/${uploaderUid}/${id}.${ext}`;
-        const sRef = storageRef(storage, storagePath);
-        await uploadBytes(sRef, file);
-        fileUrl = await getDownloadURL(sRef);
-      } catch (err) {
-        console.error("Bulk: upload do Storage nie powiódł się:", err);
-      }
-      const item = { id, fileName: file.name, fileType: file.type, fileUrl, storagePath, status: fileUrl ? "pending" : "error", extracted: null, edited: null };
-      setQueue(q => [...q, item]);
-      if (fileUrl) extractWithAI(item);
-    }
-  };
-
-  const extractWithAI = async (item) => {
-    setQueue(q => q.map(x => x.id===item.id ? {...x, status:"analyzing"} : x));
-    try {
-      const isPdf = item.fileType === "application/pdf";
-
-      const systemPrompt = `Jestes asystentem do rozpoznawania dokumentow transportowych, ubezpieczeniowych i umow.
-Analizujesz obrazy/PDF i zwracasz JSON z polami dokumentu.
-Zawsze odpowiadaj TYLKO czystym JSON bez zadnego tekstu przed ani po.
-Typy dokumentow (pole "type"): oc, ocp (OC przewoznika drogowego / OCP — polisa firmy, NIE OC konkretnego pojazdu), ac, gap, nnw, assistance, cargo, licencja, zezwolenie, przeglad, tachlegalizacja, prawo_jazdy, karta_kierowcy, umowa_leasing, umowa_gps, umowa_serwis, umowa_inna, inne
-Format daty: YYYY-MM-DD
-Dla ubezpieczen (oc,ocp,ac,gap,nnw,assistance,cargo) - wyodrebnij OKRES OCHRONY: coverageStart (wazna OD / poczatek ochrony) oraz expiryDate (wazna DO / koniec ochrony). To NIE jest data wystawienia (issueDate). Wyodrebnij tez zakres pokrycia (coverage).
-Dla umow (umowa_*) - wyodrebnij dane kontrahenta, nr umowy, kwoty, okresy.
-Szukaj numerow rejestracyjnych pojazdow w dokumencie.`;
-
-      const userPrompt = `Przeanalizuj ten dokument i zwroc JSON z nastepujacymi polami (jesli nieznane, uzyj null):
-{
-  "type": "typ dokumentu z listy",
-  "label": "krotki opis np. OC Warta 2025 lub Umowa GPS widziszwszystko",
-  "issueDate": "data wystawienia / zawarcia umowy YYYY-MM-DD lub null",
-  "coverageStart": "poczatek ochrony / wazna OD (ubezpieczenia i umowy) YYYY-MM-DD lub null - UWAGA: to NIE jest data wystawienia",
-  "expiryDate": "data waznosci / wazna DO / konca umowy YYYY-MM-DD lub null",
-  "insurer": "nazwa ubezpieczyciela / organu / kontrahenta lub null",
-  "policyNumber": "numer polisy / dokumentu / umowy lub null",
-  "cost": "kwota jednorazowa w PLN jako liczba lub null",
-  "notes": "krotka notatka lub null",
-  "confidence": "high/medium/low",
-  "vehiclePlate": "numer rejestracyjny pojazdu znaleziony w dokumencie lub null",
-  "coverage": ["tablica zakresow ubezpieczenia z listy: autoszyba, opony, holowanie, pojazd_zastepczy, kradziez, zywioly, nnw_pasazerowie, szyby_lampy, wandalizm, stluczka_parkingowa - tylko jesli to polisa"],
-  "kontrahent": "nazwa firmy kontrahenta lub null (dla umow)",
-  "nrUmowy": "numer umowy lub null",
-  "kwotaMiesieczna": "kwota miesieczna netto PLN jako liczba lub null",
-  "minOkres": "minimalny okres umowy w miesiacach jako liczba lub null",
-  "okresWypowiedzenia": "okres wypowiedzenia w miesiacach jako liczba lub null",
-  "warunki": "krotki opis warunkow/uslug lub null"
-}`;
-
-      // URL ze Storage zamiast base64 (limit body Vercela 413 na dużych PDF).
-      const contentParts = [
-        { type: isPdf ? "document" : "image", source: { type: "url", url: item.fileUrl } },
-        { type: "text", text: userPrompt }
-      ];
-
-      const res = await callClaude({
-        model: "claude-sonnet-4-6",
-        max_tokens: 1000,
-        system: systemPrompt,
-        messages: [{ role: "user", content: contentParts }],
-      });
-      if (!res.ok) { const e = await res.text(); throw new Error(`API ${res.status}: ${e.slice(0,200)}`); }
-      const data = await res.json();
-      if (data.error) throw new Error(data.error.message || "API error");
-      const text = data.content?.map(c => c.text||"").join("").trim();
-      if (!text) throw new Error("Pusta odpowiedź AI");
-      const clean = text.replace(/```json|```/g,"").trim();
-      let parsed;
-      try { parsed = JSON.parse(clean); } catch(e) { throw new Error("JSON parse error: " + clean.slice(0,100)); }
-
-      // Auto-match vehicle by plate number
-      // Domyślnie dokument FIRMY (bez pojazdu) — wcześniej nierozpoznany plik lądował przy pierwszym aucie z listy.
-      let matchedVehicleId = "";
-      if (parsed.vehiclePlate) {
-        const plate = parsed.vehiclePlate.replace(/[\s-]/g, "").toUpperCase();
-        const found = vehicles.find(v => {
-          const p1 = (v.plate||"").replace(/[\s-]/g, "").toUpperCase();
-          const p2 = (v.plate2||"").replace(/[\s-]/g, "").toUpperCase();
-          return p1 === plate || p2 === plate;
-        });
-        if (found) matchedVehicleId = found.id;
-      }
-
-      const extracted = {
-        vehicleId:    matchedVehicleId,
-        type:         parsed.type         || "inne",
-        label:        parsed.label        || "",
-        issueDate:    parsed.issueDate     || "",
-        coverageStart: parsed.coverageStart || "",
-        expiryDate:   parsed.expiryDate    || "",
-        insurer:      parsed.insurer       || "",
-        policyNumber: parsed.policyNumber  || "",
-        cost:         parsed.cost ? String(parsed.cost) : "",
-        notes:        parsed.notes         || "",
-        confidence:   parsed.confidence    || "low",
-        reminders:    [],
-        fileUrl:      item.fileUrl,
-        fileData:     null,
-        fileName:     item.fileName,
-        fileType:     item.fileType,
-        // Insurance coverage
-        coverage:       Array.isArray(parsed.coverage) ? parsed.coverage.filter(c => typeof c === "string") : [],
-        customCoverage: [],
-        // Contract fields
-        kontrahent:         parsed.kontrahent         || "",
-        nrUmowy:            parsed.nrUmowy            || "",
-        kwotaMiesieczna:    parsed.kwotaMiesieczna ? String(parsed.kwotaMiesieczna) : "",
-        minOkres:           parsed.minOkres ? String(parsed.minOkres) : "",
-        okresWypowiedzenia: parsed.okresWypowiedzenia ? String(parsed.okresWypowiedzenia) : "",
-        warunki:            parsed.warunki            || "",
-        vehiclePlate:       parsed.vehiclePlate       || "",
-      };
-      setQueue(q => q.map(x => x.id===item.id ? {...x, status:"done", extracted, edited:{...extracted}} : x));
-    } catch(e) {
-      setQueue(q => q.map(x => x.id===item.id ? {...x, status:"error"} : x));
-    }
-  };
-
-  const updateEdited = (id, field, val) => {
-    setQueue(q => q.map(x => x.id===id ? {...x, edited:{...x.edited,[field]:val}} : x));
-  };
-
-  const removeItem = (id) => {
-    const item = queue.find(x => x.id === id);
-    if (item?.storagePath) deleteObject(storageRef(storage, item.storagePath)).catch(() => {});
-    setQueue(q => q.filter(x => x.id !== id));
-  };
-
-  const handleDrop = (e) => {
-    e.preventDefault();
-    addFiles(e.dataTransfer.files);
-  };
-
-  const readyItems = queue.filter(x => x.status==="done" && x.edited);
-  const allDone    = queue.length > 0 && queue.every(x => x.status==="done" || x.status==="error");
-
-  const handleSaveAll = () => {
-    setSaving(true);
-    // posprzątaj pliki pozycji których NIE zapisujemy (błędne/niegotowe) — bez sierot w Storage
-    queue.filter(x => !(x.status === "done" && x.edited) && x.storagePath)
-      .forEach(x => deleteObject(storageRef(storage, x.storagePath)).catch(() => {}));
-    onSave(readyItems.map(x => ({ ...x.edited, id: x.id })));
-  };
-
-  const handleClose = () => {
-    // anulowanie / zamknięcie — usuń wszystkie wgrane, jeszcze niezapisane pliki
-    queue.filter(x => x.storagePath).forEach(x => deleteObject(storageRef(storage, x.storagePath)).catch(() => {}));
-    onClose();
-  };
-
-  return (
-    <div className="fixed inset-0 z-40 flex items-end sm:items-center justify-center p-0 sm:p-4"
-      style={{ background:"rgba(0,0,0,0.45)", backdropFilter:"blur(5px)" }}>
-      <div className="w-full sm:max-w-2xl bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl flex flex-col"
-        style={{ fontFamily:"'DM Sans',sans-serif", maxHeight:"92vh" }}>
-
-        {/* HEADER */}
-        <div className="flex justify-between items-center px-6 pt-5 pb-4 border-b border-gray-100">
-          <div>
-            <h3 className="text-base font-bold text-gray-900">🤖 Wgraj dokumenty z AI</h3>
-            <p className="text-xs text-gray-500 mt-0.5">AI automatycznie odczyta dane — Ty potwierdzasz przed zapisem</p>
-          </div>
-          <button onClick={handleClose} className="w-7 h-7 rounded-lg bg-gray-100 flex items-center justify-center text-gray-500 text-xs">✕</button>
-        </div>
-
-        <div className="flex-1 overflow-y-auto px-6 py-5 space-y-4">
-          {/* DROP ZONE */}
-          <div ref={dropRef}
-            onDrop={handleDrop}
-            onDragOver={e => e.preventDefault()}
-            onClick={() => fileRef.current?.click()}
-            className="w-full py-10 rounded-2xl border-2 border-dashed flex flex-col items-center gap-2 cursor-pointer transition-all hover:bg-gray-50"
-            style={{ borderColor:"#d1d5db" }}>
-            <input ref={fileRef} type="file" accept=".pdf,image/*" multiple onChange={e => addFiles(e.target.files)} className="hidden" />
-            <span className="text-4xl">📂</span>
-            <span className="text-sm font-semibold text-gray-600">Przeciągnij pliki tutaj lub kliknij</span>
-            <span className="text-xs text-gray-500">PDF, JPG, PNG · maks. 8 MB / plik · wiele plików naraz</span>
-          </div>
-
-          {/* QUEUE */}
-          {queue.map(item => {
-            return (
-              <div key={item.id} className="bg-white rounded-2xl border border-gray-100 overflow-hidden shadow-sm">
-                {/* file header */}
-                <div className="flex items-center gap-3 px-4 py-3 border-b border-gray-50"
-                  style={{ background: item.status==="error" ? "#fef2f2" : item.status==="analyzing" ? "#f5f3ff" : "#f9fafb" }}>
-                  <span className="text-xl">{item.fileType==="application/pdf" ? "📄" : "🖼️"}</span>
-                  <div className="flex-1 min-w-0">
-                    <div className="text-sm font-semibold text-gray-800 truncate">{item.fileName}</div>
-                    <div className="text-xs mt-0.5">
-                      {item.status==="pending"   && <span className="text-gray-500">Oczekuje…</span>}
-                      {item.status==="analyzing" && <span style={{color: "#7c3aed"}}>🤖 AI analizuje…</span>}
-                      {item.status==="done"      && <span style={{color: "#15803d"}}>✓ Odczytano · pewność: <strong>{item.extracted?.confidence}</strong></span>}
-                      {item.status==="error"     && <span style={{color: "#b91c1c"}}>⚠ Błąd — wypełnij ręcznie</span>}
-                    </div>
-                  </div>
-                  <button onClick={() => removeItem(item.id)} className="w-6 h-6 rounded-lg flex items-center justify-center text-gray-300 hover:text-red-400 text-xs">✕</button>
-                </div>
-
-                {/* editable fields */}
-                {(item.status==="done" || item.status==="error") && item.edited && (
-                  <div className="px-4 py-4 grid grid-cols-2 gap-3">
-                    {/* pojazd */}
-                    <div className="col-span-2">
-                      <MF label="Pojazd">
-                        <MSelect value={item.edited.vehicleId} onChange={v => updateEdited(item.id,"vehicleId",v)}>
-                          <option value="">Firma (bez pojazdu)</option>
-                          {vehicles.map(v => <option key={v.id} value={v.id}>{v.plate}{v.plate2?` / ${v.plate2}`:""} · {v.brand}</option>)}
-                        </MSelect>
-                      </MF>
-                    </div>
-                    {/* typ */}
-                    <div className="col-span-2">
-                      <MF label="Typ dokumentu">
-                        <div className="flex flex-wrap gap-1.5">
-                          {DOC_TYPES.map(t => (
-                            <button key={t.id} onClick={() => updateEdited(item.id,"type",t.id)}
-                              className="px-2.5 py-1 rounded-lg text-xs font-medium transition-all"
-                              style={{
-                                background: item.edited.type===t.id ? t.color+"20" : "#f3f4f6",
-                                border: `1.5px solid ${item.edited.type===t.id ? t.color : "#e5e7eb"}`,
-                                color: item.edited.type===t.id ? t.color : "#6b7280",
-                              }}>{t.icon} {t.label}</button>
-                          ))}
-                        </div>
-                      </MF>
-                    </div>
-                    <MF label="Opis"><MInput value={item.edited.label} onChange={v=>updateEdited(item.id,"label",v)} placeholder="np. OC Warta 2025" /></MF>
-                    <MF label="Ubezpieczyciel"><MInput value={item.edited.insurer} onChange={v=>updateEdited(item.id,"insurer",v)} placeholder="np. PZU" /></MF>
-                    <MF label="Data zawarcia"><MInput type="date" value={item.edited.issueDate} onChange={v=>updateEdited(item.id,"issueDate",v)} /></MF>
-                    <MF label="Ważny od"><MInput type="date" value={item.edited.coverageStart} onChange={v=>updateEdited(item.id,"coverageStart",v)} /></MF>
-                    <MF label="Ważny do"><MInput type="date" value={item.edited.expiryDate} onChange={v=>updateEdited(item.id,"expiryDate",v)} /></MF>
-                    <MF label="Nr polisy / umowy"><MInput value={item.edited.policyNumber} onChange={v=>updateEdited(item.id,"policyNumber",v)} placeholder="POL/..." /></MF>
-                    <MF label="Koszt (zł)"><MInput type="number" value={item.edited.cost} onChange={v=>updateEdited(item.id,"cost",v)} /></MF>
-
-                    {/* Vehicle plate auto-match info */}
-                    {item.edited.vehiclePlate && (
-                      <div className="col-span-2 text-xs px-2 py-1.5 rounded-lg" style={{background:"#eff6ff",color: "#1e40af"}}>
-                        🔍 Znaleziono nr rej.: <strong>{item.edited.vehiclePlate}</strong>
-                      </div>
-                    )}
-
-                    {/* Coverage checkboxes for insurance types */}
-                    {INSURANCE_TYPES.includes(item.edited.type) && (
-                      <div className="col-span-2">
-                        <div className="text-xs font-semibold text-gray-500 mb-1.5">Zakres ubezpieczenia</div>
-                        <div className="flex flex-wrap gap-1.5">
-                          {COVERAGE_OPTIONS.map(cov => {
-                            const active = (item.edited.coverage||[]).includes(cov.id);
-                            return (
-                              <button key={cov.id} onClick={() => {
-                                const cur = item.edited.coverage||[];
-                                updateEdited(item.id, "coverage", active ? cur.filter(c=>c!==cov.id) : [...cur, cov.id]);
-                              }}
-                                className="flex items-center gap-1 px-2 py-1 rounded-md text-xs font-medium transition-all"
-                                style={{
-                                  background: active ? "#dbeafe" : "#f9fafb",
-                                  border: `1px solid ${active ? "#3b82f6" : "#e5e7eb"}`,
-                                  color: active ? "#1d4ed8" : "#6b7280",
-                                }}>
-                                <span style={{fontSize:"10px"}}>{cov.icon}</span>{cov.label}{active && <span className="text-blue-500">✓</span>}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Contract fields for umowa types */}
-                    {CONTRACT_TYPES.includes(item.edited.type) && (<>
-                      <MF label="Kontrahent"><MInput value={item.edited.kontrahent||""} onChange={v=>updateEdited(item.id,"kontrahent",v)} placeholder="Firma..." /></MF>
-                      <MF label="Nr umowy"><MInput value={item.edited.nrUmowy||""} onChange={v=>updateEdited(item.id,"nrUmowy",v)} placeholder="Nr..." /></MF>
-                      <MF label="Kwota mies. (zł)"><MInput type="number" value={item.edited.kwotaMiesieczna||""} onChange={v=>updateEdited(item.id,"kwotaMiesieczna",v)} /></MF>
-                      <MF label="Min. okres (mies.)"><MInput type="number" value={item.edited.minOkres||""} onChange={v=>updateEdited(item.id,"minOkres",v)} /></MF>
-                      <MF label="Wypowiedzenie (mies.)"><MInput type="number" value={item.edited.okresWypowiedzenia||""} onChange={v=>updateEdited(item.id,"okresWypowiedzenia",v)} /></MF>
-                      <div className="col-span-2"><MF label="Warunki"><MInput value={item.edited.warunki||""} onChange={v=>updateEdited(item.id,"warunki",v)} placeholder="Usługi, strefy..." /></MF></div>
-                    </>)}
-                  </div>
-                )}
-
-                {/* analyzing spinner */}
-                {item.status==="analyzing" && (
-                  <div className="px-4 py-6 flex items-center justify-center gap-3 text-sm text-purple-600">
-                    <span className="animate-spin text-xl">⏳</span> Odczytuję dokument…
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-
-        {/* FOOTER */}
-        {queue.length > 0 && (
-          <div className="px-6 py-4 border-t border-gray-100 flex items-center justify-between gap-3">
-            <span className="text-xs text-gray-500">
-              {readyItems.length} z {queue.length} gotowych do zapisu
-            </span>
-            <button
-              onClick={handleSaveAll}
-              disabled={readyItems.length===0 || saving || !allDone}
-              className="px-6 py-2.5 rounded-xl text-sm font-bold text-white transition-all hover:opacity-90 active:scale-95 disabled:opacity-30"
-              style={{ background:"#111827" }}>
-              {saving ? "Zapisywanie…" : `Zapisz ${readyItems.length} dokumentów`}
-            </button>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-// ═══════════════════════════════════════════════════════════════════════════════
-// MODAL: ADD / EDIT DOCUMENT
-// ═══════════════════════════════════════════════════════════════════════════════
-function AddDocModal({ vehicles, doc, onSave, onClose }) {
-  const today = new Date().toISOString().split("T")[0];
-  const [form, setForm] = useState({
-    vehicleId:    doc?.vehicleId    || "",
-    type:         doc?.type         || "oc",
-    label:        doc?.label        || "",
-    issueDate:    doc?.issueDate    || today,
-    coverageStart: doc?.coverageStart || "",
-    expiryDate:   doc?.expiryDate   || "",
-    insurer:      doc?.insurer      || "",
-    policyNumber: doc?.policyNumber || "",
-    cost:         doc?.cost         || "",
-    notes:        doc?.notes        || "",
-    fileData:     doc?.fileData     || null,
-    fileName:     doc?.fileName     || "",
-    fileType:     doc?.fileType     || "",
-    reminders:    doc?.reminders    || [],
-    // ── Insurance coverage scope ──
-    coverage:     doc?.coverage     || [],
-    customCoverage: doc?.customCoverage || [],
-    // ── Contract fields ──
-    kontrahent:        doc?.kontrahent        || "",
-    nrUmowy:           doc?.nrUmowy           || "",
-    okresWypowiedzenia:doc?.okresWypowiedzenia|| "",
-    kwotaMiesieczna:   doc?.kwotaMiesieczna   || "",
-    minOkres:          doc?.minOkres          || "",
-    warunki:           doc?.warunki           || "",
-  });
-  const [uploading, setUploading]   = useState(false);
-  const [newRemDays, setNewRemDays] = useState("30");
-  const [newRemNote, setNewRemNote] = useState("");
-  const [newCoverageTag, setNewCoverageTag] = useState("");
-  const fileRef = useRef();
-  const set = (k, v) => setForm(p => ({ ...p, [k]: v }));
-  const groups = [...new Set(DOC_TYPES.map(t => t.group))];
-
-  const isInsurance = INSURANCE_TYPES.includes(form.type);
-  const isContract  = CONTRACT_TYPES.includes(form.type);
-
-  const toggleCoverage = (covId) => {
-    const cur = form.coverage || [];
-    set("coverage", cur.includes(covId) ? cur.filter(c => c !== covId) : [...cur, covId]);
-  };
-  const addCustomCoverage = () => {
-    const tag = newCoverageTag.trim();
-    if (!tag) return;
-    if (!(form.customCoverage||[]).includes(tag)) set("customCoverage", [...(form.customCoverage||[]), tag]);
-    setNewCoverageTag("");
-  };
-  const removeCustomCoverage = (tag) => set("customCoverage", (form.customCoverage||[]).filter(t => t !== tag));
-
-  const handleFile = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const allowed = ["application/pdf","image/jpeg","image/png","image/jpg","image/webp"];
-    if (!allowed.includes(file.type)) { alert("Dozwolone formaty: PDF, JPG, PNG"); return; }
-    if (file.size > 5 * 1024 * 1024) { alert("Maks. rozmiar pliku: 5 MB"); return; }
-    setUploading(true);
-    const reader = new FileReader();
-    reader.onload = (ev) => {
-      set("fileData", ev.target.result);
-      set("fileName", file.name);
-      set("fileType", file.type);
-      setUploading(false);
-    };
-    reader.readAsDataURL(file);
-  };
-
-  const addReminder = () => {
-    const days = parseInt(newRemDays);
-    if (!days || days < 1) return;
-    set("reminders", [...form.reminders, { daysBefore: days, note: newRemNote.trim() }]);
-    setNewRemDays("30");
-    setNewRemNote("");
-  };
-
-  const removeReminder = (i) => set("reminders", form.reminders.filter((_,idx) => idx !== i));
-
-  return (
-    <div className="fixed inset-0 z-40 flex items-end sm:items-center justify-center p-0 sm:p-4"
-      style={{ background:"rgba(0,0,0,0.35)", backdropFilter:"blur(4px)" }}>
-      <div className="w-full sm:max-w-lg bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl overflow-y-auto"
-        style={{ fontFamily:"'DM Sans',sans-serif", maxHeight:"95vh" }}>
-        <div className="flex justify-between items-center px-6 pt-5 pb-4 border-b border-gray-100 sticky top-0 bg-white z-10">
-          <h3 className="text-base font-bold text-gray-900">{doc ? "Edytuj dokument" : "Nowy dokument"}</h3>
-          <button onClick={onClose} className="w-7 h-7 rounded-lg bg-gray-100 flex items-center justify-center text-gray-500 text-xs">✕</button>
-        </div>
-
-        <div className="px-6 py-5 space-y-5">
-          {/* Pojazd */}
-          <MF label="Pojazd">
-            <MSelect value={form.vehicleId} onChange={v => set("vehicleId", v)}>
-              <option value="">Firma (bez pojazdu)</option>
-              {vehicles.map(v => <option key={v.id} value={v.id}>{v.plate}{v.plate2?` / ${v.plate2}`:""} · {v.brand}</option>)}
-            </MSelect>
-          </MF>
-
-          {/* Typ */}
-          <div>
-            <div className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Typ dokumentu</div>
-            {groups.map(group => (
-              <div key={group} className="mb-3">
-                <div className="text-xs text-gray-500 mb-1.5">{group}</div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {DOC_TYPES.filter(t => t.group === group).map(dt => (
-                    <button key={dt.id} onClick={() => set("type", dt.id)}
-                      className="flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-medium text-left transition-all"
-                      style={{
-                        background: form.type===dt.id ? dt.color+"18" : "#f9fafb",
-                        border: `1.5px solid ${form.type===dt.id ? dt.color : "#e5e7eb"}`,
-                        color: form.type===dt.id ? dt.color : "#6b7280",
-                      }}>
-                      <span>{dt.icon}</span>{dt.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {/* Opis + daty */}
-          <MF label="Własny opis (opcjonalnie)">
-            <MInput placeholder="np. OC Warta 2025/2026" value={form.label} onChange={v => set("label", v)} />
-          </MF>
-          <MF label="Data zawarcia umowy"><MInput type="date" value={form.issueDate} onChange={v => set("issueDate", v)} /></MF>
-          <div className="grid grid-cols-2 gap-3">
-            <MF label="Ważny od"><MInput type="date" value={form.coverageStart} onChange={v => set("coverageStart", v)} /></MF>
-            <MF label="Ważny do ⚠️"><MInput type="date" value={form.expiryDate} onChange={v => set("expiryDate", v)} /></MF>
-          </div>
-
-          {/* Ubezpieczyciel / nr polisy / koszt */}
-          <div className="grid grid-cols-2 gap-3">
-            <MF label="Ubezpieczyciel / organ"><MInput placeholder="np. Warta, PZU, WORD" value={form.insurer} onChange={v => set("insurer", v)} /></MF>
-            <MF label="Nr polisy / dokumentu"><MInput placeholder="np. POL/123456" value={form.policyNumber} onChange={v => set("policyNumber", v)} /></MF>
-          </div>
-          <MF label="Koszt (zł)"><MInput type="number" placeholder="np. 1200" value={form.cost} onChange={v => set("cost", v)} /></MF>
-          <MF label="Notatki"><MInput placeholder="dodatkowe informacje..." value={form.notes} onChange={v => set("notes", v)} /></MF>
-
-          {/* ── ZAKRES UBEZPIECZENIA (tylko dla polis) ── */}
-          {isInsurance && (
-            <div className="border-t border-gray-100 pt-4">
-              <div className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">🛡️ Zakres ubezpieczenia</div>
-              <div className="flex flex-wrap gap-2 mb-3">
-                {COVERAGE_OPTIONS.map(cov => {
-                  const active = (form.coverage||[]).includes(cov.id);
-                  return (
-                    <button key={cov.id} onClick={() => toggleCoverage(cov.id)}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all"
-                      style={{
-                        background: active ? "#dbeafe" : "#f9fafb",
-                        border: `1.5px solid ${active ? "#3b82f6" : "#e5e7eb"}`,
-                        color: active ? "#1d4ed8" : "#6b7280",
-                      }}>
-                      <span>{cov.icon}</span>{cov.label}
-                      {active && <span className="ml-0.5 text-blue-500">✓</span>}
-                    </button>
-                  );
-                })}
-              </div>
-              {/* Custom coverage tags */}
-              {(form.customCoverage||[]).length > 0 && (
-                <div className="flex flex-wrap gap-1.5 mb-2">
-                  {form.customCoverage.map(tag => (
-                    <span key={tag} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium"
-                      style={{ background:"#f0fdf4", border:"1.5px solid #86efac", color: "#166534" }}>
-                      🏷️ {tag}
-                      <button onClick={() => removeCustomCoverage(tag)} className="text-green-400 hover:text-red-400 ml-0.5">✕</button>
-                    </span>
-                  ))}
-                </div>
-              )}
-              <div className="flex gap-2">
-                <div className="flex-1">
-                  <MInput placeholder="Dodaj własny zakres..." value={newCoverageTag}
-                    onChange={v => setNewCoverageTag(v)} />
-                </div>
-                <button onClick={addCustomCoverage}
-                  className="px-3 py-2 rounded-xl text-xs font-bold text-white flex-shrink-0"
-                  style={{ background:"#3b82f6" }}>
-                  + Tag
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* ── DANE UMOWY (tylko dla kontraktów) ── */}
-          {isContract && (
-            <div className="border-t border-gray-100 pt-4">
-              <div className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">📝 Dane umowy</div>
-              <div className="space-y-3">
-                <div className="grid grid-cols-2 gap-3">
-                  <MF label="Kontrahent"><MInput placeholder="np. widziszwszystko sp. z o.o." value={form.kontrahent} onChange={v => set("kontrahent", v)} /></MF>
-                  <MF label="Nr umowy"><MInput placeholder="np. 166/03/2026" value={form.nrUmowy} onChange={v => set("nrUmowy", v)} /></MF>
-                </div>
-                <div className="grid grid-cols-3 gap-3">
-                  <MF label="Kwota mies. (zł)"><MInput type="number" placeholder="np. 50" value={form.kwotaMiesieczna} onChange={v => set("kwotaMiesieczna", v)} /></MF>
-                  <MF label="Min. okres (mies.)"><MInput type="number" placeholder="np. 36" value={form.minOkres} onChange={v => set("minOkres", v)} /></MF>
-                  <MF label="Okres wypow. (mies.)"><MInput type="number" placeholder="np. 3" value={form.okresWypowiedzenia} onChange={v => set("okresWypowiedzenia", v)} /></MF>
-                </div>
-                <MF label="Warunki / uwagi"><MInput placeholder="np. blokada zapłonu, strefy, trasa Kraj+Europa..." value={form.warunki} onChange={v => set("warunki", v)} /></MF>
-              </div>
-            </div>
-          )}
-
-          {/* PLIK */}
-          <div className="border-t border-gray-100 pt-4">
-            <div className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">📎 Załącznik</div>
-            {form.fileData ? (
-              <div className="flex items-center gap-3 p-3 rounded-xl border border-gray-200 bg-gray-50">
-                <span className="text-2xl">{form.fileType==="application/pdf" ? "📄" : "🖼️"}</span>
-                <div className="flex-1 min-w-0">
-                  <div className="text-sm font-medium text-gray-800 truncate">{form.fileName}</div>
-                  <div className="text-xs text-gray-500">{form.fileType}</div>
-                </div>
-                <button onClick={() => { set("fileData",null); set("fileName",""); set("fileType",""); }}
-                  className="text-xs text-red-400 hover:text-red-700 font-medium">Usuń</button>
-              </div>
-            ) : (
-              <div>
-                <input ref={fileRef} type="file" accept=".pdf,image/*" onChange={handleFile} className="hidden" />
-                <button onClick={() => fileRef.current?.click()}
-                  className="w-full py-8 rounded-xl border-2 border-dashed flex flex-col items-center gap-2 transition-all hover:bg-gray-50"
-                  style={{ borderColor:"#d1d5db", color: "#6b7280" }}>
-                  {uploading
-                    ? <><span className="text-2xl">⏳</span><span className="text-sm">Ładowanie…</span></>
-                    : <><span className="text-2xl">📂</span><span className="text-sm font-medium text-gray-500">Kliknij aby wybrać plik</span><span className="text-xs">PDF, JPG, PNG · maks. 5 MB</span></>
-                  }
-                </button>
-              </div>
-            )}
-          </div>
-
-          {/* PRZYPOMNIENIA */}
-          <div className="border-t border-gray-100 pt-4">
-            <div className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">🔔 Przypomnienia</div>
-            {form.reminders.length > 0 && (
-              <div className="space-y-2 mb-3">
-                {form.reminders.map((r,i) => (
-                  <div key={i} className="flex items-center gap-2 p-2.5 rounded-xl border"
-                    style={{ background:"#f5f3ff", borderColor:"#ddd6fe" }}>
-                    <span className="text-sm">🔔</span>
-                    <span className="text-xs font-semibold text-purple-700">{r.daysBefore} dni przed wygaśnięciem</span>
-                    {r.note && <span className="text-xs text-purple-400 flex-1 truncate">· {r.note}</span>}
-                    <button onClick={() => removeReminder(i)} className="text-xs text-purple-300 hover:text-red-400 ml-auto">✕</button>
-                  </div>
-                ))}
-              </div>
-            )}
-            <div className="flex gap-2 items-end">
-              <MF label="Dni przed">
-                <MSelect value={newRemDays} onChange={v => setNewRemDays(v)}>
-                  {["7","14","30","60","90"].map(d => <option key={d} value={d}>{d} dni</option>)}
-                </MSelect>
-              </MF>
-              <div className="flex-1">
-                <MF label="Notatka (opcjonalnie)">
-                  <MInput placeholder="np. odnowić OC" value={newRemNote} onChange={v => setNewRemNote(v)} />
-                </MF>
-              </div>
-              <button onClick={addReminder}
-                className="px-3 py-2 rounded-xl text-xs font-bold text-white flex-shrink-0 mb-0.5"
-                style={{ background:"#7c3aed" }}>
-                + Dodaj
-              </button>
-            </div>
-            <p className="text-xs text-gray-500 mt-1">Przypomnienia widoczne w panelu 🔔 gdy zbliża się termin.</p>
-          </div>
-        </div>
-
-        <div className="px-6 pb-6 sticky bottom-0 bg-white pt-2 border-t border-gray-50">
-          <button onClick={() => onSave(form)} disabled={!form.type}
-            className="w-full py-3 rounded-xl text-sm font-bold text-white transition-all hover:opacity-90 active:scale-95 disabled:opacity-30"
-            style={{ background:"#111827" }}>
-            {doc ? "Zapisz zmiany" : "Dodaj dokument"}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 // ═══════════════════════════════════════════════════════════════════════════════
 // MODAL: ADD COST
 // ═══════════════════════════════════════════════════════════════════════════════

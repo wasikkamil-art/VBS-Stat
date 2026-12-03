@@ -79,6 +79,19 @@ function terminyKierowcowDoMaila(kierowcy, docs, dzis) {
   return lista.filter(t => t.dni <= ILE_DNI_PRZED).sort((a, b) => a.dni - b.dni || a.kto.localeCompare(b.kto, "pl"));
 }
 
+// ── DOKUMENTY FIRMOWE (XII.2026) — tablica `fleetv2_docs` w `fleet/data`; panel „Dok. firmowe”. ──
+// Do maila idą dokumenty z wpisaną datą „ważny do”, które są po terminie albo wypadają w ciągu 30 dni.
+// Bezterminowe i bez daty — nie. W mailu: nazwa dokumentu i kontrahent, bez numerów i treści.
+function terminyFirmoweDoMaila(docs, dzis) {
+  const lista = [];
+  for (const d of docs || []) {
+    if (!d || d.bezterminowo || !poprawnaData(d.expiryDate)) continue;
+    const kontrahent = String(d.kontrahent || d.insurer || "").trim();
+    lista.push({ kto: String(d.label || "Dokument").trim().slice(0, 60), nazwa: kontrahent || "—", data: d.expiryDate, dni: dniDo(d.expiryDate, dzis) });
+  }
+  return lista.filter(t => t.dni <= ILE_DNI_PRZED).sort((a, b) => a.dni - b.dni || a.kto.localeCompare(b.kto, "pl"));
+}
+
 function tabela(lista, kolor) {
   return `<table style="border-collapse:collapse;width:100%">${lista.map(t => `<tr>
 <td style="padding:6px 12px 6px 0;border-top:1px solid #e5e7eb;white-space:nowrap;width:${t.kto ? 170 : 110}px"><b>${esc(t.kto || t.plate)}</b></td>
@@ -100,20 +113,22 @@ ${blisko.length ? `<h3 style="font-size:15px;color:#92400e;margin:18px 0 6px">TE
  * { subject, html } — jeden mail dla wszystkich odbiorców. Wołać tylko, gdy któraś lista nie jest pusta.
  * `kierowcy` = wynik `terminyKierowcowDoMaila` (od XII.2026); bez niego mail wygląda jak dotąd.
  */
-function mailTerminy(lista, dzis, kierowcy = []) {
-  const razem = [...lista, ...kierowcy];
+function mailTerminy(lista, dzis, kierowcy = [], firmowe = []) {
+  const razem = [...lista, ...kierowcy, ...firmowe];
   const po = razem.filter(t => t.dni < 0).length, blisko = razem.length - po;
   const czesci = [po && `po terminie: ${po}`, blisko && `termin się zbliża: ${blisko}`].filter(Boolean).join(", ");
-  const czego = kierowcy.length ? (lista.length ? "aut i kierowców" : "kierowców") : "aut";
+  const czesciTytulu = [lista.length && "aut", kierowcy.length && "kierowców", firmowe.length && "dokumentów firmy"].filter(Boolean);
+  const czego = czesciTytulu.length > 1 ? `${czesciTytulu.slice(0, -1).join(", ")} i ${czesciTytulu[czesciTytulu.length - 1]}` : czesciTytulu[0] || "aut";
   return {
     subject: `📅 Terminy ${czego} — ${czesci} · ${dzien(dzis)}`,
     html: `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#111827;max-width:680px">
 <p style="font-size:17px;font-weight:bold;margin:0">Terminy ${czego} — stan na ${dzien(dzis)}</p>
 ${blok("Auta", lista)}
 ${blok("Kierowcy", kierowcy)}
+${blok("Dokumenty firmowe", firmowe)}
 <p style="margin:18px 0 0"><a href="https://fleetstat.pl" style="color:#1d4ed8">Otwórz FleetStat</a>${lista.length ? " → Pojazdy: po odnowieniu wpisz nową datę w karcie auta." : ""}${kierowcy.length ? " Terminy kierowców: Panel kierowców → Kartoteka i terminy (daty zmienia administrator)." : ""} Termin z nową datą znika z przypomnień.</p>
 <p style="font-size:12px;color:#4b5563;margin:14px 0 0">Przypomnienie przychodzi w poniedziałki i czwartki o 7:00 do wszystkich kont biura, dopóki jakiś termin jest po dacie albo wypada w ciągu ${ILE_DNI_PRZED} dni.</p></div>`,
   };
 }
 
-module.exports = { ILE_DNI_PRZED, terminyDoMaila, terminyKierowcowDoMaila, mailTerminy };
+module.exports = { ILE_DNI_PRZED, terminyDoMaila, terminyKierowcowDoMaila, terminyFirmoweDoMaila, mailTerminy };
