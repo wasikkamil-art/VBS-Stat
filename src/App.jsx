@@ -13,6 +13,7 @@ import { logAction, logFleetWrite } from "./utils/logAction";
 import { logLoginEvent } from "./utils/loginLog";
 // safeHref — sanityzacja URL (wydzielone 2026-04-29 #5c krok 6, 10 użyć)
 import { safeHref } from "./utils/safeHref";
+import GranicaBledu from "./components/GranicaBledu";
 import { licznikiZadan, noweZadanie, przygotujEdycje, wpisHistorii, czyPowiadamiac } from "./utils/zadaniaAuta";
 import { naJpgJesliHeic, czyHeic } from "./utils/heicNaJpg";
 import { zmniejszPdf, czyPdf, fmtMB, LIMIT_PLIKU } from "./utils/zmniejszPdf";
@@ -2670,11 +2671,15 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
       // Potwierdzenia przelewów nie należą do formularza (dochodzą z karty kierowcy) — bierzemy je z bazy,
       // żeby zapis kwot ze starego szkicu nie zgubił pliku dodanego chwilę wcześniej.
       const wBazie = wyplatyKierowcow.find(w => w.id === id);
-      const dane = { ...zFormularza, przelewUrl: wBazie?.przelewUrl || "", przelewPath: wBazie?.przelewPath || "", przelewNazwa: wBazie?.przelewNazwa || "", przelewy: Array.isArray(wBazie?.przelewy) ? wBazie.przelewy : [] };
+      // `umowaInnaNizDomyslna` to znacznik z formularza, nie pole do bazy (audyt 2026-12-03, W21): wybór innej
+      // umowy bez wpisanych jeszcze kwot był traktowany jak pusty wpis i KASOWANY, a zestawienie liczyło dalej
+      // stawką pierwszej umowy.
+      const { umowaInnaNizDomyslna, ...polaFormularza } = zFormularza;
+      const dane = { ...polaFormularza, przelewUrl: wBazie?.przelewUrl || "", przelewPath: wBazie?.przelewPath || "", przelewNazwa: wBazie?.przelewNazwa || "", przelewy: Array.isArray(wBazie?.przelewy) ? wBazie.przelewy : [] };
       // Rachunek podmieniony albo wpis czyszczony → stary plik rachunku znika ze Storage.
       const staryPlik = wyplatyKierowcow.find(w => w.id === id)?.rachunekPath || "";
       if (staryPlik && staryPlik !== dane.rachunekPath) deleteObject(storageRef(storage, staryPlik)).catch(e => console.warn("wypłaty: stary rachunek został w Storage", e));
-      if (pustaWyplata(dane)) {
+      if (pustaWyplata(dane) && !umowaInnaNizDomyslna) {
         await deleteDoc(doc(db, "kierowcyWyplaty", id));
         logAction("delete", "kierowcyWyplaty", { id, kierowca: nazwaKierowcy(k), miesiac });
         showToast("Wpis wypłaty usunięty");
@@ -3505,11 +3510,6 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
             fuelEntries={myFuelEntries}
             driverDocs={myDriverDocs}
             showToast={showToast}
-            onUpdateFracht={async (id, data) => {
-              setFrachtyList(p => p.map(r => r.id === id ? { ...r, ...data } : r)); // optimistic
-              try { await dbUpdateFracht(id, data); }
-              catch (e) { console.warn("dbUpdateFracht (driver) failed:", e?.message || e); }
-            }}
           />
         </Suspense>
       </>
@@ -3595,10 +3595,10 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
               await addDoc(collection(db, "pauzy"), data);
               logAction("add", "pauzy", { vehicleId: data.vehicleId, status: data.status, start: data.start, end: data.end });
               showToast("Zapisano");
-            } catch(e) { console.error("addPauza", e); }
+            } catch(e) { console.error("addPauza", e); showToast("❌ Pauza niezapisana — spróbuj ponownie"); }
           }}
           onDelete={async (id) => {
-            try { await deleteDoc(doc(db, "pauzy", id)); logAction("delete", "pauzy", { id }); } catch(e) { console.error("delPauza", e); }
+            try { await deleteDoc(doc(db, "pauzy", id)); logAction("delete", "pauzy", { id }); } catch(e) { console.error("delPauza", e); showToast("❌ Pauza nieusunięta — spróbuj ponownie"); }
           }}
           onClose={() => setCzasPracyVehicleId(null)}
         />;
@@ -3744,6 +3744,8 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
 
         {/* ── MAIN ──────────────────────────────────────────────────────── */}
         <main className="flex-1 px-4 py-6 md:px-8 md:py-8 pb-32 md:pb-8 overflow-y-auto">
+        {/* Błąd w jednej zakładce nie kładzie całej aplikacji (audyt W18); `key` zeruje go po zmianie zakładki. */}
+        <GranicaBledu key={tab} nazwa={tab}>
 
           {/* Mobile header — ukryty w zakładce czat */}
           {tab !== "chat" && (
@@ -4736,8 +4738,11 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
               eurRate={eurRate}
               operacyjne={operacyjne}
               onSaveOperacyjne={async (id, data) => {
-                try { await updateDoc(doc(db, "operacyjne", id), data); logAction("update", "operacyjne", { id }); }
-                catch { await addDoc(collection(db, "operacyjne"), {...data, id}); logAction("add", "operacyjne", { id }); }
+                // Jeden dokument na auto i miesiąc (ID = `auto_rok_miesiąc`), zapis z dopisaniem. Wcześniej KAŻDY
+                // błąd `updateDoc` — także odmowa uprawnień — kończył się `addDoc` pod losowym ID, czyli duplikatem,
+                // a brak zapisu nie dawał żadnego komunikatu (audyt 2026-12-03, W23).
+                try { await setDoc(doc(db, "operacyjne", id), data, { merge: true }); logAction("update", "operacyjne", { id }); }
+                catch (e) { console.error("onSaveOperacyjne", e); showToast("❌ Dane operacyjne niezapisane — spróbuj ponownie"); }
               }}
               onAdd={(r) => setRentRecords(p => [...p, { ...r, id: uid() }])}
               onUpdate={(id, data) => setRentRecords(p => p.map(r => r.id === id ? { ...r, ...data } : r))}
@@ -5179,12 +5184,13 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
                     await updateDoc(doc(db, "sprawy", id), data);
                     logAction("update", "sprawy", { id });
                   }
-                } catch(e) { console.error("onUpdate sprawa", e); }
+                } catch(e) { console.error("onUpdate sprawa", e); showToast("❌ Zmiana w sprawie niezapisana — spróbuj ponownie"); }
               }}
               onDelete={async (id) => { try { await deleteDoc(doc(db, "sprawy", id)); logAction("delete", "sprawy", { id }); showToast("✅ Sprawa usunięta"); } catch(e) { console.error("onDelete sprawa", e); showToast("❌ Błąd usuwania"); } }}
             />
           )}
 
+        </GranicaBledu>
         </main>
       </div>
 
@@ -16412,7 +16418,7 @@ function FrachtyTab({ frachtyList, vehicles, driverEvents = [], fuelEntries = []
                                       {ev.id && (
                                         <button onClick={async () => {
                                           if (!window.confirm("Usunąć ten wpis?")) return;
-                                          try { await deleteDoc(doc(db, "driverEvents", ev.id)); } catch(e) { console.error(e); }
+                                          try { await deleteDoc(doc(db, "driverEvents", ev.id)); } catch(e) { console.error(e); showToast("❌ Wpis nieusunięty — spróbuj ponownie"); }
                                         }} style={{ background: "none", border: "none", cursor: "pointer", fontSize: 11, color: "#d1d5db", padding: "2px 4px" }}
                                           title="Usuń wpis">✕</button>
                                       )}

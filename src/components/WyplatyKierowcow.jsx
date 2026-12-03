@@ -48,7 +48,9 @@ function FormularzWyplaty({ wiersz, umowy, wyplata, onZapisz, onAnuluj }) {
     setBlad(b);
     if (b) return;
     setZapis(true);
-    const ok = await onZapisz(daneWyplaty(f));
+    // Znacznik dla zapisu: wybrana umowa inna niż domyślna (pierwsza w miesiącu) to świadoma decyzja,
+    // więc wpis bez kwot NIE jest „pusty” i nie wolno go skasować.
+    const ok = await onZapisz({ ...daneWyplaty(f), umowaInnaNizDomyslna: !!f.umowaId && f.umowaId !== (umowy[0]?.id || "") });
     setZapis(false);
     if (ok !== false) onAnuluj();
   };
