@@ -3783,7 +3783,9 @@ async function processWWCsv(db, vehicles, file) {
 // Sekret adresu (audyt 2026-12-03, K3). Endpoint był otwarty: anonimowy POST z CSV kasował i wstawiał
 // segmenty czasu pracy. Teraz SendGrid Inbound Parse woła adres z `?k=<sekret>`; bez zgodnego sekretu 403.
 // Ustawienie: `firebase functions:secrets:set WW_INBOUND_SECRET`, potem ten sam ciąg w adresie w SendGrid.
-const WW_INBOUND_SECRET = defineSecret("WW_INBOUND_SECRET");
+// Sekret podpięty po NAZWIE (nie przez `defineSecret`): parametr zadeklarowany w kodzie blokuje
+// `firebase deploy` KAŻDEJ funkcji, dopóki sekret nie istnieje — a ten ustawia user, osobnym krokiem.
+const WW_INBOUND_SECRET = "WW_INBOUND_SECRET";
 function sekretZgodny(podany, oczekiwany) {
   const a = Buffer.from(String(podany || ""), "utf8");
   const b = Buffer.from(String(oczekiwany || ""), "utf8");
@@ -3794,7 +3796,7 @@ exports.wwReportInbound = onRequest(
   { region: "europe-west1", timeoutSeconds: 120, memory: "512MiB", cors: false, secrets: [WW_INBOUND_SECRET] },
   async (req, res) => {
     if (req.method !== "POST") return res.status(405).send("Method not allowed");
-    if (!sekretZgodny(req.query.k || req.get("x-ww-secret"), WW_INBOUND_SECRET.value())) {
+    if (!sekretZgodny(req.query.k || req.get("x-ww-secret"), process.env[WW_INBOUND_SECRET])) {
       console.warn("[wwInbound] odrzucono: brak lub zły sekret");
       return res.status(403).json({ error: "forbidden" });
     }
