@@ -40,8 +40,14 @@ service cloud.firestore {
       // Każdy zalogowany może czytać listę użytkowników
       allow read: if isAuth();
 
-      // Użytkownik może utworzyć swój własny dokument (przy pierwszym logowaniu)
-      allow create: if isAuth() && request.auth.uid == userId;
+      // Użytkownik może utworzyć swój własny dokument (przy pierwszym logowaniu) — ale WYŁĄCZNIE
+      // z rolą `podglad`. Do 2026-12-03 pole `role` nie było tu ograniczone: konto bez dokumentu mogło
+      // wpisać sobie `admin`, a Cloud Function `onRoleChange` nadawała z tego uprawnienia (audyt K1).
+      // Rolę wyższą nadaje admin (update niżej / CF `setUserRole`); rolę z dokumentu założonego
+      // z wyprzedzeniem przenosi `onRoleChange` po stronie serwera.
+      allow create: if isAdmin() || (
+        isAuth() && request.auth.uid == userId && request.resource.data.role == "podglad"
+      );
 
       // Admin może wszystko, użytkownik może edytować swój profil (ale nie rolę)
       allow update: if isAuth() && (
@@ -332,6 +338,12 @@ service cloud.firestore {
     // ═══════════════════════════════════════════════════════════════
     // CONFIG — konfiguracja (SendGrid API key, itp.)
     // ═══════════════════════════════════════════════════════════════
+    // Stawki Kalkulatora tras (paliwo, myto — liczone z naszych faktur przez CF `refreshKalkulatorRates`)
+    // czyta biuro: dyspozytor ma zakładkę Kalkulator, a bez tego odczytu liczył na stawkach domyślnych,
+    // czyli inaczej niż admin (audyt 2026-12-03, W20). Reszta `config/*` (klucze!) zostaje tylko dla admina.
+    match /config/kalkulatorTras {
+      allow read: if canEdit();
+    }
     match /config/{docId} {
       allow read: if isAdmin();
       allow write: if isAdmin();
