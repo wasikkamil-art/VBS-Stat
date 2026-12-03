@@ -15,6 +15,11 @@ const ALLOWED_ORIGINS = [
   "https://vbs-stats.web.app",
   "https://vbs-stats.firebaseapp.com",
 ];
+// Kto i czym może wołać proxy (audyt 2026-12-03, W9). Nowy model w aplikacji = dopisać go tutaj.
+const ROLE_Z_AI = ["admin", "dyspozytor"];
+const DOZWOLONE_MODELE = ["claude-sonnet-4-6"];
+const MAX_TOKENS = 8000; // aplikacja prosi o ≤4000; zapas na dłuższe odczyty
+
 function isAllowedOrigin(origin) {
   if (!origin) return false;
   if (ALLOWED_ORIGINS.includes(origin)) return true;
@@ -39,11 +44,32 @@ export default async function handler(req, res) {
   const authz = req.headers.authorization || "";
   const match = authz.match(/^Bearer (.+)$/);
   if (!match) return res.status(401).json({ error: "Brak tokena uwierzytelnienia" });
+  let claims;
   try {
-    await getAuth().verifyIdToken(match[1]);
+    claims = await getAuth().verifyIdToken(match[1]);
   } catch {
     return res.status(401).json({ error: "Token nieprawidłowy lub wygasł" });
   }
+  // Sam ważny token to za mało (audyt 2026-12-03, W9): odczyt dokumentów przez AI mają tylko moduły biura,
+  // więc wymagamy roli admin/dyspozytor. Kierowca, `podglad` i konto bez roli nie palą klucza Anthropic.
+  if (!ROLE_Z_AI.includes(claims.role)) {
+    return res.status(403).json({ error: "Brak uprawnień do odczytu dokumentów przez AI" });
+  }
+  // Do Anthropic idzie tylko to, czego aplikacja używa — nie całe `req.body`. Wcześniej wywołujący
+  // wybierał dowolny model, dowolny limit i dowolne dodatki (narzędzia, wyszukiwarka) na koszt firmy.
+  const b = req.body && typeof req.body === "object" ? req.body : {};
+  if (!DOZWOLONE_MODELE.includes(b.model)) {
+    return res.status(400).json({ error: "Niedozwolony model" });
+  }
+  if (!Array.isArray(b.messages) || b.messages.length === 0 || b.messages.length > 20) {
+    return res.status(400).json({ error: "Nieprawidłowe zapytanie" });
+  }
+  const payload = {
+    model: b.model,
+    max_tokens: Math.max(1, Math.min(MAX_TOKENS, Number(b.max_tokens) || 1000)),
+    messages: b.messages,
+  };
+  if (typeof b.system === "string") payload.system = b.system;
 
   try {
     const response = await fetch("https://api.anthropic.com/v1/messages", {
@@ -53,11 +79,12 @@ export default async function handler(req, res) {
         "x-api-key": process.env.ANTHROPIC_API_KEY,
         "anthropic-version": "2023-06-01",
       },
-      body: JSON.stringify(req.body),
+      body: JSON.stringify(payload),
     });
     const data = await response.json();
     return res.status(response.status).json(data);
   } catch (error) {
-    return res.status(500).json({ error: error.message });
+    console.error("api/claude:", error);
+    return res.status(500).json({ error: "Błąd połączenia z AI" });
   }
 }
