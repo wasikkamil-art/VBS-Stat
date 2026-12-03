@@ -5059,6 +5059,15 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
             </Suspense>
           )}
 
+          {/* ══ MOJA FIRMA — pasek zakładek nad Pracownikami biura, Kierowcami i Dok. firmowymi ══ */}
+          {wFirmie && canSeeTab(tab) && (
+            <PasekFirmy zakladki={zakladkiFirmy} aktywna={pokazPracownikow ? "pracownicy" : tab} onWybierz={wybierzZakladkeFirmy} />
+          )}
+          {pokazPracownikow && (
+            <Suspense fallback={<div className="bg-white rounded-2xl border border-gray-100 p-8 text-center text-sm text-gray-500">Ładowanie pracowników…</div>}>
+              <PracownicyPanel pracownicy={pracownicy} konta={appUsers} onZapisz={zapiszPracownika} onUstawDzial={ustawDzialPracownika} onUsun={usunPracownika} />
+            </Suspense>
+          )}
           {/* ══ DOKUMENTY ══════════════════════════════════════════════════ */}
           {tab === "docs" && canSeeTab("docs") && !pokazPracownikow && (
             <Suspense fallback={<div className="bg-white rounded-2xl border border-gray-100 p-8 text-center text-sm text-gray-500">Ładowanie dokumentów…</div>}>
@@ -5273,15 +5282,6 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
             );
           })()}
 
-          {/* ══ MOJA FIRMA — pasek zakładek nad Pracownikami biura, Kierowcami i Dok. firmowymi ══ */}
-          {wFirmie && canSeeTab(tab) && (
-            <PasekFirmy zakladki={zakladkiFirmy} aktywna={pokazPracownikow ? "pracownicy" : tab} onWybierz={wybierzZakladkeFirmy} />
-          )}
-          {pokazPracownikow && (
-            <Suspense fallback={<div className="bg-white rounded-2xl border border-gray-100 p-8 text-center text-sm text-gray-500">Ładowanie pracowników…</div>}>
-              <PracownicyPanel pracownicy={pracownicy} konta={appUsers} onZapisz={zapiszPracownika} onUstawDzial={ustawDzialPracownika} onUsun={usunPracownika} />
-            </Suspense>
-          )}
           {/* Dyspozytor: sama lista terminów dokumentów kierowców (decyzja usera 30.11.2026). */}
           {tab === "kierowcy" && canSeeTab("kierowcy") && !isAdmin && (
             <Suspense fallback={<div className="bg-white rounded-2xl border border-gray-100 p-8 text-center text-sm text-gray-500">Ładowanie terminów…</div>}>
