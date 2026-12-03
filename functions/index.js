@@ -43,6 +43,72 @@ function naszPlik(url) {
   } catch { return false; }
 }
 
+// Czy kierowca (e-mail z tokena) jest dziś przypisany do auta — to samo kryterium co w aplikacji
+// (`assignedDriver` albo otwarty wpis w `driverHistory`).
+function kierowcaMaAuto(auto, mail) {
+  const m = String(mail || "").toLowerCase();
+  return !!auto && !!m && (
+    String(auto.assignedDriver || "").toLowerCase() === m
+    || (auto.driverHistory || []).some(d => d && !d.to && String(d.email || "").toLowerCase() === m)
+  );
+}
+
+// ── SYGNAŁ AWARII ZADAŃ W TLE (audyt 2026-12-03, W29) ──────────────────────────────────────
+// Zaplanowane maile i zadania kończyły się po cichu: brak klucza, wyjątek albo połknięty błąd
+// zostawały wyłącznie w logach funkcji, których nikt nie czyta. Teraz każde zadanie zostawia stan
+// w `zadaniaLog/{nazwa}` (ostatni udany bieg, ostatni błąd), a przy błędzie idzie mail do adminów —
+// najwyżej jeden na zadanie na 20 h, żeby zadanie padające 3× dziennie nie zasypało skrzynki.
+// Kolekcję czyta i pisze tylko backend (klient: reguła domyślna = odmowa).
+const escHtml = (t) => String(t == null ? "" : t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+async function zglosAwarie(nazwa, opis) {
+  const db = getFirestore();
+  const teraz = new Date().toISOString();
+  const ref = db.doc(`zadaniaLog/${nazwa}`);
+  const tresc = String(opis || "nieznany błąd").slice(0, 800);
+  let mailowac = true;
+  try {
+    const st = (await ref.get()).data() || {};
+    if (st.ostatniMailKiedy && Date.now() - Date.parse(st.ostatniMailKiedy) < 20 * 3600 * 1000) mailowac = false;
+    await ref.set({ ostatniBlad: tresc, ostatniBladKiedy: teraz, bledowZRzedu: (Number(st.bledowZRzedu) || 0) + 1 }, { merge: true });
+  } catch (e) { console.error(`zglosAwarie [${nazwa}]: zapis stanu nieudany:`, e.message); }
+  if (!mailowac) return;
+  try {
+    const cfg = (await db.doc("config/email").get()).data() || {};
+    const apiKey = cfg.resendApiKey || cfg.sendgridApiKey;
+    if (!apiKey) { console.error(`zglosAwarie [${nazwa}]: brak klucza API email — mail o awarii nie wyjdzie`); return; }
+    const adminiSnap = await db.collection("users").where("role", "==", "admin").get();
+    const admini = [...new Set(adminiSnap.docs.map(d => String(d.data().email || "").trim().toLowerCase()).filter(Boolean))];
+    if (!admini.length) { console.error(`zglosAwarie [${nazwa}]: brak adminów z e-mailem`); return; }
+    const from = cfg.senderEmail || "flotaVBS@fleetstat.pl";
+    const html = `<div style="font-family:Arial,sans-serif;font-size:14px;color:#111827">
+      <p><b>FleetStat: zadanie w tle nie wykonało się poprawnie.</b></p>
+      <p>Zadanie: <b>${escHtml(nazwa)}</b><br>Kiedy (UTC): ${escHtml(teraz.slice(0, 16).replace("T", " "))}<br>Opis: ${escHtml(tresc)}</p>
+      <p style="color:#6b7280;font-size:12px">Kolejny mail o tym samym zadaniu najwcześniej za 20 godzin. Stan zadań: kolekcja <code>zadaniaLog</code>.</p>
+    </div>`;
+    await sendEmailsResend(apiKey, admini.map(to => ({ from, to: [to], subject: `⚠️ FleetStat: błąd zadania „${nazwa}”`, html })));
+    await ref.set({ ostatniMailKiedy: teraz }, { merge: true });
+    console.log(`zglosAwarie [${nazwa}]: mail do ${admini.length} adminów`);
+  } catch (e) { console.error(`zglosAwarie [${nazwa}]: mail nieudany:`, e.message); }
+}
+
+// Opakowanie zadania w tle. `fn` może zwrócić `{ blad }` albo `{ success:false, error }` — to też awaria.
+// „Brak odbiorców” awarią nie jest: lista odbiorców bywa celowo pusta.
+async function zadanieWTle(nazwa, fn) {
+  try {
+    const w = await fn();
+    const blad = w && (w.blad || (w.success === false && w.error));
+    if (blad && !/brak odbiorc/i.test(String(blad))) { await zglosAwarie(nazwa, blad); return w; }
+    try { await getFirestore().doc(`zadaniaLog/${nazwa}`).set({ ostatniOkKiedy: new Date().toISOString(), bledowZRzedu: 0 }, { merge: true }); }
+    catch (e) { console.warn(`zadanieWTle [${nazwa}]: zapis stanu nieudany:`, e.message); }
+    return w;
+  } catch (e) {
+    console.error(`${nazwa}:`, e);
+    await zglosAwarie(nazwa, e?.message || String(e));
+    return null;
+  }
+}
+
 // ═══════════════════════════════════════════════════════════════
 // 1. FIRESTORE TRIGGER — synchronizuje rolę z Custom Claims
 //    Kiedy admin zmieni pole "role" w /users/{uid},
@@ -760,7 +826,7 @@ async function zadaniaPoranne() {
 
 exports.zadaniaAutaPoranne = onSchedule(
   { schedule: "0 7 * * 1-5", timeZone: "Europe/Warsaw", region: "europe-west1" },
-  async () => { await zadaniaPoranne(); }
+  async () => { await zadanieWTle("zadaniaAutaPoranne", zadaniaPoranne); }
 );
 
 // ── Terminy aut: przypomnienie mailem w poniedziałki i czwartki 7:00 (user, 23.11.2026) ──
@@ -833,25 +899,25 @@ exports.kosztDoArkusza = onDocumentWritten(
 
 exports.terminyFlotyMail = onSchedule(
   { schedule: "0 7 * * 1,4", timeZone: "Europe/Warsaw", region: "europe-west1" },
-  async () => { await terminyFlotyWyslij(); }
+  async () => { await zadanieWTle("terminyFlotyMail", terminyFlotyWyslij); }
 );
 
 // SCHEDULER: 8:00 CET
 exports.sendFleetEmail8 = onSchedule(
   { schedule: "0 8 * * *", timeZone: "Europe/Warsaw", region: "europe-west1" },
-  async () => { await sendFleetStatusEmail(); }
+  async () => { await zadanieWTle("sendFleetEmail", sendFleetStatusEmail); }
 );
 
 // SCHEDULER: 14:00 CET
 exports.sendFleetEmail14 = onSchedule(
   { schedule: "0 14 * * *", timeZone: "Europe/Warsaw", region: "europe-west1" },
-  async () => { await sendFleetStatusEmail(); }
+  async () => { await zadanieWTle("sendFleetEmail", sendFleetStatusEmail); }
 );
 
 // SCHEDULER: 20:00 CET
 exports.sendFleetEmail20 = onSchedule(
   { schedule: "0 20 * * *", timeZone: "Europe/Warsaw", region: "europe-west1" },
-  async () => { await sendFleetStatusEmail(); }
+  async () => { await zadanieWTle("sendFleetEmail", sendFleetStatusEmail); }
 );
 
 // ═══════════════════════════════════════════════════════════════
@@ -1232,8 +1298,23 @@ exports.closeStaleActivities = onSchedule(
 // condition) — backup pozwala zrekonstruować konkretne pola sprzed
 // problemu, nawet gdy PITR wygasł.
 // ═══════════════════════════════════════════════════════════════
+// Kolekcje kopiowane w całości (audyt 2026-12-03, K5). Do tej daty backup obejmował tylko fleet/data,
+// frachty, koszty i IMI — cały panel kierowców, wypłaty, umowy, dokumenty pojazdów i użytkownicy miały
+// za siatkę wyłącznie 7 dni PITR. NOWA KOLEKCJA W APLIKACJI = DOPISAĆ JĄ TUTAJ.
+// Poza kopią celowo: `config` (klucze — nie mnożymy ich kopii), `gpsBreadcrumbs` (żyją 7 dni),
+// `chatRooms`, `fcmTokens`, `loginEvents`, `emailLogs` (nie są danymi firmy do odtwarzania).
+const KOLEKCJE_BACKUPU = [
+  "users", "kierowcy", "kierowcyDocs", "zatrudnienia", "kierowcyWyplaty", "pracownicy", "pracownicyDocs",
+  "vehicleDocs", "uruchomienia", "zadaniaAuta", "przekroczeniaGranic", "sprawy", "operacyjne", "pauzy",
+  "planerAuta", "planyTras", "realizacjeTras", "emailRecipients", "vehicleKmMonthly", "odometerSnapshots",
+  "countryKmDaily", "tollAnalysis", "fuelTransactions", "tollTransactions", "fuelStations",
+  "driverDocs", "fuelEntries", "dddFiles", "driverActivities",
+];
+// Podkolekcje `tx` (fuelTransactions/{mc}/tx i tollTransactions/{mc}/tx) — jednym zapytaniem grupowym.
+const GRUPY_BACKUPU = ["tx"];
+
 exports.dailyBackup = onSchedule(
-  { schedule: "0 3 * * *", timeZone: "Europe/Warsaw", region: "europe-west1" },
+  { schedule: "0 3 * * *", timeZone: "Europe/Warsaw", region: "europe-west1", memory: "1GiB", timeoutSeconds: 540 },
   async () => {
     const db = getFirestore();
     const bucket = getStorage().bucket();
@@ -1247,7 +1328,7 @@ exports.dailyBackup = onSchedule(
       const costCount = (fleetData.fleetv2_costs || []).length;
       const fleetFile = bucket.file(`backups/${ts}_fleet-data.json`);
       await fleetFile.save(JSON.stringify(fleetData), { contentType: "application/json" });
-      console.log(`✓ fleet backup: ${vehCount} pojazdów, ${costCount} kosztów → ${fleetFile.name}`);
+      console.log(`✓ fleet backup: ${vehCount} pojazdów → ${fleetFile.name}`);
 
       // 1a. frachty — kolekcja `frachty/{id}`, JEDYNE źródło od 24.09.2026 (tablica i dokument
       // archiwum usunięte). Zapisujemy BEZWARUNKOWO: pusty odczyt to nie jest „nic do backupu",
@@ -1281,6 +1362,32 @@ exports.dailyBackup = onSchedule(
           console.log(`✓ ${nazwa} (kolekcja): ${dane.length} dokumentów → ${plik.name}`);
         }
       }
+
+      // 1c. Pozostałe kolekcje — w całości. Alarm, gdy kolekcja skurczyła się o ponad 20% (i o więcej
+      // niż 3 dokumenty) względem ostatniego udanego backupu: to ślad masowego skasowania, nie zwykłej pracy.
+      const alarmy = [];
+      let poprzednie = {};
+      try {
+        const ost = await db.collection("backupLog").orderBy("ts", "desc").limit(10).get();
+        const ok = ost.docs.map(d => d.data()).find(d => d.status === "ok" && d.kolekcje);
+        if (ok) poprzednie = ok.kolekcje;
+      } catch (e) { console.warn("dailyBackup: brak odczytu poprzedniego backupLog:", e.message); }
+      const kolekcje = {};
+      const zapiszKopie = async (nazwa, snap, zeSciezka) => {
+        kolekcje[nazwa] = snap.size;
+        const dane = snap.docs.map(d => zeSciezka ? { ...d.data(), id: d.id, _sciezka: d.ref.path } : { ...d.data(), id: d.id });
+        await bucket.file(`backups/${ts}_${nazwa}-kolekcja.json`).save(JSON.stringify(dane), { contentType: "application/json" });
+        const bylo = Number(poprzednie[nazwa]) || 0;
+        if (bylo >= 5 && snap.size < bylo * 0.8 && bylo - snap.size > 3) {
+          alarmy.push(`${nazwa}: ${snap.size} dokumentów, w poprzednim backupie ${bylo}`);
+          console.error(`🚨 ${nazwa}: ${snap.size} dokumentów, w poprzednim backupie ${bylo} — SPRAWDŹ BAZĘ`);
+        } else {
+          console.log(`✓ ${nazwa}: ${snap.size} dokumentów`);
+        }
+      };
+      for (const nazwa of KOLEKCJE_BACKUPU) await zapiszKopie(nazwa, await db.collection(nazwa).get(), false);
+      for (const nazwa of GRUPY_BACKUPU) await zapiszKopie(`grupa-${nazwa}`, await db.collectionGroup(nazwa).get(), true);
+      if (frDane.length < 200) alarmy.push(`frachty: tylko ${frDane.length} dokumentów`);
 
       // 2. driverEvents — ostatnie 90 dni (krytyczne dla audytu trasy)
       const cutoff = new Date(Date.now() - 90 * 86400000).toISOString();
@@ -1322,10 +1429,15 @@ exports.dailyBackup = onSchedule(
         eventsCount: events.length,
         auditCount: audit.length,
         cleanedOldBackups: deleted,
+        kolekcje,
+        alarmy,
         status: "ok",
       });
+      if (alarmy.length) await zglosAwarie("dailyBackup", `Backup wykonany, ale kolekcje się skurczyły: ${alarmy.join("; ")}`);
+      else await db.doc("zadaniaLog/dailyBackup").set({ ostatniOkKiedy: new Date().toISOString(), bledowZRzedu: 0 }, { merge: true });
     } catch (e) {
       console.error("dailyBackup error:", e);
+      await zglosAwarie("dailyBackup", `Backup NIE wykonany: ${e.message}`);
       try {
         await db.collection("backupLog").add({
           ts: new Date().toISOString(),
@@ -1474,12 +1586,8 @@ async function runOdometerSnapshot(db, nowMs) {
 exports.monthlyOdometerSnapshot = onSchedule(
   { schedule: "5 0 1 * *", timeZone: "Europe/Warsaw", region: "europe-west1", timeoutSeconds: 120 },
   async () => {
-    const db = getFirestore();
-    try {
-      await runOdometerSnapshot(db, Date.now());
-    } catch (e) {
-      console.error("monthlyOdometerSnapshot error:", e.message);
-    }
+    // Utracony odczyt licznika z 1. dnia miesiąca jest nie do odtworzenia — błąd musi dojść do admina.
+    await zadanieWTle("monthlyOdometerSnapshot", () => runOdometerSnapshot(getFirestore(), Date.now()));
   }
 );
 
@@ -1644,8 +1752,7 @@ exports.refreshKalkulatorRates = onSchedule(
   // 5. dnia miesiąca — po imporcie paliwa za poprzedni miesiąc (zamknięcie 5–10.)
   { schedule: "0 6 5 * *", timeZone: TZ_PL, region: "europe-west1", timeoutSeconds: 300 },
   async () => {
-    try { await zapiszStawkiKalkulatora(getFirestore(), "harmonogram"); }
-    catch (e) { console.error("refreshKalkulatorRates:", e.message); }
+    await zadanieWTle("refreshKalkulatorRates", () => zapiszStawkiKalkulatora(getFirestore(), "harmonogram"));
   }
 );
 
@@ -3844,6 +3951,58 @@ exports.wwReportInbound = onRequest(
       console.error("[wwInbound] error:", e);
       return res.status(500).json({ error: "internal" });
     }
+  }
+);
+
+// ── KM KURSU — stan licznika na starcie i końcu kursu (`kmStart` / `kmEnd`) ─────────────────
+// Audyt 2026-12-03, K4: panel kierowcy pisał te pola wprost do `frachty`, a reguły dają tam zapis
+// tylko biuru — odmowa lądowała w konsoli, kierowca widział „✅ Zapisano”, a w bazie od IV.2026
+// nie było ANI JEDNEGO frachtu z kilometrami. Funkcja zamiast reguły na dwa pola, bo tylko tu da się
+// sprawdzić, że kierowca jest przypisany do auta tego frachtu (reguły nie przeszukają tablicy pojazdów).
+// `zCan: true` — licznik czyta serwer z Atlas (kierowca nie ma dostępu do `gpsProxy` i nie powinien).
+exports.zapiszKmKursu = onCall(
+  { region: "europe-west1", timeoutSeconds: 60 },
+  async (request) => {
+    if (!request.auth) throw new HttpsError("unauthenticated", "Wymagane logowanie.");
+    const rola = request.auth.token.role;
+    const biuro = rola === "admin" || rola === "dyspozytor";
+    if (!biuro && rola !== "kierowca") throw new HttpsError("permission-denied", "Brak uprawnień.");
+    const { frachtId, pole, km, zCan } = request.data || {};
+    if (!frachtId || typeof frachtId !== "string") throw new HttpsError("invalid-argument", "Brak frachtId");
+    if (pole !== "kmStart" && pole !== "kmEnd") throw new HttpsError("invalid-argument", "Nieprawidłowe pole");
+
+    const db = getFirestore();
+    const fracht = await pobierzFracht(db, frachtId);
+    if (!fracht) throw new HttpsError("not-found", "Fracht nie znaleziony");
+    const pojazdy = (await db.doc("fleet/data").get()).data()?.fleetv2_vehicles || [];
+    const auto = pojazdy.find(v => v && v.id === fracht.vehicleId);
+    if (!biuro && !kierowcaMaAuto(auto, request.auth.token.email)) {
+      throw new HttpsError("permission-denied", "To nie jest zlecenie Twojego pojazdu.");
+    }
+
+    let wartosc;
+    if (zCan === true) {
+      if (!auto) return { ok: false, powod: "brak_auta" };
+      let odczyty;
+      try { odczyty = await fetchAtlasOdometers(db); }
+      catch (e) { console.warn("zapiszKmKursu: Atlas:", e.message); return { ok: false, powod: "atlas" }; }
+      const o = odczyty.find(x => x.distanceKm && matchVehicleByPlate([auto], x.deviceName));
+      if (!o) return { ok: false, powod: "brak_odczytu" };
+      wartosc = o.distanceKm;
+      // Nie nadpisuj wartości, którą kierowca już wpisał ręcznie, jeśli zgadza się z licznikiem (±5 km).
+      if (Number(fracht[pole]) > 0 && Math.abs(Number(fracht[pole]) - wartosc) < 5) {
+        return { ok: true, km: Number(fracht[pole]), bezZmian: true };
+      }
+    } else {
+      wartosc = Number(km);
+      if (!isFinite(wartosc) || wartosc <= 0 || wartosc > 5000000) {
+        throw new HttpsError("invalid-argument", "Nieprawidłowy stan licznika");
+      }
+      wartosc = Math.round(wartosc);
+    }
+    const zapisano = await zapiszFracht(db, frachtId, { [pole]: wartosc });
+    if (!zapisano) throw new HttpsError("not-found", "Fracht nie znaleziony");
+    return { ok: true, km: wartosc, zCan: zCan === true };
   }
 );
 
