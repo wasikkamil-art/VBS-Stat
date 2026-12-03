@@ -9423,3 +9423,4 @@ User: „do każdego pracownika trzeba zrobić też możliwość podglądu dla a
 - Osoby z umowami albo dokumentami nie da się usunąć z kartoteki (zostałyby pliki bez właściciela).
 - **Generowanie treści umów NIE jest zrobione** — czeka na wzory od usera (Word albo PDF). Umowy o pracę w panelu KIEROWCÓW nadal są widoczne na liście rodzajów (dodane 1.12 na prośbę usera) — do decyzji, czy też schować.
 - Sprawdzone: test logiki (`test_pracdocs.mjs`), lint 0 błędów, build, atrapa (lista + karta). **NIE sprawdzone**: zapis czegokolwiek na produkcji, odczyt AI umowy pracownika.
+- cd.: user „Tak, wdróż” — reguły `pracownicyDocs` (Firestore i Storage, tylko admin) wdrożone 3.12. Zapis umów i dokumentów pracowników z przeglądarki nadal niesprawdzony na żywo.
