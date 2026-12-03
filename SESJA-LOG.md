@@ -9424,3 +9424,23 @@ User: „do każdego pracownika trzeba zrobić też możliwość podglądu dla a
 - **Generowanie treści umów NIE jest zrobione** — czeka na wzory od usera (Word albo PDF). Umowy o pracę w panelu KIEROWCÓW nadal są widoczne na liście rodzajów (dodane 1.12 na prośbę usera) — do decyzji, czy też schować.
 - Sprawdzone: test logiki (`test_pracdocs.mjs`), lint 0 błędów, build, atrapa (lista + karta). **NIE sprawdzone**: zapis czegokolwiek na produkcji, odczyt AI umowy pracownika.
 - cd.: user „Tak, wdróż” — reguły `pracownicyDocs` (Firestore i Storage, tylko admin) wdrożone 3.12. Zapis umów i dokumentów pracowników z przeglądarki nadal niesprawdzony na żywo.
+
+## 2026-12-03 cd.4 — Audyt całego projektu + pakiet 2 „zamknąć drzwi” (KOD, nic niewdrożone)
+
+User: „audyt projektu całego pod kątem spójności bezpieczeństwa, funkcjonalności, szczelności projektu”, potem „Tak, pakiet 2”. Raport: `AUDYT-2026-12.md` (6 krytycznych, 36 ważnych, drobne; sekcje „sprawdzone i w porządku” oraz „czego NIE zweryfikowałem”).
+
+- W sesji głównej: samodzielna rejestracja w Firebase Auth BYŁA włączona (K2 potwierdzone) — wyłączona 3.12. **Nie sprawdzono, czy ktoś obcy zarejestrował się wcześniej** (porównanie kont Auth z `users`; próba odczytu z tej sesji została zablokowana przez uprawnienia sesji — do zrobienia przez usera albo w sesji z dostępem).
+- Pakiet 2, commity `1675dbb` (front), `5fb3cfc` (reguły), `82126a8` (functions), `4d9ab36` (api):
+  - **K1** — `users/{uid}` klient tworzy wyłącznie z rolą `podglad` (reguła); rolę z dokumentu założonego z wyprzedzeniem przenosi `onRoleChange` po stronie serwera (e-mail z konta Auth, sierotą jest tylko dokument, którego ID nie jest UID-em). Usunięte „pierwszy użytkownik = admin” — **pierwszego admina w pustej bazie trzeba teraz nadać skryptem/konsolą** (istotne przy wdrożeniu u klienta).
+  - **K3** — `wwReportInbound` wymaga sekretu `WW_INBOUND_SECRET` (`?k=` w adresie w SendGrid Inbound Parse), limity plików, dopasowanie rejestracji po fragmencie tylko dla ≥5 znaków.
+  - **K6** — usunięte `importAllCosts`, przycisk „Import 2026” i 344 zaszyte wiersze kosztów (parserem; danych w bazie nie ruszano).
+  - **W8** — `finalizeTrip`: biuro bez zmian, kierowca tylko fracht swojego auta i bez `force`, pozostali odmowa.
+  - **W9** — `/api/claude`: tylko admin/dyspozytor, model z listy (`claude-sonnet-4-6`), limit 8000 tokenów, do Anthropic idzie zbudowany payload. Licznika dziennego per użytkownik NIE ma.
+  - **W10** — `gpsProxy` bez zaszytego loginu/hasła Atlas i bez wariantu z hasłem w adresie. **Hasło Atlas do zmiany przez usera** (było w repo i w logach funkcji).
+  - **W12** — `safeHref` na linkach zdjęć, zlecenia i załączniku czatu (App, DriverPanel, publiczny tracker); mail do klienta i `trackerData` przepuszczają tylko linki do Firebase Storage.
+  - **W19** — panel Użytkownicy używa `DEFAULT_TABS_BY_ROLE` (jedna stała). Niczyich `allowedTabs` w bazie nie zmieniano — kto już stracił zakładki przez stary błąd, ma je nadal odznaczone.
+  - **W20** — reguła: `config/kalkulatorTras` czyta też dyspozytor.
+  - **Lata** — listy `[2024, 2025, 2026]` w 9 miejscach liczone od bieżącego roku (`lataAplikacji`, `przyciskiLat`). Karta „rok do roku” w Trendach nadal ma 2025/2026 na sztywno (`vals25`/`vals26`) — osobna praca.
+- Sprawdzone: lint 0 błędów / 57 ostrzeżeń (bez zmian), build do katalogu tymczasowego, `node --check` na functions i api.
+- **NIEWDROŻONE i NIE sprawdzone na żywo**: reguły, funkcje, front (push robi user). Kolejność wdrożenia: funkcje → push frontu → reguły. `wwReportInbound` wdrażać dopiero po ustawieniu sekretu i zmianie adresu w SendGrid — inaczej dzienny import CSV zacznie dostawać 403.
+- Po wdrożeniu do sprawdzenia przez usera: pierwsze logowanie nowego konta (dostaje `podglad`), kierowca kończy kurs na telefonie (mail do klienta wychodzi), dyspozytor odczytuje dokument przez AI, mapa GPS działa (jedna z trzech pozostałych metod logowania do Atlas), następny poranny import CSV.
