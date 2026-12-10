@@ -53,6 +53,57 @@ function kierowcaMaAuto(auto, mail) {
   );
 }
 
+// ── DANE DLA KONTA KIEROWCY (audyt W1/W2, pakiet 4 etap B, 2026-12-10) ─────────────────────
+// Kierowca nie czyta już `frachty` ani `fleet/data` — dostaje kopie bez kwot i bez danych innych
+// aut, utrzymywane przez trzy wyzwalacze poniżej. Opis i lista pól: functions/lib/daneKierowcow.js.
+const daneKierowcow = require("./lib/daneKierowcow");
+
+exports.kursDlaKierowcy = onDocumentWritten(
+  { document: "frachty/{id}", region: "europe-west1" },
+  async (event) => {
+    const przed = event.data?.before?.exists ? event.data.before.data() : null;
+    const po = event.data?.after?.exists ? event.data.after.data() : null;
+    try {
+      await daneKierowcow.odswiezKurs(getFirestore(), event.params.id, przed, po);
+    } catch (e) {
+      console.error(`[kursDlaKierowcy] ${event.params.id}:`, e.message);
+      await zglosAwarie("kursDlaKierowcy", `Kopia kursu ${event.params.id} dla kierowcy nie została odświeżona: ${e.message}`);
+    }
+  }
+);
+
+exports.autaKierowcowPoFlocie = onDocumentWritten(
+  { document: "fleet/data", region: "europe-west1" },
+  async (event) => {
+    const przed = event.data?.before?.data()?.fleetv2_vehicles || null;
+    const po = event.data?.after?.data()?.fleetv2_vehicles || null;
+    if (JSON.stringify(przed) === JSON.stringify(po)) return; // zmiana poza pojazdami (kategorie, dokumenty…)
+    try {
+      const w = await daneKierowcow.odswiezAutaKierowcow(getFirestore());
+      if (w.zapisane || w.usuniete) console.log("[autaKierowcowPoFlocie]", JSON.stringify(w));
+    } catch (e) {
+      console.error("[autaKierowcowPoFlocie]", e.message);
+      await zglosAwarie("autaKierowcow", `Dane auta dla kont kierowców nie zostały odświeżone po zmianie floty: ${e.message}`);
+    }
+  }
+);
+
+exports.autaKierowcowPoKoncie = onDocumentWritten(
+  { document: "users/{uid}", region: "europe-west1" },
+  async (event) => {
+    const przed = event.data?.before?.data() || {};
+    const po = event.data?.after?.data() || {};
+    if (przed.role !== "kierowca" && po.role !== "kierowca") return;
+    if (przed.role === po.role && przed.email === po.email) return;
+    try {
+      await daneKierowcow.odswiezAutaKierowcow(getFirestore());
+    } catch (e) {
+      console.error("[autaKierowcowPoKoncie]", e.message);
+      await zglosAwarie("autaKierowcow", `Dane auta dla kont kierowców nie zostały odświeżone po zmianie konta: ${e.message}`);
+    }
+  }
+);
+
 // ── SYGNAŁ AWARII ZADAŃ W TLE (audyt 2026-12-03, W29) ──────────────────────────────────────
 // Zaplanowane maile i zadania kończyły się po cichu: brak klucza, wyjątek albo połknięty błąd
 // zostawały wyłącznie w logach funkcji, których nikt nie czyta. Teraz każde zadanie zostawia stan
