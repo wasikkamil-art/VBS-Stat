@@ -1600,7 +1600,11 @@ function App({ user, role, appUsers = [], allowedTabs = null }) {
       // Kursy SWOJEGO auta z kopii bez kwot. Pusta lista jest tu prawdą (nowe auto bez kursów).
       if (!mojeAutoId) { setFrachtyList([]); return; }
       const q = query(collection(db, "kursyKierowcow"), where("vehicleId", "==", mojeAutoId));
+      let zgloszone = false;
       const unsubK = onSnapshot(q, (snap) => {
+        // Ślad w dzienniku, że nowa ścieżka faktycznie zadziałała (raz na sesję) — bez niego
+        // brak wpisu o awaryjnym powrocie nie odróżniał „działa" od „telefon ma starą wersję".
+        if (!zgloszone) { zgloszone = true; logAction("kierowca_nowe_zrodlo", "auth", { kursy: snap.size, auto: mojeAutoId }); }
         setFrachtyList(snap.docs.map((d) => ({ ...d.data(), id: d.id })));
       }, (err) => {
         console.error("[kursy kierowcy] onSnapshot:", err.code || "", err.message || err);
