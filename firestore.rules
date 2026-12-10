@@ -114,8 +114,8 @@ service cloud.firestore {
     }
 
     match /fleet/{docId} {
-      // Kierowca czyta stąd swój pojazd (przejściowo cały dokument — etap B pakietu 4 to zawęzi).
-      allow read: if biuroLubKierowca();
+      // Tylko biuro. Kierowca dostaje swoje auto z `kierowcyAuta/{uid}` (pakiet 4 etap B, krok 2).
+      allow read: if canEdit();
       allow create: if canEdit();
       // 2026-04-30: po fix array race condition — wszystkie writes przechodzą przez
       // runTransaction. Plus anti-wipe guard chroni przed mass-delete (max 3 elementy
@@ -151,8 +151,8 @@ service cloud.firestore {
     }
 
     match /frachty/{frachtId} {
-      // Kierowca czyta kursy swojego auta (przejściowo całą kolekcję — etap B pakietu 4 to zawęzi).
-      allow read: if biuroLubKierowca();
+      // Tylko biuro. Kierowca dostaje kursy bez kwot z `kursyKierowcow` (pakiet 4 etap B, krok 2).
+      allow read: if canEdit();
       allow create, update: if canEdit();
       allow delete: if isAdmin();
     }
@@ -330,7 +330,8 @@ service cloud.firestore {
     // PAUZY — czas pracy kierowców
     // ═══════════════════════════════════════════════════════════════
     match /pauzy/{docId} {
-      allow read: if biuroLubKierowca();
+      // Kierowca: tylko pauzy SWOJEGO auta (zapytanie z `where("vehicleId", "==", …)`).
+      allow read: if canEdit() || toMojeAuto(resource.data.vehicleId);
       allow create, update, delete: if canEdit();
     }
 
@@ -452,7 +453,7 @@ service cloud.firestore {
     match /fuelEntries/{docId} {
       // Odczyt: kierowca widzi tankowania swojego auta, także poprzedniego kierowcy (decyzja usera
       // 10.12.2026) — zawężenie do auta robi etap B. Zapis: tylko na własny e-mail (audyt W7).
-      allow read: if biuroLubKierowca();
+      allow read: if canEdit() || toMojeAuto(resource.data.vehicleId);
       allow create: if canEdit() || (isKierowca() && mojEmail(request.resource.data.driverEmail));
       allow update: if canEdit();
       allow delete: if canEdit() || (isKierowca() && mojEmail(resource.data.driverEmail));
@@ -467,7 +468,7 @@ service cloud.firestore {
       // Zapis: kierowca tylko na własny e-mail — wcześniej każdy zalogowany mógł wpisać fałszywe
       // „dotarcie na rozładunek" cudzego frachtu (audyt W7). Własną notatkę kierowca może poprawić
       // (dotąd poprawka była po cichu odmawiana), ale nie może zmienić autora, frachtu ani auta.
-      allow read: if biuroLubKierowca();
+      allow read: if canEdit() || toMojeAuto(resource.data.vehicleId);
       allow create: if canEdit() || (isKierowca() && mojEmail(request.resource.data.driverEmail));
       allow update: if canEdit() || (
         isKierowca() && mojEmail(resource.data.driverEmail)
