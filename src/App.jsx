@@ -202,6 +202,25 @@ const DATA_REF = () => doc(db, "fleet", "data");
 // Powód przenosin: dokument dobijał do limitu 1 MiB, każde wejście do apki ściągało
 // całe ~700 KB, a zmiana jednego frachtu przesyłała wszystkie 730.
 const FRACHTY_COL = () => collection(db, "frachty");
+
+// Pokoje czatu widoczne dla osoby z biura (audyt W5, 2026-12-10). Reguły pozwalają czytać pokój
+// tylko członkowi, a kanały i wątki WhatsApp całemu biuru — zapytanie „cała kolekcja" jest więc
+// odmawiane i listę składamy z trzech zapytań, które reguły potrafią sprawdzić.
+// `cb` dostaje tablicę `{id, ...dane}` bez powtórzeń. Zwraca funkcję wyłączającą nasłuch.
+function nasluchPokojowCzatu(uid, cb, onErr = () => {}) {
+  const czesci = [{}, {}, {}];
+  const wyslij = () => cb(Object.values(Object.assign({}, ...czesci)));
+  const pytania = [
+    query(collection(db, "chatRooms"), where("members", "array-contains", uid)),
+    query(collection(db, "chatRooms"), where("type", "==", "channel")),
+    query(collection(db, "chatRooms"), where("type", "==", "whatsapp")),
+  ];
+  const wyl = pytania.map((q, i) => onSnapshot(q, (snap) => {
+    czesci[i] = Object.fromEntries(snap.docs.map(d => [d.id, { id: d.id, ...d.data() }]));
+    wyslij();
+  }, onErr));
+  return () => wyl.forEach(f => f());
+}
 const FRACHT_REF = (id) => doc(db, "frachty", id);
 
 // KOSZTY i IMI: ta sama droga co frachty (2026-09-25). W `fleet/data` zostawały jako
@@ -984,127 +1003,71 @@ export default function Root() {
             await u.getIdToken(true);
             _justLoggedIn = false;
           }
-          const tokenResult = await u.getIdTokenResult();
-          const claimRole = tokenResult.claims.role;
-          let tokenRole = claimRole;
+          // ROLA = WYŁĄCZNIE Custom Claim z tokena (audyt K2, 2026-12-10). Reguły bazy widzą tylko claim,
+          // więc pokazywanie interfejsu wg roli z dokumentu `users` (dawny „fallback") dawało ekran,
+          // którego dane i tak były odmawiane. Konto bez claimu albo z rolą `podglad` dostaje ekran
+          // „czeka na nadanie roli" i nie uruchamia żadnego nasłuchu danych firmy.
+          const czytajClaim = async (wymus) => {
+            if (wymus) await u.getIdToken(true);
+            return (await u.getIdTokenResult()).claims.role || null;
+          };
+          let tokenRole = await czytajClaim(false);
 
-          // 2. Custom Claim z token Auth = source of truth (JWT podpisany przez Firebase Auth,
-          // nie da się pisać z client-side — tylko CF/Admin SDK). Firestore /users tylko jako
-          // fallback gdy token jeszcze nie ma claim (np. nowy user, CF onRoleChange opóźnienie).
-          // Naprawione 2026-05-04 po incydencie kiedy Firestore role była niezgodna z claim.
           const userSnap = await getDoc(doc(db, "users", u.uid));
-          if (userSnap.exists()) {
-            const firestoreRole = userSnap.data().role;
-            if (!claimRole && firestoreRole) {
-              // Token bez claim — najpierw force refresh (CF onRoleChange może mieć
-              // opóźnienie). Jeśli nadal brak — fallback do Firestore role.
-              console.warn(`[role] Token bez Custom Claim, force refresh + retry...`);
-              try {
-                await u.getIdToken(true);
-                const refreshed = await u.getIdTokenResult();
-                if (refreshed.claims.role) {
-                  tokenRole = refreshed.claims.role;
-                  console.log(`[role] Po refresh claim="${tokenRole}"`);
-                } else {
-                  tokenRole = firestoreRole;
-                  console.warn(`[role] Po refresh nadal brak claim. Fallback do Firestore: ${firestoreRole}`);
-                }
-              } catch (e) {
-                tokenRole = firestoreRole;
-                console.error(`[role] Force refresh failed: ${e.message}. Fallback Firestore.`);
-              }
-            } else if (claimRole && firestoreRole && claimRole !== firestoreRole) {
-              // Niezgodność: claim ≠ Firestore. Token może być stale (Firebase Auth
-              // cache). Force refresh i sprawdź ponownie zanim ustawimy rolę. Bez
-              // tego user widzi "Podgląd" przy login mimo że jest adminem (incident
-              // 2026-05-04, 2026-05-05, 2026-05-06).
-              console.warn(`[role] Niezgodność claim="${claimRole}" vs firestore="${firestoreRole}". Force refresh...`);
-              try {
-                await u.getIdToken(true);
-                const refreshed = await u.getIdTokenResult();
-                const refreshedRole = refreshed.claims.role;
-                if (refreshedRole) {
-                  tokenRole = refreshedRole;
-                  if (refreshedRole !== firestoreRole) {
-                    console.warn(`[role] Po refresh nadal niezgodność: claim="${refreshedRole}" vs firestore="${firestoreRole}". Używam claim (security).`);
-                  } else {
-                    console.log(`[role] Po refresh OK: claim="${refreshedRole}"`);
-                  }
-                }
-              } catch (e) {
-                console.error(`[role] Force refresh failed: ${e.message}. Używam stale claim.`);
-              }
-            }
-          } else {
-            // Dokument z UID nie istnieje — szukaj po emailu (mógł być dodany z losowym ID)
-            const allUsersSnap = await getDocs(collection(db, "users"));
-            const byEmail = allUsersSnap.docs.find(d => d.data().email === u.email);
-            // Od 2026-12-03 (audyt K1) reguły pozwalają utworzyć własny dokument WYŁĄCZNIE z rolą
-            // `podglad` — wcześniej klient wpisywał tu rolę sam (także „pierwszy użytkownik = admin"),
-            // więc każde konto bez dokumentu mogło zrobić z siebie admina. Rolę z dokumentu
-            // przygotowanego przez admina pod losowym ID przenosi teraz Cloud Function `onRoleChange`
-            // (i ona kasuje stary dokument); listener niżej podchwyci zmianę i odświeży uprawnienia.
-            if (byEmail) {
-              tokenRole = byEmail.data().role || "podglad"; // tylko wygląd na pierwsze sekundy
-              await setDoc(doc(db, "users", u.uid), {
-                email: u.email,
-                role: "podglad",
-                createdAt: new Date().toISOString(),
-              });
-            } else if (!tokenRole) {
-              // Nowy użytkownik bez przygotowanego dokumentu — zawsze `podglad`; wyższą rolę nadaje admin.
-              tokenRole = "podglad";
-              await setDoc(doc(db, "users", u.uid), {
-                email: u.email,
-                role: "podglad",
-                createdAt: new Date().toISOString(),
-              });
-            }
+          if (!userSnap.exists()) {
+            // Reguły pozwalają utworzyć własny dokument WYŁĄCZNIE z rolą `podglad` (audyt K1).
+            // Rolę z dokumentu przygotowanego przez admina pod losowym ID przenosi Cloud Function
+            // `onRoleChange`; nasłuch niżej podchwyci zmianę. Klient nie czyta już całej kolekcji `users`.
+            await setDoc(doc(db, "users", u.uid), {
+              email: u.email,
+              role: "podglad",
+              createdAt: new Date().toISOString(),
+            });
+          } else if (userSnap.data().role && userSnap.data().role !== tokenRole) {
+            // Token mógł się zestarzeć (incydenty 2026-05-04/05/06) — jedno odświeżenie od razu.
+            try { tokenRole = await czytajClaim(true); } catch (e) { console.error("[role] odświeżenie tokena:", e.message); }
           }
 
-          setRole(tokenRole);
+          setRole(tokenRole || "podglad");
 
           // Rejestruj FCM token do push notifications
           registerFCMToken(u.uid);
 
-          // 3. Nasłuchuj zmian roli (claimsUpdatedAt) — kiedy admin zmieni rolę,
-          //    Cloud Function zaktualizuje claimsUpdatedAt → odświeżamy token
-          //    Dodatkowo synchronizujemy allowedTabs (per-user custom tab access)
-          unsubClaims = onSnapshot(doc(db, "users", u.uid), async (snap) => {
+          // Nasłuch własnego dokumentu: zmiana roli przez admina → Cloud Function ustawia claim →
+          // odświeżamy token. Claim bywa spóźniony o kilka sekund, więc ponawiamy (do ~40 s).
+          let proba = 0, licznik = null;
+          const zgraj = async (rolaWDokumencie) => {
+            let claim = null;
+            try { claim = await czytajClaim(true); } catch (e) { console.error("[role] odświeżenie tokena:", e.message); }
+            setRole(claim || "podglad");
+            if (rolaWDokumencie && claim !== rolaWDokumencie && proba < 10) {
+              proba++;
+              licznik = setTimeout(() => zgraj(rolaWDokumencie), 4000);
+            }
+          };
+          const unsubDok = onSnapshot(doc(db, "users", u.uid), async (snap) => {
             if (!snap.exists()) return;
             const data = snap.data();
-
             // Aktualizuj allowedTabs na żywo (jeśli admin zmieni uprawnienia)
             setAllowedTabs(Array.isArray(data.allowedTabs) ? data.allowedTabs : null);
-
-            const freshToken = await u.getIdTokenResult();
-            const currentTokenRole = freshToken.claims.role;
-
-            // Jeśli rola w Firestore różni się od tokena — wymuś odświeżenie
-            if (data.role && data.role !== currentTokenRole) {
-              await u.getIdToken(true); // force refresh
-              const refreshed = await u.getIdTokenResult();
-              if (refreshed.claims.role && refreshed.claims.role !== currentTokenRole) {
-                setRole(refreshed.claims.role);
-              } else if (data.role) {
-                // Fallback: Claims nie zaktualizowane (Cloud Function problem) — użyj roli z Firestore
-                setRole(data.role);
-              }
+            const obecny = (await u.getIdTokenResult()).claims.role || null;
+            if (data.role && data.role !== obecny) {
+              if (licznik) clearTimeout(licznik);
+              proba = 0;
+              zgraj(data.role);
             }
-          });
+          }, (e) => console.error("[role] nasłuch własnego konta:", e.message));
+          unsubClaims = () => { unsubDok(); if (licznik) clearTimeout(licznik); };
 
         } catch (e) {
           console.error("Blad ladowania roli:", e);
           setRole("podglad");
         }
         setRoleLoaded(true);
-        // Wczytaj wszystkich użytkowników
-        getDocs(collection(db, "users")).then(snap => {
-          setAppUsers(snap.docs.map(d => ({ uid: d.id, ...d.data() })));
-        }).catch(() => {});
       } else {
         setRole(null);
         setRoleLoaded(false);
+        setAppUsers([]);
       }
     });
 
@@ -1114,9 +1077,28 @@ export default function Root() {
     };
   }, []);
 
+  // Lista kont (nazwy w czacie, wybór osób) — tylko biuro; reguły odmawiają jej pozostałym rolom.
+  useEffect(() => {
+    if (!user || (role !== "admin" && role !== "dyspozytor")) return;
+    getDocs(collection(db, "users")).then(snap => {
+      setAppUsers(snap.docs.map(d => ({ uid: d.id, ...d.data() })));
+    }).catch(() => {});
+  }, [user, role]);
+
   if (user === undefined) return <div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",background:"#f8f9fb",fontSize:32}}><IconTruck size={32}/></div>;
   if (!user) return <LoginScreen />;
   if (!roleLoaded) return <div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",background:"#f8f9fb",fontSize:32}}><IconTruck size={32}/></div>;
+  if (!["admin", "dyspozytor", "kierowca"].includes(role)) return (
+    <div style={{minHeight:"100vh",display:"flex",alignItems:"center",justifyContent:"center",background:"#f8f9fb",padding:24}}>
+      <div style={{maxWidth:420,background:"#fff",border:"1px solid #e5e7eb",borderRadius:16,padding:28,textAlign:"center"}}>
+        <div style={{display:"flex",justifyContent:"center",marginBottom:12,color:"#1f2937"}}><IconTruck size={32}/></div>
+        <h1 style={{fontSize:18,fontWeight:700,color:"#111827",margin:"0 0 8px"}}>Konto czeka na nadanie uprawnień</h1>
+        <p style={{fontSize:14,color:"#4b5563",margin:"0 0 6px",lineHeight:1.5}}>Zalogowano jako <b>{user.email}</b>. Administrator musi przypisać temu kontu rolę — do tego czasu aplikacja nie pokazuje żadnych danych.</p>
+        <p style={{fontSize:13,color:"#6b7280",margin:"0 0 18px",lineHeight:1.5}}>Po nadaniu roli ten ekran zmieni się sam, zwykle w ciągu kilkunastu sekund.</p>
+        <button onClick={() => signOut(auth)} style={{padding:"10px 18px",borderRadius:10,border:"1px solid #d1d5db",background:"#fff",color:"#111827",fontWeight:600,fontSize:14,cursor:"pointer"}}>Wyloguj</button>
+      </div>
+    </div>
+  );
   return <App user={user} role={role} appUsers={appUsers} allowedTabs={allowedTabs} />;
   /* eslint-enable react-hooks/rules-of-hooks */
 }
@@ -1757,6 +1739,7 @@ function App({ user, role, appUsers = [], allowedTabs = null }) {
 
   // ── OPERACYJNE — osobna kolekcja ──
   useEffect(() => {
+    if (isKierowca) return; // panel kierowcy z nich nie korzysta; reguły odmawiają (audyt W1)
     const unsub = onSnapshot(collection(db, "operacyjne"), (snap) => {
       setOperacyjne(snap.docs.map(d => ({ id: d.id, ...d.data() })));
     }, (err) => console.error("operacyjne onSnapshot error", err));
@@ -1827,21 +1810,27 @@ function App({ user, role, appUsers = [], allowedTabs = null }) {
   }, []);
 
   // ── DRIVER DOCS — paragony, faktury, mandaty od kierowców ──
+  // Kierowca pyta WYŁĄCZNIE o własne (reguły odmawiają mu cudzych paragonów i mandatów — audyt W3).
   useEffect(() => {
-    const unsub = onSnapshot(collection(db, "driverDocs"), (snap) => {
+    if (isKierowca && !user?.email) return;
+    const zrodlo = isKierowca
+      ? query(collection(db, "driverDocs"), where("driverEmail", "==", user.email))
+      : collection(db, "driverDocs");
+    const unsub = onSnapshot(zrodlo, (snap) => {
       setDriverDocs(snap.docs.map(d => ({ id: d.id, ...d.data() })));
     }, (err) => console.error("driverDocs onSnapshot error", err));
     return () => unsub();
-  }, []);
+  }, [isKierowca, user?.email]);
 
   // ── SPRAWY — osobna kolekcja ──
   useEffect(() => {
+    if (isKierowca) return; // sprawy są dla biura; reguły odmawiają kierowcy (audyt W3)
     const q = query(collection(db, "sprawy"), orderBy("dataUtworzenia", "desc"));
     const unsub = onSnapshot(q, (snap) => {
       setSprawyList(snap.docs.map(d => ({ id: d.id, ...d.data() })));
     }, (err) => console.error("sprawy onSnapshot error", err));
     return () => unsub();
-  }, []);
+  }, [isKierowca]);
 
   // ── DOKUMENTY POJAZDÓW — kolekcja `vehicleDocs` (nowy panel pojazdów, XI.2026) ──
   // Czyta tylko biuro (admin/dyspozytor): wpisy niosą linki do umów leasingu i polis,
@@ -3091,16 +3080,14 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
 
   // ── CZAT — liczba nieprzeczytanych pokojów (badge w sidebar) ──
   useEffect(() => {
-    if (!user) { setChatUnreadCount(0); return; }
-    const q = query(collection(db, "chatRooms"), orderBy("lastMessageAt", "desc"));
-    const unsub = onSnapshot(q, (snap) => {
+    if (!user || !canEdit) { setChatUnreadCount(0); return; } // czat jest dla biura (audyt W5)
+    const unsub = nasluchPokojowCzatu(user.uid, (rooms) => {
       const norm = (v) => {
         if (!v || typeof v !== "object") return v;
         if (typeof v.toDate === "function") return v.toDate().toISOString();
         if (typeof v.seconds === "number") return new Date(v.seconds * 1000).toISOString();
         return v;
       };
-      const rooms = snap.docs.map(d => ({ id: d.id, ...d.data() }));
       const myRooms = rooms.filter(r => r.type === "channel" || (r.members || []).includes(user.uid));
       const unreadRooms = myRooms.filter(r => {
         if (r.type === "self") return false;
@@ -3131,9 +3118,9 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
       } else {
         setChatUnreadMsgCount(0);
       }
-    }, () => {});
+    });
     return () => unsub();
-  }, [user?.uid]);
+  }, [user?.uid, canEdit]);
 
   // ── PAUZY KIEROWCÓW — osobna kolekcja ──
   // Bug B (2026-05-04): subscription wbiła się w stale state po permission-denied
@@ -3240,7 +3227,8 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
   // `useEffect([costs]) → safeDbSet(SK.costs)`. Był ostatnim takim w tym pliku — dokładnie ten
   // mechanizm (stale state nadpisuje świeże zmiany z innej karty) kosztował 10 frachtów
   // w kwietniu. Dziś zapisuje każda mutacja z osobna: dbAddKoszt / dbZapiszKoszt / dbUsunKoszt.
-  useEffect(() => { if (loaded && categories.length > 0) safeDbSet(SK.categories, categories); }, [categories, loaded]);
+  // Tylko biuro: sesja kierowcy nie ma prawa zapisu `fleet/data`, a bez warunku próbowała przy każdej zmianie.
+  useEffect(() => { if (canEdit && loaded && categories.length > 0) safeDbSet(SK.categories, categories); }, [categories, loaded, canEdit]);
   // FIX 2026-05-07 (faza 2): USUNIĘTY useEffect [docs, loaded] → safeDbSet.
   // onSave/onDelete/onEdit dokumentów używają atomic helpers (dbAddToArrayField,
   // dbDeleteFromArrayField, dbUpdateInArrayField). Cichy writeback eliminowany.
@@ -3249,7 +3237,7 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
   // onAdd/onDelete IMI używają atomic helpers (dbAddToArrayField, dbDeleteFromArrayField).
   // Wcześniej cichy writeback mógł cofać delete (28 IMI zniknęło-wróciło 2026-05-06 wieczór).
   // useEffect(() => { if (loaded && imiRecords.length > 0) safeDbSet(SK.imi, imiRecords); },        [imiRecords, loaded]);
-  useEffect(() => { if (loaded && rentRecords.length > 0) safeDbSet(SK.rent, rentRecords); },     [rentRecords, loaded]);
+  useEffect(() => { if (canEdit && loaded && rentRecords.length > 0) safeDbSet(SK.rent, rentRecords); },     [rentRecords, loaded, canEdit]);
 
 
   // ── CSS INJECTION ──
@@ -5518,10 +5506,9 @@ function ChatTab({ currentUser, appUsers = [], vehicles = [], showToast, onActiv
 
   // ── POKOJE (real-time) ──
   useEffect(() => {
-    const q = query(collection(db, "chatRooms"), orderBy("lastMessageAt", "desc"));
-    const unsub = onSnapshot(q, (snap) => {
-      const all = snap.docs.map(d => {
-        const data = { id: d.id, ...d.data() };
+    const unsub = nasluchPokojowCzatu(currentUser.uid, (surowe) => {
+      const all = surowe.map(d => {
+        const data = { ...d };
         // Normalizuj serverTimestamp() pola: Firestore Timestamp → ISO string
         const norm = (v) => {
           if (!v || typeof v !== "object") return v;
