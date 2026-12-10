@@ -64,19 +64,17 @@ Wzór: `netto = brutto / (1 + VAT)`
 
 ## 5. Struktura danych w Firebase
 
-### Główny dokument: `fleet/data`
+### Główny dokument: `fleet/data` (stan 2026-12)
 
-| Pole | Typ | Opis |
-|------|-----|------|
-| `fleetv2_costs` | array[1358] | Koszty (paliwo, opłaty, serwis...) |
-| `fleetv2_frachty` | array[544] | Frachty |
-| `fleetv2_vehicles` | array[6] | Pojazdy |
-| `fleetv2_records` | array[72] | Rekordy miesięczne |
-| `fleetv2_rent` | array[82] | Rentowność |
-| `fleetv2_categories` | array[17] | Kategorie kosztów |
-| `fleetv2_imi` | array[34] | Dane IMI |
-| `fleetv2_docs` | array[0] | Dokumenty |
-| `fleetv2_sprawy` | array[0] | Sprawy (przeniesione do kolekcji) |
+> Frachty, koszty i IMI **nie są już tablicami** w tym dokumencie — od 24–25.09.2026 leżą
+> w kolekcjach `frachty`, `costs`, `imi`. Odczyt starej tablicy zwraca ciszę, nie błąd.
+
+| Pole | Opis |
+|------|------|
+| `fleetv2_vehicles` | Pojazdy (9: v1–v9) |
+| `fleetv2_categories` | Kategorie kosztów |
+| `fleetv2_rent` | Rentowność — wpisy ręczne |
+| `fleetv2_docs` | Dokumenty firmowe |
 
 ### Kolekcje osobne:
 - `operacyjne` — dane operacyjne per pojazd/miesiąc (km, litry, spalanie, cenaPaliwa)
@@ -417,7 +415,7 @@ Trzy odnogi zasilają się z różnych źródeł i **zapalają w różnych momen
 |---|---|---|
 | **Frachty** (kwoty, km, dyspozytor) | na bieżąco, w trakcie miesiąca | dyspozytorzy w aplikacji |
 | **Km per kraj** z licznika CAN | **codziennie 2:10**, automatycznie | `aggregateCountryKm` |
-| **Koszty** (paliwo, leasing, wypłaty, opłaty) | po zamknięciu miesiąca | **user + Claude razem** — wpis idzie w DWA miejsca (baza `fleetv2_costs` + arkusz Total_26) i sumy muszą się zgadzać w obu |
+| **Koszty** (paliwo, leasing, wypłaty, opłaty) | po zamknięciu miesiąca | **user + Claude razem** — wpis idzie w DWA miejsca (kolekcja `costs` + arkusz Total_26) i sumy muszą się zgadzać w obu |
 | **Eksporty NegoMetal / e-TOLL** | **5–10 dnia następnego miesiąca** | user pobiera z portali przy zamykaniu miesiąca |
 
 ### Kiedy zapala się która odnoga

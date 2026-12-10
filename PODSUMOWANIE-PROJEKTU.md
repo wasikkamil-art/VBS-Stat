@@ -6,7 +6,121 @@
 
 ---
 
-## 0. STAN AKTUALNY (TL;DR dla nowego chatu)
+## 0. STAN AKTUALNY — 2026-12-10 (spisany z kodu, nie z pamięci)
+
+> Ta sekcja zastępuje wszystko poniżej tam, gdzie się różnią. Sekcje 0b–19 to stan z **27.04.2026**
+> — zostają jako historia decyzji, ale liczby, numery linii i lista modułów są w nich nieaktualne.
+> Chronologia zmian: `SESJA-LOG.md`. Audyt i lista ustaleń: `AUDYT-2026-12.md`.
+
+### Architektura w liczbach
+
+| Co | Stan |
+|---|---|
+| Front | React 18 + Vite 5 + Tailwind 3; `src/App.jsx` ~17 150 linii + 32 pliki w `src/components/` (ładowane leniwie) + 44 pliki w `src/utils/` |
+| Backend | Firebase: Firestore, Auth (role w custom claims), Storage, Cloud Functions v2 `europe-west1` |
+| Funkcje | `functions/index.js` ~4 600 linii, 40 eksportów + `functions/lib/` (12 modułów) |
+| Hosting | Vercel z gałęzi `main` → `fleetstat.pl`; Firebase Hosting to tylko kopia zapasowa |
+| Poczta wychodząca | **Resend** (nie SendGrid — nazwa pola `sendgridApiKey` jest historyczna) |
+| Service Worker | `public/sw.js`, cache `fleetstat-v6`, `index.html` zawsze z sieci |
+| Główny plik JS | ~1,80 MB (gzip ~475 kB) |
+| Testy | `npm run test:unit` — 15 testów logiki (`tests/unit/`, wbudowany `node --test`); `npm run test:e2e` — smoke Playwright na produkcji |
+| Hak pre-push | lint → testy jednostkowe → build |
+
+### Gdzie leżą dane
+
+**Kolekcje, nie tablice.** Frachty, koszty i IMI przeniesione z dokumentu `fleet/data` do kolekcji
+(24–25.09.2026). Odczyt starej tablicy zwraca ciszę, nie błąd.
+
+| Dane | Miejsce |
+|---|---|
+| Frachty | kolekcja `frachty` |
+| Koszty | kolekcja `costs` |
+| IMI | kolekcja `imi` |
+| Pojazdy, kategorie kosztów, rentowność ręczna, dokumenty firmowe | dokument `fleet/data` (pola `fleetv2_vehicles`, `fleetv2_categories`, `fleetv2_rent`, `fleetv2_docs`) |
+| Dane operacyjne (km, litry, dni per auto/miesiąc) | `operacyjne` |
+| Paliwo z kart | `fuelTransactions/{miesiąc}/tx`, stacje w `fuelStations` |
+| Opłaty drogowe | `tollTransactions`, `tollAnalysis`, km per kraj w `countryKmDaily` |
+| Czas pracy i tachograf | `driverActivities`, `dddFiles`, `pauzy` |
+| Kierowca w trasie | `driverEvents`, `fuelEntries`, `driverDocs`, zdjęcia w Storage |
+| Kadry | `kierowcy`, `kierowcyDocs`, `kierowcyWyplaty`, `pracownicy`, `pracownicyDocs`, `zatrudnienia`, `przekroczeniaGranic` |
+| Pojazdy — dokumenty i zadania | `vehicleDocs`, `zadaniaAuta`, `uruchomienia`, `planerAuta` |
+| Planer tras | `planyTras`, `realizacjeTras` |
+| Licznik i GPS | `odometerSnapshots`, `vehicleKmMonthly`, `gpsBreadcrumbs` |
+| **Kopie dla kierowców (bez kwot)** | `kursyKierowcow`, `kierowcyAuta` — pisze tylko serwer |
+| Konta i dzienniki | `users`, `auditLog`, `loginEvents`, `emailLogs`, `emailRecipients`, `config` |
+
+### Role (od 10.12.2026 egzekwowane w regułach, nie tylko w ekranie)
+
+- **admin**, **dyspozytor** — biuro; widoczne zakładki wg `allowedTabs` konta (zmienia tylko admin).
+- **kierowca** — panel mobilny. Czyta wyłącznie kopie bez kwot (`kursyKierowcow`, `kierowcyAuta`)
+  i zdarzenia, tankowania, pauzy **swojego auta**. Nie ma dostępu do `frachty`, `costs`, `fleet/data`.
+- **podglad** / konto bez roli — ekran „konto czeka na nadanie uprawnień", żadnych danych.
+- Rola pochodzi z custom claim tokenu (`onRoleChange` przenosi ją z dokumentu `users`).
+
+### Zakładki biura
+
+Przegląd · Frachty · FV · Koszty · Pojazdy · Rentowność (z Trendami) · Analizy · Paliwo ·
+Dokumenty · IMI · Serwis · GPS · Sprawy · Kierowcy (kierowcy, pracownicy biura, dokumenty firmowe).
+**Czat jest wyłączony** flagą `CZAT_WLACZONY = false` w `src/App.jsx` (firma używa SlickShift) — dane zostały.
+
+### Moduły dodane po 27.04.2026 (nie ma ich w sekcjach poniżej)
+
+| Moduł | Plik | Uwagi |
+|---|---|---|
+| Paliwo — import 3 kart, mapa, podsumowanie | `PaliwoTab.jsx`, `utils/fuelParsers.js` | paliwo tylko z kart |
+| Analizy — rankingi, opłaty drogowe, dyspozytorzy | `AnalizyTab.jsx`, `RankingTab.jsx`, `OplatyDrogoweAnaliza.jsx`, `DyspozytorzyAnaliza.jsx` | |
+| Kalkulator tras | `KalkulatorTras.jsx`, CF `refreshKalkulatorRates` | stawki z własnych faktur |
+| Planer tras i rozliczenie plan/wykonanie | `utils/planerTrasy.js`, `RozliczenieTrasyPanel.jsx` | |
+| Planer załadunku 3D | `PlanerZaladunku.jsx` | zaparkowany 17.11 |
+| Kierowcy — kartoteka, umowy, wypłaty, listy | `KierowcyPanel.jsx`, `WyplatyKierowcow.jsx`, `ListyKierowcy.jsx` | |
+| Granice i delegowanie | `DelegowanieKierowcow.jsx`, `utils/delegowanie.js` | poglądowy, wypłat nie rusza |
+| Pracownicy biura | `PracownicyPanel.jsx`, `KartaPracownika.jsx` | tylko admin |
+| Pojazdy — panel, zadania, uruchomienie auta | `PojazdyPanel.jsx`, `ZadaniaAuta.jsx`, `UruchomienieAuta.jsx` | |
+| Koszt ze skanu faktury (AI) | `OknoKosztu.jsx`, `utils/kosztZDokumentu.js`, CF `kosztDoArkusza` | |
+| Dokumenty firmowe | `DokFirmowePanel.jsx` | |
+| Kilka zleceń i waluta na frachcie | `utils/zleceniaFrachtu.js`, `utils/walutaFrachtu.js` | `cenaEur` zawsze w euro |
+| Tachograf — zgodność i raport czasu pracy | `TachografComplianceSection.jsx`, `RaportCzasuPracy.jsx` | |
+| Granica błędu ekranu | `GranicaBledu.jsx` | błąd zakładki nie wywraca całej aplikacji |
+
+### Cloud Functions (40)
+
+- **Role i konta:** `onRoleChange`, `setUserRole`, `addDriverByEmail`
+- **Kopie dla kierowców:** `kursDlaKierowcy`, `autaKierowcowPoFlocie`, `autaKierowcowPoKoncie`
+- **GPS / Atlas:** `gpsProxy`, `setGpsConfig`, `scheduledGpsPoll`, `scheduledHistorySync`, `cleanupBreadcrumbs`
+- **Kilometry:** `zapiszKmKursu`, `finalizeTrip`, `monthlyOdometerSnapshot`, `snapshotOdometerNow`, `aggregateCountryKm`, `backfillCountryKm`
+- **Trasy i myto:** `rozliczTraseNow`, `refreshKalkulatorRates`, `refreshKalkulatorRatesNow`, `tollProxy`, `setTollKey`
+- **Czas pracy:** `parseDddFile`, `closeStaleActivities`, `wwReportInbound` *(zmiana kodu z 12.2026 NIEWDROŻONA — czeka na sekret, patrz audyt K3)*
+- **Poczta i przypomnienia:** `sendFleetEmail8/14/20`, `sendFleetEmailNow`, `terminyFlotyMail`, `zadaniaAutaPoranne`, `zadanieAutaDodane`, `zadanieAutaZmienione`
+- **Koszty:** `kosztDoArkusza`
+- **Pojazdy:** `pobierzDokumentPojazdu`
+- **Klient:** `trackerData` (publiczny tracker), `sendWhatsappMessage`, `whatsappWebhook`, `onNewChatMessage`
+- **Kopia zapasowa:** `dailyBackup` (wszystkie kolekcje, nocą)
+
+### Zasady liczenia, które łatwo złamać
+
+- Koszt w euro = kwota zapisana przy koszcie, liczona kursem NBP **z dnia kosztu**; jedna funkcja
+  `kosztEur` (`src/utils/kosztEur.js`) dla listy Kosztów, Rentowności i Rankingu. Korekta ujemna odejmuje.
+- Spalanie i „€/km paliwo" to **średnie** z aut/miesięcy mających dane (`src/utils/trendy.js`), nigdy sumy.
+- „Koszt/km" w Rentowności (wszystkie koszty ÷ km) to inny wskaźnik niż „€/km paliwo" w Trendach.
+- Reszta: `ZASADY-VBS-STAT.md`.
+
+### Flota (9 pojazdów)
+
+| ID | Rejestracja | Uwagi |
+|----|-------------|-------|
+| v1 | WGM 0475M | jedyne auto widoczne na koncie Atlas |
+| v2 | TK 130EF | archiwum |
+| v3 | WGM 5367K | |
+| v4 | TK 314CL | |
+| v5 | WGM 0507M | |
+| v6 | TK 315CL | archiwum |
+| v7 | WGM 7652V | Iveco, dodane XI.2026 |
+| v8 | WGM 7651V | Iveco, dodane XI.2026 |
+| v9 | WGM 7653V | Iveco, dodane XI.2026 |
+
+---
+
+## 0b. Stan z 2026-04-27 (HISTORYCZNY — patrz sekcja 0)
 
 **Co działa w produkcji (`fleetstat.pl`)** — stan 2026-04-27:
 
@@ -912,7 +1026,7 @@ Szczegoly w aplikacji FleetStat.
   - `WHATSAPP_VERIFY_TOKEN` — dowolny string (np. `fleetstat_wa_verify_2026`)
 - **Konfiguracja WhatsApp w Firestore** `konfiguracja/whatsapp`: `{ identyfikatorNumeruTelefonu, nazwaSzablon, znak, wabaId }` (dane pomocnicze, główne credentiale w Secrets)
 
-## 17. Flota (6 pojazdów)
+## 17. Flota — stan z IV.2026, 6 pojazdów (aktualna lista: sekcja 0)
 
 | ID | Rejestracja | Typ | Marka | Ma moduł DDD? |
 |----|-------------|-----|-------|---------------|

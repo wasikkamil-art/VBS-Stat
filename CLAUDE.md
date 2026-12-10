@@ -12,8 +12,8 @@ Pracujemy po polsku (user messages, commity, UI, notki); identyfikatory w kodzie
 
 ## Architektura — big picture
 
-- **React 18 + Vite 5 + Tailwind 3 SPA**, monolityczny `src/App.jsx` (~22k linii). Wszystkie widoki, komponenty, helpery są w tym jednym pliku. Numery linii w PODSUMOWANIE-PROJEKTU.md są przybliżone — **używaj Grep, nie twardych offsetów**.
-- **Backend = Firebase**: Firestore + Auth + Storage + Cloud Functions (region `europe-west1`). Cloud Functions w `functions/index.js` (~900 linii), zależności w `functions/package.json` (osobny `package.json` od frontu).
+- **React 18 + Vite 5 + Tailwind 3 SPA**, `src/App.jsx` (~17k linii) + ~30 modułów ładowanych leniwie w `src/components/` i logika w `src/utils/`. Numery linii w PODSUMOWANIE-PROJEKTU.md są przybliżone — **używaj Grep, nie twardych offsetów**.
+- **Backend = Firebase**: Firestore + Auth + Storage + Cloud Functions (region `europe-west1`). Cloud Functions w `functions/index.js` (~4,6k linii, 40 funkcji) + `functions/lib/`, zależności w `functions/package.json` (osobny `package.json` od frontu).
 - **Hosting produkcyjny = Vercel** (`fleetstat.pl`), auto-deploy z GitHub `main`. Firebase Hosting (`vbs-stats.web.app`) to tylko **backup** — nie produkcja.
 - **Role/routing**: `admin`, `dyspozytor`, `podglad`, `kierowca`. Kierowcy dostają mobilny `DriverPanel` zamiast sidebara. Role synchronizowane do Firebase Auth Custom Claims przez Cloud Function `onRoleChange`.
 - **Stan aplikacji**: Firestore `onSnapshot` listenery w głównym `App` komponencie. Kluczowe kolekcje: `frachty`, `vehicles` (via `SK.vehicles`), `costs`, `driverEvents`, `driverActivities` (Czas pracy), `fuelEntries`, `dddFiles`, `sprawy`, `operacyjne`, `rentownosc`, `users`, `chatRooms`, `config`, `emailRecipients`, `emailLogs`, `auditLog`.
@@ -42,7 +42,7 @@ Po zamknięciu każdego miesiąca — stałe, powtarzalne raporty (pełne workfl
 - **Daty z Atlas API to obiekt** `{year, month, day, hour, minute, seconds, timezone}`, **nie** unix timestamp. Helper: `atlasDateTimeToMs`.
 - **Zagnieżdżenia w Atlas**: `pos.coordinate.latitude/longitude`, `pos.can.mileage.value`, identyfikator urządzenia to `dev.deviceName` (nie `plate`).
 - **Nie używamy `/rest-api/` z panelu beta widziszwszystko** — nieudokumentowane, bez zgody. Tylko oficjalne Atlas API (12 endpointów w PDF).
-- **Service Worker**: `public/sw.js` cache `fleetstat-v3`, wyklucza Vite hashed files (`assets/index-*.js|css`). Przy cache issues bump wersji, user musi wyczyścić dane witryny.
+- **Service Worker**: `public/sw.js` cache `fleetstat-v6`; `index.html` zawsze z sieci, więc wdrożenia propagują się same. Telefon potrafi jednak trzymać starą wersję w pamięci karty — przy teście po wdrożeniu każ **odświeżyć stronę**, samo wylogowanie nie wystarcza.
 - **`firestore.rules`** — custom claims z tokenu Auth; domyślnie `allow read, write: if false`. `fleetDataSafe()` blokuje zapis pustych tablic do kluczowych pól `fleet/data`.
 - **`safeHref()`** — każdy dynamiczny `href=` musi przez nią przejść (blokuje `javascript:`, `data:` injection).
 
@@ -110,7 +110,7 @@ rm -f .git/index.lock
 - Cel: złapać regresje typu (1) bug Tracker multi-stop (kmRem 1364 zamiast 10), (2) mobile keyboard login fix (autoCapitalize), (3) lazy chunks działają (DriverPanel nie ładuje się na login screen).
 - Test Pixel 5 + Desktop Chrome (mobile-chrome, desktop-chrome projekty).
 
-Testów unit/integration brak — nie uruchamiaj `npm test` (nie istnieje).
+**Testy logiki (od 2026-12-10)**: `npm run test:unit` — wbudowany `node --test`, pliki `tests/unit/*.test.mjs`, bez dodatkowych zależności. Chodzą w haku pre-push (lint → testy → build). Nową logikę liczenia pisz w `src/utils/` i dopisuj do niej test. `npm test` nie istnieje.
 
 **Autonomia (od 2026-07-20)**: wykonuj cały łańcuch samodzielnie — commit → `firebase deploy` → `git push` na main (Vercel auto-deploy na produkcję) → wpis do `SESJA-LOG.md`. Nie zatrzymuj się na potwierdzenie każdego kroku; wybór opcji przez użytkownika to wybór kierunku, nie zaproszenie do dopytywania.
 
@@ -158,4 +158,4 @@ Folder pracy `*.nosync` jest **wykluczony z iCloud sync** (konwencja iCloud Driv
 
 ## Co jest "w locie" (iteracja następna)
 
-Sekcja 14 PODSUMOWANIE-PROJEKTU.md. Priorytety: Czas pracy iteracja 2 (kompensaty, alerty, timeline 7d, push FCM), test parsera DDD na pierwszym prawdziwym pliku z WGM 0475M za ~28 dni, code splitting (`App.jsx` bundle 1.77 MB, gzip 441 KB — dla mobile za duże).
+Sekcja 14 PODSUMOWANIE-PROJEKTU.md. Priorytety: Czas pracy iteracja 2 (kompensaty, alerty, timeline 7d, push FCM), test parsera DDD na pierwszym prawdziwym pliku z WGM 0475M za ~28 dni, dalszy code splitting (główny plik JS ~1,80 MB, gzip ~475 kB — dla mobile za duże).
