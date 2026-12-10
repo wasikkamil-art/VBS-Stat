@@ -14,6 +14,7 @@
 // Wydzielone jako osobny lazy chunk — NIE puchnie App.jsx (cel code-splitting).
 
 import { useState, useEffect, useRef, useMemo } from "react";
+import { escHtml } from "../utils/escHtml";
 import { httpsCallable } from "firebase/functions";
 import { db, functions } from "../firebase";
 import { doc, getDoc, setDoc } from "firebase/firestore";
@@ -424,7 +425,7 @@ export default function KalkulatorTras({ vehicles = [], operacyjne = [], driverA
     const group = L.layerGroup();
     L.polyline(result.geometry, { color: "#2563eb", weight: 4, opacity: 0.85 }).addTo(group);
     waypoints.forEach((w, i) => {
-      L.marker([w.lat, w.lon]).addTo(group).bindTooltip(`${i + 1}. ${w.label}`, { direction: "top" });
+      L.marker([w.lat, w.lon]).addTo(group).bindTooltip(`${i + 1}. ${escHtml(w.label)}`, { direction: "top" });
     });
     // Pauzy 45 min i odpoczynki dobowe — tam, gdzie wypadają na trasie.
     for (const o of plan?.odcinki || []) {

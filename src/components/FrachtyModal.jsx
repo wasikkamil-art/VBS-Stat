@@ -244,7 +244,7 @@ export default function FrachtyModal({ record, vehicles, driverEvents = [], fuel
       } else if (data.reason === "no_recipient") {
         showToast("⚠️ Brak email zleceniodawcy");
       } else if (data.reason === "no_sendgrid_config") {
-        showToast("❌ Brak konfiguracji SendGrid");
+        showToast("❌ Brak konfiguracji wysyłki e-mail");
       } else if (data.reason === "send_failed") {
         showToast(`❌ Błąd wysyłki: ${data.error || "nieznany"}`);
       } else {

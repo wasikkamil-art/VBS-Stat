@@ -27,6 +27,7 @@ import { danePracownika, nazwaPracownika } from "./utils/pracownicy";
 import { daneZakonczenia } from "./utils/pracownicyDocs";
 import { nbpRateInfo } from "./utils/nbp";
 import { kosztEur, przeliczKwoty } from "./utils/kosztEur";
+import { escHtml } from "./utils/escHtml";
 import { wartoscFloty, wartoscOkresu } from "./utils/trendy";
 import { pierwszaRataLeasingu } from "./utils/leasing";
 import { nalozZnakWodny, tekstZnaku, czyDaSieOznaczyc } from "./utils/znakWodny";
@@ -5654,7 +5655,7 @@ function ChatTab({ currentUser, appUsers = [], vehicles = [], showToast, onActiv
       }
       prevMsgCountRef.current = newMsgs.length;
       setMessages(newMsgs);
-    });
+    }, (e) => console.warn("[czat] nasłuch wiadomości:", e?.code || e?.message));
     return () => { unsub(); prevMsgCountRef.current = 0; };
   }, [activeRoom?.id]);
 
@@ -5668,7 +5669,7 @@ function ChatTab({ currentUser, appUsers = [], vehicles = [], showToast, onActiv
         setTypingUsers(data.typing || {});
         setLastReadMap(data.lastRead || {});
       }
-    });
+    }, (e) => console.warn("[czat] nasłuch pokoju:", e?.code || e?.message));
     return () => { unsub(); activeRoomIdRef.current = null; };
   }, [activeRoom?.id]);
 
@@ -7286,7 +7287,7 @@ function EmailStatusTab({ showToast }) {
   useEffect(() => {
     const unsub = onSnapshot(collection(db, "emailRecipients"), (snap) => {
       setRecipients(snap.docs.map(d => ({ id: d.id, ...d.data() })));
-    });
+    }, (e) => { console.warn("[e-mail] nasłuch odbiorców:", e?.code || e?.message); showToast("⚠️ Nie udało się wczytać listy odbiorców — odśwież stronę"); });
     return () => unsub();
   }, []);
 
@@ -7370,7 +7371,7 @@ function EmailStatusTab({ showToast }) {
 
   // Wyślij testowy email
   const sendTestEmail = async () => {
-    if (!sendgridKey.trim()) { showToast("❌ Najpierw zapisz SendGrid API Key"); return; }
+    if (!sendgridKey.trim()) { showToast("❌ Najpierw zapisz klucz API Resend"); return; }
     if (recipients.filter(r => r.active).length === 0) { showToast("❌ Dodaj co najmniej jednego aktywnego odbiorcę"); return; }
     setSending(true);
     try {
@@ -7404,10 +7405,10 @@ function EmailStatusTab({ showToast }) {
 
       {/* KONFIGURACJA SENDGRID */}
       <div className="bg-white rounded-2xl border border-gray-100 p-5 mb-4">
-        <h3 className="text-sm font-semibold text-gray-800 mb-3">Konfiguracja SendGrid</h3>
+        <h3 className="text-sm font-semibold text-gray-800 mb-3">Konfiguracja wysyłki e-mail (Resend)</h3>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs text-gray-500 mb-1">SendGrid API Key</label>
+            <label className="block text-xs text-gray-500 mb-1">Klucz API Resend</label>
             <input type="password" value={sendgridKey} onChange={e => setSendgridKey(e.target.value)}
               placeholder="SG.xxxx..." className="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm" />
           </div>
@@ -8373,8 +8374,8 @@ function GpsMapSection({ device, position, allPositions, allDevices, frachtyList
       const pTime = pos.dateTime || pos.timestamp;
       marker.bindPopup(`
         <div style="font-size:13px;">
-          <strong>${plate}</strong><br/>
-          Prędkość: ${speed} km/h<br/>
+          <strong>${escHtml(plate)}</strong><br/>
+          Prędkość: ${escHtml(speed)} km/h<br/>
           ${pMileage ? `Przebieg: ${Math.round(pMileage).toLocaleString("pl-PL")} km<br/>` : ""}
           ${pFuel != null ? `Paliwo: ${pFuel}%<br/>` : ""}
           ${pTime ? `Czas: ${typeof pTime === "object" ? `${pTime.day}.${String(pTime.month).padStart(2,"0")}.${pTime.year} ${pTime.hour}:${String(pTime.minute).padStart(2,"0")}` : new Date(typeof pTime === "number" ? pTime * 1000 : pTime).toLocaleString("pl-PL")}` : ""}

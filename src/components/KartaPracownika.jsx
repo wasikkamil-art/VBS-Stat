@@ -143,8 +143,9 @@ export default function KartaPracownika({ p, docs = [], konto, dzis, onWroc, onE
     const pliki = [...(e.target.files || [])]; e.target.value = "";
     if (!pliki.length) return;
     setWgrywam(true);
-    for (const plik of pliki) await onWgrajDokument(p, plik, { kind: rodzaj });
-    setWgrywam(false);
+    // `finally`, bo błąd przy jednym pliku zostawiał przycisk na wiecznym „Wgrywam…".
+    try { for (const plik of pliki) await onWgrajDokument(p, plik, { kind: rodzaj }); }
+    finally { setWgrywam(false); }
   };
   return (
     <div className="bg-white rounded-2xl border border-gray-100 overflow-hidden">

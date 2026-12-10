@@ -47,7 +47,14 @@ export default function UruchomienieAuta({ v, api, kierowca = null, onClose, onB
 
   const sumy = useMemo(() => sumyUruchomienia(pozycje || []), [pozycje]);
   const zmien = (id, pola) => { setPozycje(l => l.map(p => (p.id === id ? { ...p, ...pola, ...("kwota" in pola || "waluta" in pola || "data" in pola ? { kwotaEur: null } : {}) } : p))); setZmienione(true); };
-  const usun = (id) => { setPozycje(l => l.filter(p => p.id !== id)); setZmienione(true); };
+  // Pozycja z kwotą albo dokumentem znika dopiero po potwierdzeniu — jedno przypadkowe „✕"
+  // kasowało wpisaną fakturę bez pytania. Pusty wiersz usuwamy od razu.
+  const usun = (id) => {
+    const p = (pozycje || []).find(x => x.id === id);
+    const maTresc = p && (p.kwota || p.kwotaEur || p.plikUrl);
+    if (maTresc && !window.confirm(`Usunąć pozycję „${p.nazwa || "bez nazwy"}” razem z kwotą i dokumentem?`)) return;
+    setPozycje(l => l.filter(x => x.id !== id)); setZmienione(true);
+  };
   const dodaj = (grupa) => { setPozycje(l => [...l, nowaPozycja({ grupa })]); setZmienione(true); };
 
   const zapisz = async () => {
