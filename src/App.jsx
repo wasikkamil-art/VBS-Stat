@@ -203,6 +203,13 @@ const DATA_REF = () => doc(db, "fleet", "data");
 // całe ~700 KB, a zmiana jednego frachtu przesyłała wszystkie 730.
 const FRACHTY_COL = () => collection(db, "frachty");
 
+// CZAT WYŁĄCZONY (decyzja usera 10.12.2026: firma rozmawia w innym narzędziu). Jeden przełącznik:
+// znika zakładka, dymek, pływające okno, licznik nieprzeczytanych i nasłuch pokojów.
+// Dane (`chatRooms`) zostają w bazie nietknięte — żeby przywrócić czat, wystarczy ustawić `true`.
+// Uwaga: w czacie były też wątki WhatsApp z kierowcami (odpowiedzi kierowców); wysyłka zlecenia
+// przez WhatsApp z okna frachtu działa niezależnie od tego przełącznika.
+const CZAT_WLACZONY = false;
+
 // Pokoje czatu widoczne dla osoby z biura (audyt W5, 2026-12-10). Reguły pozwalają czytać pokój
 // tylko członkowi, a kanały i wątki WhatsApp całemu biuru — zapytanie „cała kolekcja" jest więc
 // odmawiane i listę składamy z trzech zapytań, które reguły potrafią sprawdzić.
@@ -1445,7 +1452,7 @@ function App({ user, role, appUsers = [], allowedTabs = null }) {
   // Admin zawsze widzi wszystko. Dla pozostałych: allowedTabs z Firestore,
   // fallback do DEFAULT_TABS_BY_ROLE[role]. Zawsze wykluczamy ADMIN_ONLY_TABS dla non-adminów.
   const effectiveTabs = useMemo(() => {
-    if (isAdmin) return DEFAULT_TABS_BY_ROLE.admin;
+    if (isAdmin) return DEFAULT_TABS_BY_ROLE.admin.filter(t => CZAT_WLACZONY || t !== "chat");
     let base = Array.isArray(allowedTabs) && allowedTabs.length > 0
       ? allowedTabs
       : (DEFAULT_TABS_BY_ROLE[role] || DEFAULT_TABS_BY_ROLE.podglad);
@@ -1453,7 +1460,7 @@ function App({ user, role, appUsers = [], allowedTabs = null }) {
     // uprawnień niosą starą nazwę — bez tego aliasu ktoś, kto miał dostęp do Rankingu,
     // straciłby go po deployu.
     if (base.includes("ranking") && !base.includes("analizy")) base = [...base, "analizy"];
-    return base.filter(t => !ADMIN_ONLY_TABS.includes(t));
+    return base.filter(t => !ADMIN_ONLY_TABS.includes(t) && (CZAT_WLACZONY || t !== "chat"));
   }, [isAdmin, allowedTabs, role]);
   const canSeeTab = (id) => effectiveTabs.includes(id);
   const [tab, setTab]               = useState("dashboard");
@@ -3080,7 +3087,7 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
 
   // ── CZAT — liczba nieprzeczytanych pokojów (badge w sidebar) ──
   useEffect(() => {
-    if (!user || !canEdit) { setChatUnreadCount(0); return; } // czat jest dla biura (audyt W5)
+    if (!CZAT_WLACZONY || !user || !canEdit) { setChatUnreadCount(0); return; } // czat jest dla biura (audyt W5)
     const unsub = nasluchPokojowCzatu(user.uid, (rooms) => {
       const norm = (v) => {
         if (!v || typeof v !== "object") return v;
@@ -3694,7 +3701,7 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
                 <NavBtn ctx={navCtx} id="email" label="Email statusy" icon={<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>} />
                 <NavBtn ctx={navCtx} id="logi" label="Logi aktywności" icon={<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>} />
                 <NavBtn ctx={navCtx} id="logowania" label="Historia logowań" icon={<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>} />
-                <NavBtn ctx={navCtx} id="chat" label="Czat" badge={chatUnreadCount || null} icon={<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>} />
+                {CZAT_WLACZONY && <NavBtn ctx={navCtx} id="chat" label="Czat" badge={chatUnreadCount || null} icon={<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>} />}
               </>);
             })()}
           </nav>
@@ -5183,7 +5190,7 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
       </div>
 
       {/* ═══ FLOATING CHAT POPUP ═══ */}
-      {chatFloat && tab !== "chat" && (() => {
+      {CZAT_WLACZONY && chatFloat && tab !== "chat" && (() => {
         const isMobile = window.innerWidth < 768;
         // Na mobile → redirect do pełnego czatu zamiast floating popup
         if (isMobile) { setChatFloat(false); setTab("chat"); return null; }
@@ -5239,7 +5246,7 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
       })()}
 
       {/* FLOATING CHAT BUBBLE — widoczna gdy czat nie jest otwarty */}
-      {!chatFloat && tab !== "chat" && (
+      {CZAT_WLACZONY && !chatFloat && tab !== "chat" && (
         <button onClick={() => { if (window.innerWidth < 768) { setTab("chat"); } else { setChatFloat(true); } }}
           className={`fixed z-40 shadow-lg hover:shadow-xl transition-all hover:scale-105 active:scale-95 ${chatUnreadCount > 0 ? "animate-bounce" : ""}`}
           style={{
@@ -5297,7 +5304,7 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
             ...(canSeeTab("kierowcy") ? [
               { id: "kierowcy", label: "Kierowcy", icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><circle cx="12" cy="12" r="10"/></svg> },
             ] : []),
-            { id: "chat", label: "Czat", badge: chatUnreadCount || null, icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg> },
+            ...(!CZAT_WLACZONY ? [] : [{ id: "chat", label: "Czat", badge: chatUnreadCount || null, icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg> }]),
             ...(isAdmin ? [
               { id: "users", label: "Osoby", icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg> },
               { id: "email", label: "Email", icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg> },
@@ -10194,7 +10201,7 @@ const ASSIGNABLE_TABS = [
   { id: "imi",       label: "IMI / SIPSI",   icon: "🌍" },
   { id: "logi",      label: "Logi aktywności", icon: "📝" },
   { id: "sprawy",    label: "Sprawy",        icon: "📋" },
-  { id: "chat",      label: "Czat",          icon: "💬" },
+  ...(CZAT_WLACZONY ? [{ id: "chat",      label: "Czat",          icon: "💬" }] : []),
   { id: "gps",       label: "GPS / Monitoring", icon: "📡" },
 ];
 
