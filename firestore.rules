@@ -41,6 +41,14 @@ service cloud.firestore {
     function biuroLubKierowca() {
       return canEdit() || isKierowca();
     }
+    // Auto kierowcy — z dokumentu `kierowcyAuta/{uid}`, który utrzymuje serwer (pakiet 4 etap B).
+    // Konto bez dokumentu albo bez auta (`vehicleId: null`) nie przechodzi żadnego warunku „moje auto".
+    function mojeAuto() {
+      return get(/databases/$(database)/documents/kierowcyAuta/$(request.auth.uid)).data.vehicleId;
+    }
+    function toMojeAuto(vehicleId) {
+      return isKierowca() && vehicleId != null && vehicleId == mojeAuto();
+    }
     // E-mail z tokena — po nim wiążemy kierowcę z jego wpisami (pole `driverEmail`).
     function mojEmail(e) {
       return isAuth() && request.auth.token.email is string && e == request.auth.token.email;
@@ -128,6 +136,20 @@ service cloud.firestore {
     // Kierowcy nadal NIE piszą bezpośrednio — ich zmiany idą przez Cloud Functions
     // (Admin SDK omija reguły), tak samo jak przy tablicy.
     // ═══════════════════════════════════════════════════════════════
+    // ── DANE DLA KONTA KIEROWCY — kopie utrzymywane przez Cloud Functions (pakiet 4 etap B) ──
+    // `kursyKierowcow/{frachtId}`: fracht bez kwot i zleceń; kierowca czyta tylko kursy SWOJEGO auta
+    // (zapytanie musi mieć `where("vehicleId", "==", <moje auto>)`).
+    // `kierowcyAuta/{uid}`: które auto ma kierowca + jego dane okrojone do panelu; czyta właściciel.
+    // Zapis wyłącznie serwer (Admin SDK omija reguły).
+    match /kursyKierowcow/{frachtId} {
+      allow read: if canEdit() || toMojeAuto(resource.data.vehicleId);
+      allow write: if false;
+    }
+    match /kierowcyAuta/{uid} {
+      allow read: if canEdit() || (isAuth() && request.auth.uid == uid);
+      allow write: if false;
+    }
+
     match /frachty/{frachtId} {
       // Kierowca czyta kursy swojego auta (przejściowo całą kolekcję — etap B pakietu 4 to zawęzi).
       allow read: if biuroLubKierowca();
