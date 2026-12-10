@@ -1469,7 +1469,7 @@ export default function PaliwoTab({ vehicles = [], canEdit = false, showToast = 
                     <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[11.5px] text-gray-500 tabular-nums">
                       <span><b className="text-gray-900 font-semibold">{p3(v.l ? v.e / v.l : 0)} €/L</b> średnia</span>
                       <span>{v.l100 ? <><b className="text-gray-900 font-semibold">{v.l100.toFixed(1)}</b> L/100</> : "L/100 —"}</span>
-                      <span>{v.eurKm ? `${v.eurKm.toFixed(3)} €/km` : "€/km —"}</span>
+                      <span title="Paliwo z kart ÷ kilometry, tylko z miesięcy mających jedno i drugie (suma ÷ suma)">{v.eurKm ? `${v.eurKm.toFixed(3)} €/km paliwa` : "€/km paliwa —"}</span>
                       {rokTryb && v.mcTx > 1 && !v.kmPelne && (
                         <span className="text-amber-700">
                           spalanie z {v.mcKm} z {v.mcTx} mc — tylko te mają km
@@ -1525,7 +1525,7 @@ export default function PaliwoTab({ vehicles = [], canEdit = false, showToast = 
                       <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[11.5px] text-gray-500 tabular-nums">
                         <span><b className="text-gray-900 font-semibold">{p3(l ? e / l : 0)} €/L</b> średnia floty</span>
                         <span>{km ? <><b className="text-gray-900 font-semibold">{(lKm / km * 100).toFixed(1)}</b> L/100</> : "L/100 —"}</span>
-                        <span>{km ? `${(eKm / km).toFixed(3)} €/km` : "€/km —"}</span>
+                        <span>{km ? `${(eKm / km).toFixed(3)} €/km paliwa` : "€/km paliwa —"}</span>
                         <span>{km ? `${Math.round(km).toLocaleString("pl-PL")} km` : "brak km"}</span>
                       </div>
                       {withKm.length !== byVehicle.length && (

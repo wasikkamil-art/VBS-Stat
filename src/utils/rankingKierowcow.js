@@ -10,6 +10,8 @@
 // i sformatowane (do tabel), plus wnioski jako segmenty {s, b} zamiast HTML-a,
 // żeby komponent nie musiał sięgać po dangerouslySetInnerHTML.
 
+import { kosztEur } from "./kosztEur.js";
+
 export const MIES = ["", "Styczeń", "Luty", "Marzec", "Kwiecień", "Maj", "Czerwiec",
   "Lipiec", "Sierpień", "Wrzesień", "Październik", "Listopad", "Grudzień"];
 export const MIES_K = ["", "Sty", "Lut", "Mar", "Kwi", "Maj", "Cze", "Lip", "Sie", "Wrz", "Paź", "Lis", "Gru"];
@@ -133,7 +135,8 @@ export function buildRankingi({ frachty = [], costs = [], operacyjne = [], vehic
   for (const c of costs) {
     const mo = wMiesiacu(c.date);
     if (!mo || !P[c.vehicleId]) continue;
-    P[c.vehicleId].m[mo].koszt += Math.abs(Number(c.amountEUR ?? 0));
+    // Ze znakiem i tą samą funkcją co Rentowność — korekta ujemna zmniejsza koszt (W35).
+    P[c.vehicleId].m[mo].koszt += kosztEur(c);
   }
   for (const x of operacyjne) {
     const mo = Number(x?.month);

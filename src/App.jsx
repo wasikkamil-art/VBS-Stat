@@ -26,6 +26,8 @@ import PasekFirmy from "./components/PasekFirmy";
 import { danePracownika, nazwaPracownika } from "./utils/pracownicy";
 import { daneZakonczenia } from "./utils/pracownicyDocs";
 import { nbpRateInfo } from "./utils/nbp";
+import { kosztEur, przeliczKwoty } from "./utils/kosztEur";
+import { wartoscFloty, wartoscOkresu } from "./utils/trendy";
 import { pierwszaRataLeasingu } from "./utils/leasing";
 import { nalozZnakWodny, tekstZnaku, czyDaSieOznaczyc } from "./utils/znakWodny";
 import { BEZTERMINOWO, DOKUMENT, daneKierowcy, nazwaKierowcy, poprawnaData, terminZeSkanu, tenSamSkan } from "./utils/kierowcy";
@@ -3333,8 +3335,10 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
         setEurRate(data.rates[0].mid);
         setEurRateDate(data.rates[0].effectiveDate);
       } catch {
-        setEurRate(4.25);
-        setEurRateDate("kurs zastępczy");
+        // Bez kursu zostaje BRAK kursu. Wcześniej wchodziło tu 4,25 „na oko" i formularze
+        // liczyły nim kwoty, które potem szły do zapisu jak prawdziwe (audyt 2026-12, W32).
+        setEurRate(null);
+        setEurRateDate("");
       } finally {
         setEurLoading(false);
       }
@@ -3496,14 +3500,13 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
   // current active driver for a vehicle (assignedDriver + driverHistory)
 
   // ── GET PLN VALUE ──
-  const getPLN = (c) => c.currency === "EUR" ? (toPLN(c.amountEUR) || 0) : (c.amountPLN || 0);
+  // Kwota w złotych zapisana przy koszcie ma pierwszeństwo; dzisiejszym kursem liczymy tylko
+  // podgląd dla kosztów w euro, które złotówek nie mają (to informacja, nie liczba do raportu).
+  const getPLN = (c) => parseFloat(c.amountPLN) ? parseFloat(c.amountPLN) : (toPLN(parseFloat(c.amountEUR) || 0) || 0);
 
   // ── GET EUR VALUE — używa amountEUR bezpośrednio gdy dostępne ──
-  const getEUR = (c) => {
-    if (c.amountEUR) return parseFloat(c.amountEUR);
-    if (c.amountPLN && eurRate) return c.amountPLN / eurRate;
-    return 0;
-  };
+  // Wspólna definicja z Rentownością i Rankingiem — src/utils/kosztEur.js.
+  const getEUR = (c) => kosztEur(c, eurRate);
 
   // ── STATS ──
 
@@ -3831,8 +3834,8 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
                   <div className="px-3 py-2 rounded-xl text-sm flex items-center gap-2"
                     style={{ background: "#fffbeb", border: "1px solid #fde68a", color: "#92400e" }}>
                     <span>💱</span>
-                    <span className="font-semibold">1 € = {eurRate?.toFixed(4)} zł</span>
-                    <span className="text-xs opacity-60 hidden sm:inline">· NBP {eurRateDate}</span>
+                    <span className="font-semibold">{eurRate ? `1 € = ${eurRate.toFixed(4)} zł` : "brak kursu NBP"}</span>
+                    {eurRate && <span className="text-xs opacity-60 hidden sm:inline">· NBP {eurRateDate}</span>}
                   </div>
                 )}
               </div>
@@ -4658,7 +4661,8 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
                 {filteredCosts.map((c, i) => {
                   const v      = vehicles.find((vv) => vv.id === c.vehicleId);
                   const amtPLN = getPLN(c);
-                  const amtEUR = c.currency === "EUR" ? c.amountEUR : toEUR(c.amountPLN);
+                  // Kwota EUR zapisana przy koszcie (kurs z dnia kosztu), nie przeliczana dzisiejszym kursem.
+                  const amtEUR = getEUR(c);
                   return (
                     <div key={c.id}
                       className="md:grid md:grid-cols-12 flex flex-wrap gap-y-1 px-5 py-3.5 items-center border-b border-gray-50 hover:bg-gray-50 transition-colors text-sm"
@@ -6467,7 +6471,7 @@ const ZDARZENIE_TYPY = [
   { id: "akcja",    label: "Podjęte działanie", icon: "✅" },
 ];
 
-function NowaSprawaModal({ allTypy, vehicles, appUsers = [], onSave, onClose }) {
+function NowaSprawaModal({ allTypy, vehicles, appUsers = [], eurRate, onSave, onClose }) {
   const [f, setF] = useState({
     numer:"", typ: allTypy[0]?.id || "brak_zaplaty", klient:"", kwota:"", waluta:"EUR",
     nrZlecenia:"", nrNoty:"", terminPlatnosci:"", nrNadania:"",
@@ -6514,12 +6518,12 @@ function NowaSprawaModal({ allTypy, vehicles, appUsers = [], onSave, onClose }) 
                   ))}
                 </div>
               </div>
-              {f.kwota && (
+              {f.kwota && eurRate > 0 && (
                 <div style={{fontSize:11,color: "#6b7280",marginTop:3}}>
                   {f.waluta==="EUR"
-                    ? `≈ ${(parseFloat(f.kwota)*4.27).toFixed(2)} zł`
-                    : `≈ ${(parseFloat(f.kwota)/4.27).toFixed(2)} €`}
-                  <span style={{marginLeft:4,color: "#d1d5db"}}>· kurs ~4.27</span>
+                    ? `≈ ${(parseFloat(f.kwota)*eurRate).toFixed(2)} zł`
+                    : `≈ ${(parseFloat(f.kwota)/eurRate).toFixed(2)} €`}
+                  <span style={{marginLeft:4,color: "#6b7280"}}>· orientacyjnie, kurs NBP z dziś {eurRate.toFixed(4)}</span>
                 </div>
               )}
             </div>
@@ -6568,7 +6572,7 @@ function NowaSprawaModal({ allTypy, vehicles, appUsers = [], onSave, onClose }) 
   );
 }
 
-function SprawaDetail({ sprawa, vehicles, costs, updateCost, allTypy, currentUser, appUsers, onUpdate, onDelete, onBack, showToast }) {
+function SprawaDetail({ sprawa, vehicles, costs, updateCost, allTypy, currentUser, appUsers, eurRate, onUpdate, onDelete, onBack, showToast }) {
   const [showAddZdarzenie, setShowAddZdarzenie] = useState(false);
   const [zdType, setZdType] = useState("notatka");
   const [zdTresc, setZdTresc] = useState("");
@@ -6672,17 +6676,22 @@ function SprawaDetail({ sprawa, vehicles, costs, updateCost, allTypy, currentUse
                 <option value="PLN">PLN</option>
               </select>
             </div>
-            <button onClick={() => {
+            <button onClick={async () => {
               if (!serwisKwota || parseFloat(serwisKwota) <= 0) { showToast("Podaj kwotę"); return; }
               const amt = parseFloat(serwisKwota);
-              const updatedCost = { ...linkedCost, pendingSerwis: false };
+              // Kurs NBP z dnia kosztu, nie stałe 4,27 (W32). Bez kursu nie zapisujemy —
+              // koszt z kwotą policzoną „na oko" zostałby w Rentowności na zawsze.
+              const dzien = linkedCost.date || new Date().toISOString().slice(0, 10);
+              const kurs = await nbpRateInfo("EUR", dzien);
+              if (!kurs?.mid) { showToast(`⚠️ Nie udało się pobrać kursu NBP z ${dzien} — spróbuj za chwilę. Nic nie zapisałem.`); return; }
+              const updatedCost = { ...linkedCost, pendingSerwis: false, kursNbp: kurs.mid, kursData: kurs.date };
               if (serwisWaluta === "EUR") {
                 updatedCost.amountEUR = amt;
-                updatedCost.amountPLN = Math.round(amt * 4.27 * 100) / 100;
+                updatedCost.amountPLN = Math.round(amt * kurs.mid * 100) / 100;
                 updatedCost.currency = "EUR";
               } else {
                 updatedCost.amountPLN = amt;
-                updatedCost.amountEUR = Math.round(amt / 4.27 * 100) / 100;
+                updatedCost.amountEUR = Math.round(amt / kurs.mid * 100) / 100;
                 updatedCost.currency = "PLN";
               }
               updateCost(updatedCost);
@@ -6701,7 +6710,7 @@ function SprawaDetail({ sprawa, vehicles, costs, updateCost, allTypy, currentUse
       {!editMode ? (
         <div className="bg-white rounded-xl border border-gray-100 p-5 mb-5 grid grid-cols-2 md:grid-cols-4 gap-4">
           {[
-            ["Kwota", sprawa.kwota ? `${sprawa.kwota} ${sprawa.waluta||"EUR"}${sprawa.waluta==="PLN" && sprawa.kwota ? " (≈ "+(parseFloat(sprawa.kwota)/4.27).toFixed(0)+" €)" : ""}` : "—"],
+            ["Kwota", sprawa.kwota ? `${sprawa.kwota} ${sprawa.waluta||"EUR"}${sprawa.waluta==="PLN" && sprawa.kwota && eurRate > 0 ? " (≈ "+(parseFloat(sprawa.kwota)/eurRate).toFixed(0)+" €)" : ""}` : "—"],
             ["Termin płatności", sprawa.terminPlatnosci || "—"],
             ["Nr zlecenia", sprawa.nrZlecenia || "—"],
             ["Nr noty", sprawa.nrNoty || "—"],
@@ -6768,12 +6777,12 @@ function SprawaDetail({ sprawa, vehicles, costs, updateCost, allTypy, currentUse
                   ))}
                 </div>
               </div>
-              {(editData.kwota||sprawa.kwota) && (
+              {(editData.kwota||sprawa.kwota) && eurRate > 0 && (
                 <div style={{fontSize:11,color: "#6b7280",marginTop:3}}>
                   {(editData.waluta||sprawa.waluta||"EUR")==="EUR"
-                    ? `≈ ${(parseFloat(editData.kwota||sprawa.kwota)*4.27).toFixed(2)} zł`
-                    : `≈ ${(parseFloat(editData.kwota||sprawa.kwota)/4.27).toFixed(2)} €`}
-                  <span style={{marginLeft:4,color: "#d1d5db"}}>· kurs ~4.27</span>
+                    ? `≈ ${(parseFloat(editData.kwota||sprawa.kwota)*eurRate).toFixed(2)} zł`
+                    : `≈ ${(parseFloat(editData.kwota||sprawa.kwota)/eurRate).toFixed(2)} €`}
+                  <span style={{marginLeft:4,color: "#6b7280"}}>· orientacyjnie, kurs NBP z dziś {eurRate.toFixed(4)}</span>
                 </div>
               )}
             </div>
@@ -7065,6 +7074,7 @@ function SprawyTab({ sprawyList, vehicles, costs, updateCost, currentUser, role,
 
   if (view === "szczegoly" && selected) {
     return <SprawaDetail
+      eurRate={eurRate}
       sprawa={selected}
       vehicles={vehicles}
       costs={costs}
@@ -7094,8 +7104,8 @@ function SprawyTab({ sprawyList, vehicles, costs, updateCost, currentUser, role,
           <div className="px-3 py-2 rounded-xl text-sm flex items-center gap-1.5"
             style={{background:"#fffbeb",border:"1px solid #fde68a",color: "#92400e"}}>
             <span>💱</span>
-            <span className="font-semibold text-xs">1 € = {eurRate ? eurRate.toFixed(4) : "4.27"} zł</span>
-            <span className="text-xs opacity-60">· NBP {eurRateDate || ""}</span>
+            <span className="font-semibold text-xs">{eurRate ? `1 € = ${eurRate.toFixed(4)} zł` : "brak kursu NBP"}</span>
+            {eurRate && <span className="text-xs opacity-60">· NBP {eurRateDate || ""}</span>}
           </div>
           <button onClick={() => setShowNewSprawa(true)}
             className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold text-white hover:opacity-90 transition-all"
@@ -7222,6 +7232,7 @@ function SprawyTab({ sprawyList, vehicles, costs, updateCost, currentUser, role,
       {/* MODAL NOWA SPRAWA */}
       {showNewSprawa && (
         <NowaSprawaModal
+          eurRate={eurRate}
           allTypy={allTypy}
           vehicles={vehicles}
           appUsers={appUsers}
@@ -11767,10 +11778,12 @@ Extract ALL fields exactly as they appear. Return ONLY clean JSON, no text befor
 // ═══════════════════════════════════════════════════════════════════════════════
 // MODAL: ADD COST
 // ═══════════════════════════════════════════════════════════════════════════════
-function AddCostModal({ vehicles, categories, eurRate, eurRateDate, eurLoading, toPLN, toEUR, onSave, onClose, onAddCategory, editRecord, onOdczytaj, onFaktura, wstepne }) {
+function AddCostModal({ vehicles, categories, onSave, onClose, onAddCategory, editRecord, onOdczytaj, onFaktura, wstepne }) {
   const today = new Date().toISOString().split("T")[0];
   // `wstepne` = rachunek za nocleg odczytany już przez AI (szybka akcja) — formularz startuje wypełniony.
-  const [zAI] = useState(() => (wstepne ? kosztZHotelu(wstepne.h, vehicles, eurRate, today) : null));
+  // Kwotę pochodną (druga waluta) liczymy kursem NBP Z DNIA KOSZTU, nie dzisiejszym (W32) —
+  // dlatego rachunek z AI startuje bez przeliczenia i dostaje je, gdy kurs dla jego daty dojdzie.
+  const [zAI] = useState(() => (wstepne ? kosztZHotelu(wstepne.h, vehicles, null, today) : null));
   const [form, setForm] = useState(editRecord ? {
     vehicleId: editRecord.vehicleId || vehicles[0]?.id || "",
     category:  editRecord.category || categories[0]?.id || "",
@@ -11803,16 +11816,42 @@ function AddCostModal({ vehicles, categories, eurRate, eurRateDate, eurLoading, 
 
   const set = (k, v) => setForm((p) => ({ ...p, [k]: v }));
 
+  // ── Kurs NBP z dnia kosztu ──
+  // kurs = { mid, date } dla form.date; kursStan: "laduje" | "ok" | "brak".
+  // `przeliczono` = kwoty w tym oknie policzono tym kursem (wtedy zapisujemy go przy koszcie).
+  // Przy edycji NIE ruszamy zapisanych kwot, dopóki użytkownik nie zmieni kwoty albo daty —
+  // koszt z importu ma swoją parę kwot i samo otwarcie okna nie może jej podmienić.
+  const [kurs, setKurs] = useState(null);
+  const [kursStan, setKursStan] = useState("laduje");
+  const [przeliczono, setPrzeliczono] = useState(false);
+  const dzienRef = useRef(form.date);
+  const wczytajKurs = async (dzien, przelicz) => {
+    dzienRef.current = dzien;
+    setKursStan("laduje");
+    const k = /^\d{4}-\d{2}-\d{2}$/.test(dzien || "") ? await nbpRateInfo("EUR", dzien) : null;
+    if (dzienRef.current !== dzien) return;      // użytkownik zdążył zmienić datę
+    setKurs(k);
+    setKursStan(k?.mid ? "ok" : "brak");
+    if (przelicz) {
+      setForm(p => ({ ...p, ...przeliczKwoty({ waluta: p.currency, amountPLN: p.amountPLN, amountEUR: p.amountEUR }, k?.mid) }));
+      if (k?.mid) setPrzeliczono(true);
+    }
+  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => { wczytajKurs(form.date, !editRecord); }, []);
+
+  const zmienDate = (v) => { set("date", v); wczytajKurs(v, true); };
+
   const handleAmountChange = (field, val) => {
+    const mid = kurs?.mid;
     if (field === "amountPLN") {
       set("amountPLN", val);
-      if (eurRate && val !== "") set("amountEUR", (parseFloat(val || 0) / eurRate).toFixed(2));
-      else set("amountEUR", "");
+      set("amountEUR", mid && val !== "" ? (parseFloat(val || 0) / mid).toFixed(2) : "");
     } else {
       set("amountEUR", val);
-      if (eurRate && val !== "") set("amountPLN", (parseFloat(val || 0) * eurRate).toFixed(2));
-      else set("amountPLN", "");
+      set("amountPLN", mid && val !== "" ? (parseFloat(val || 0) * mid).toFixed(2) : "");
     }
+    if (mid) setPrzeliczono(true);
   };
 
   // Wgraj dokument → AI rozpoznaje: nocleg wypełnia ten formularz (BRUTTO, data zapłaty, plik zostaje przy
@@ -11827,10 +11866,11 @@ function AddCostModal({ vehicles, categories, eurRate, eurRateDate, eurLoading, 
         onFaktura(w);
         return;
       }
-      const z = kosztZHotelu(w.wstepne.h, vehicles, eurRate, form.date);
+      const z = kosztZHotelu(w.wstepne.h, vehicles, null, form.date);
       setFile(w.wstepne.meta);
       setForm(p => ({ ...p, ...z.patch }));
       setHotel(z.hotel);
+      wczytajKurs(z.patch.date, true);   // kwota pochodna kursem z dnia rachunku
     } catch (err) {
       setAiError(err?.message || "Nie udało się odczytać dokumentu");
     } finally { setAiBusy(false); e.target.value = ""; }
@@ -11848,19 +11888,25 @@ function AddCostModal({ vehicles, categories, eurRate, eurRateDate, eurLoading, 
   const isSerwis = form.category === "serwis" || form.category === "naprawa";
   const hasAmount = form.amountPLN || form.amountEUR;
 
+  // Koszt wpisany w złotych bez kwoty w euro nie ma czym wejść do Rentowności —
+  // bez kursu z dnia kosztu nie zapisujemy (W32: „brak kursu blokuje zapis").
+  const brakEur = !!form.amountPLN && !form.amountEUR;
+
   const handleSave = () => {
     if (!form.vehicleId) return;
     // Serwis pozwala na zapis bez kwoty (kwota = 0, pendingSerwis = true)
     if (!isSerwis && !hasAmount) return;
+    if (brakEur) return;
     const entry = {
       vehicleId: form.vehicleId,
       category:  form.category,
       currency:  form.currency,
-      amountPLN: form.amountPLN ? parseFloat(form.amountPLN) : (hasAmount ? (toPLN(parseFloat(form.amountEUR)) || 0) : 0),
-      amountEUR: form.amountEUR ? parseFloat(form.amountEUR) : (hasAmount ? (toEUR(parseFloat(form.amountPLN)) || null) : 0),
+      amountPLN: form.amountPLN ? parseFloat(form.amountPLN) : 0,
+      amountEUR: form.amountEUR ? parseFloat(form.amountEUR) : 0,
       date:      form.date,
       note:      form.note,
     };
+    if (przeliczono && kurs?.mid) { entry.kursNbp = kurs.mid; entry.kursData = kurs.date; }
     // NIE dopisuj `liters: undefined` — Firestore odrzuca undefined i wywala CAŁY
     // zapis tablicy kosztów (incydent 15.09: żaden koszt z tego formularza nigdy
     // się nie zapisał, bo przy nie-paliwie pole litrów jest puste).
@@ -11969,7 +12015,7 @@ function AddCostModal({ vehicles, categories, eurRate, eurRateDate, eurLoading, 
 
           {/* DATA */}
           <MF label="Data operacji">
-            <MInput type="date" value={form.date} onChange={(v) => set("date", v)} />
+            <MInput type="date" value={form.date} onChange={zmienDate} />
           </MF>
 
           {/* WALUTA TOGGLE */}
@@ -11991,7 +12037,7 @@ function AddCostModal({ vehicles, categories, eurRate, eurRateDate, eurLoading, 
 
           {/* KWOTY */}
           <div className="grid grid-cols-2 gap-3">
-            <MF label={`Kwota EUR${!eurLoading && eurRate ? ` (kurs: ${eurRate.toFixed(4)})` : ""}`}>
+            <MF label={`Kwota EUR${kurs?.mid ? ` (kurs: ${kurs.mid.toFixed(4)})` : ""}`}>
               <MInput type="number" placeholder="0.00" value={form.amountEUR}
                 onChange={(v) => handleAmountChange("amountEUR", v)}
                 highlight={form.currency === "EUR"} />
@@ -12002,9 +12048,18 @@ function AddCostModal({ vehicles, categories, eurRate, eurRateDate, eurLoading, 
                 highlight={form.currency === "PLN"} />
             </MF>
           </div>
-          {!eurLoading && (
+          {kursStan === "ok" && (
             <p className="text-xs text-gray-500 -mt-2">
-              💱 Kurs NBP z dnia {eurRateDate} · przeliczanie obustronnie automatyczne
+              💱 Kurs NBP z {kurs.date}{kurs.date !== form.date ? ` (ostatni przed ${form.date})` : ""} · przeliczanie obustronnie automatyczne
+            </p>
+          )}
+          {kursStan === "laduje" && <p className="text-xs text-gray-500 -mt-2">💱 Pobieram kurs NBP z dnia kosztu…</p>}
+          {kursStan === "brak" && (
+            <p className="text-xs -mt-2" style={{ color: "#b45309" }}>
+              ⚠️ Nie udało się pobrać kursu NBP dla {form.date || "tej daty"}. {form.currency === "PLN"
+                ? "Koszt w złotych zapiszesz dopiero z kursem — "
+                : "Kwota w złotych zostanie pusta — "}
+              <button type="button" className="underline font-semibold" onClick={() => wczytajKurs(form.date, true)}>spróbuj ponownie</button>.
             </p>
           )}
 
@@ -12030,7 +12085,7 @@ function AddCostModal({ vehicles, categories, eurRate, eurRateDate, eurLoading, 
 
         <div className="px-6 pb-6 sticky bottom-0 bg-white pt-2 border-t border-gray-50">
           <button onClick={handleSave}
-            disabled={!form.vehicleId || (!isSerwis && !hasAmount)}
+            disabled={!form.vehicleId || (!isSerwis && !hasAmount) || brakEur}
             className="w-full py-3 rounded-xl text-sm font-bold text-white transition-all hover:opacity-90 active:scale-95 disabled:opacity-30"
             style={{ background: isSerwis && !hasAmount ? "#ea580c" : "#111827" }}>
             {editRecord ? "Zapisz zmiany" : isSerwis && !hasAmount ? "🔧 Zapisz serwis (uzupełnisz kwotę później)" : "Zapisz koszt"}
@@ -12150,7 +12205,7 @@ function RentownoscTab({ vehicles, records, frachtyList = [], costs = [], eurRat
       const key = `${c.vehicleId}_${ym}`;
       if (!map[key]) map[key] = { frachty: 0, costs: {} };
       const rentCat = CAT_TO_RENT[c.category] || "inne";
-      const eur = c.amountEUR ? parseFloat(c.amountEUR) : (c.amountPLN && eurRate ? c.amountPLN / eurRate : 0);
+      const eur = kosztEur(c, eurRate);
       map[key].costs[rentCat] = (map[key].costs[rentCat] || 0) + eur;
     });
     map._hasFrachtyForYear = hasFrachtyForYear;
@@ -12172,7 +12227,7 @@ function RentownoscTab({ vehicles, records, frachtyList = [], costs = [], eurRat
         .filter(c => c.vehicleId === v.id && (c.date||"").startsWith(monthStr))
         .forEach(c => {
           const rentCat = CAT_TO_RENT[c.category] || "inne";
-          const eur = c.amountEUR ? parseFloat(c.amountEUR) : (c.amountPLN && eurRate ? c.amountPLN / eurRate : 0);
+          const eur = kosztEur(c, eurRate);
           costsObj[rentCat] = (costsObj[rentCat]||0) + eur;
         });
 
@@ -12616,7 +12671,7 @@ function RentownoscTab({ vehicles, records, frachtyList = [], costs = [], eurRat
                         <th className="text-right px-3 py-2 font-semibold text-gray-500">Paliwo L</th>
                         <th className="text-right px-3 py-2 font-semibold text-gray-500">Spalanie</th>
                         <th className="text-right px-3 py-2 font-semibold text-gray-500">€/L</th>
-                        <th className="text-right px-3 py-2 font-semibold text-gray-500">€/km</th>
+                        <th className="text-right px-3 py-2 font-semibold text-gray-500" title="Wszystkie koszty auta w miesiącu ÷ kilometry z licznika. To inny wskaźnik niż „€/km paliwo” w Trendach (tam samo paliwo).">Koszt/km</th>
                         <th className="text-right px-3 py-2 font-semibold text-gray-500">Śr. waga</th>
                         <th className="px-3 py-2 w-8"></th>
                       </tr>
@@ -12808,10 +12863,12 @@ function TrendyTab({ vehicles, operacyjne, selYear, getRecord, isSettled }) {
     if (metId==="zysk")      return frachtyVal - kostyVal;
     if (metId==="kmLicznik") return op?.kmLicznik || 0;
     if (metId==="paliwoL")   return op?.paliwoL || 0;
-    if (metId==="spalanie")  return op?.spalanie || 0;
+    // Wskaźniki średnie: brak danych = null (kreska), NIE zero. Zero wchodziło do średniej
+    // floty i auta bez kilometrów (archiwum, nowe v7–v9) ją zaniżały (audyt 2026-12, W34).
+    if (metId==="spalanie")  return op?.spalanie || null;
     if (metId==="eurKm")     {
       const fuelCost = r?.costs?.paliwo || 0;
-      return (op?.kmLicznik && fuelCost) ? parseFloat((fuelCost / op.kmLicznik).toFixed(2)) : 0;
+      return (op?.kmLicznik && fuelCost) ? parseFloat((fuelCost / op.kmLicznik).toFixed(2)) : null;
     }
     if (metId==="dni")       return op?.dni || 0;
     return 0;
@@ -13280,7 +13337,7 @@ function TrendyTab({ vehicles, operacyjne, selYear, getRecord, isSettled }) {
           { id:"km",       label:"KM licznik",     lowerIsBetter:false, fn:(vid,y,mi)=>{ const op=operacyjne.find(o=>o.vehicleId===vid&&o.year===y&&o.month===mi+1); return op?.kmLicznik||0; } },
           { id:"paliwo",   label:"Paliwo L",       lowerIsBetter:true,  fn:(vid,y,mi)=>{ const op=operacyjne.find(o=>o.vehicleId===vid&&o.year===y&&o.month===mi+1); return op?.paliwoL||0; } },
           { id:"spalanie", label:"Spalanie L/100", lowerIsBetter:true,  fn:(vid,y,mi)=>{ const op=operacyjne.find(o=>o.vehicleId===vid&&o.year===y&&o.month===mi+1); return op?.spalanie||0; } },
-          { id:"eurkm",    label:"€/km",            lowerIsBetter:true,  fn:(vid,y,mi)=>{ const op=operacyjne.find(o=>o.vehicleId===vid&&o.year===y&&o.month===mi+1); const fc=getRecord(vid,y,mi)?.costs?.paliwo||0; return (op?.kmLicznik&&fc)?parseFloat((fc/op.kmLicznik).toFixed(2)):0; } },
+          { id:"eurkm",    label:"€/km paliwo",     lowerIsBetter:true,  fn:(vid,y,mi)=>{ const op=operacyjne.find(o=>o.vehicleId===vid&&o.year===y&&o.month===mi+1); const fc=getRecord(vid,y,mi)?.costs?.paliwo||0; return (op?.kmLicznik&&fc)?parseFloat((fc/op.kmLicznik).toFixed(2)):0; } },
           { id:"dni",      label:"Dni w trasie",   lowerIsBetter:false, fn:(vid,y,mi)=>{ const op=operacyjne.find(o=>o.vehicleId===vid&&o.year===y&&o.month===mi+1); return op?.dni||0; } },
         ];
         // Helper: "good" change (sukces) wymaga: lowerIsBetter=true → pct<=0; false → pct>=0
@@ -13307,10 +13364,13 @@ function TrendyTab({ vehicles, operacyjne, selYear, getRecord, isSettled }) {
         };
         const MS = ["Sty","Lut","Mar","Kwi","Maj","Cze","Lip","Sie","Wrz","Paź","Lis","Gru"];
         const activeVehs = vehicles;
-        const getFlotaVal = (y, mi) => activeVehs.reduce((s,v)=>s+met.fn(v.id,y,mi),0);
+        // Flota: suma, a dla spalania i €/km — średnia z aut z danymi (było: suma, czyli „112 L/100").
+        const getFlotaVal = (y, mi) => wartoscFloty(activeVehs.map(v => met.fn(v.id, y, mi)), isRateMet);
+        // Jednostka wg wskaźnika — wcześniej „€" stało przy kilometrach, litrach i dniach.
+        const JEDN = { frachty:" €", koszty:" €", zysk:" €", km:" km", paliwo:" L", spalanie:" L/100", eurkm:" €/km", dni:" dni" }[yoyMet] || "";
         const getVehVal   = (vid, y, mi) => met.fn(vid, y, mi);
-        const fmtV = (v) => v===0 ? "—" : Math.abs(v)>=1000?(v/1000).toFixed(1)+"k" : v.toFixed(v<10&&v>-10?1:0);
-        const fmtFull = (v) => !v ? "—" : v.toLocaleString("pl-PL",{maximumFractionDigits:0});
+        const fmtV = (v) => !v ? "—" : yoyMet==="eurkm" ? v.toFixed(2) : Math.abs(v)>=1000?(v/1000).toFixed(1)+"k" : v.toFixed(v<10&&v>-10?1:0);
+        const fmtFull = (v) => !v ? "—" : v.toLocaleString("pl-PL",{maximumFractionDigits: yoyMet==="eurkm" ? 2 : yoyMet==="spalanie" ? 1 : 0});
         // Apples-to-apples compare 2026 vs 2025 — tylko miesiące zamknięte w 2026
         // User 2026-05-13: porównujemy tylko zamknięte okresy żeby nie wyciągać błędnych
         // wniosków z niepełnych miesięcy/kwartałów. compareMaxMi = bieżący month index
@@ -13321,24 +13381,27 @@ function TrendyTab({ vehicles, operacyjne, selYear, getRecord, isSettled }) {
         // Przy okazji: było `=== 2026` na sztywno, co w 2027 dawałoby compareMaxMi=12
         // i porównanie pełnego roku z niepełnym.
         const _curY = _now.getFullYear(), _curM = _now.getMonth();
-        const compareMaxMi = (() => {
-          if (yoyMet === "frachty") return _curM;
+        const maxMiDla = (y) => {
+          const granica = y < _curY ? 12 : _curM;
+          if (yoyMet === "frachty") return granica;
           let last = 0;
-          for (let mi = 0; mi < _curM; mi++) if (isSettled(_curY, mi)) last = mi + 1;
+          for (let mi = 0; mi < granica; mi++) if (isSettled(y, mi)) last = mi + 1;
           return last;
-        })();
-        // Sum tylko miesięcy w zakresie [startMi, endMi) AND zamkniętych
-        const sumClosed = (vals, startMi=0, endMi=12) => {
-          let s = 0;
-          const end = Math.min(endMi, compareMaxMi);
-          for (let mi = startMi; mi < end; mi++) s += (vals[mi] || 0);
-          return s;
         };
+        // Porównywane lata wynikają z kalendarza — było „2025 vs 2026" na sztywno, więc od stycznia
+        // 2027 tabela pokazywałaby wciąż te same dwa lata z oknem liczonym dla 2027. Dopóki bieżący
+        // rok nie ma żadnego rozliczonego miesiąca, pokazujemy dwa poprzednie.
+        const yB = maxMiDla(_curY) > 0 ? _curY : _curY - 1;
+        const yA = yB - 1;
+        const compareMaxMi = maxMiDla(yB);
+        // Sum tylko miesięcy w zakresie [startMi, endMi) AND zamkniętych
+        // Dla spalania i €/km to ŚREDNIA z miesięcy z danymi, nie suma (src/utils/trendy.js).
+        const sumClosed = (vals, startMi=0, endMi=12) => wartoscOkresu(vals, startMi, Math.min(endMi, compareMaxMi), isRateMet);
         // Ile zamkniętych miesięcy w zakresie [startMi, endMi)
         const closedInRange = (startMi, endMi) => Math.max(0, Math.min(endMi, compareMaxMi) - startMi);
         const rows = yoyMode==="flota"
-          ? [{ label:"Flota total", vals25: MS.map((_,mi)=>getFlotaVal(2025,mi)), vals26: MS.map((_,mi)=>getFlotaVal(2026,mi)) }]
-          : vehicles.map(v=>({ label:v.plate, vals25: MS.map((_,mi)=>getVehVal(v.id,2025,mi)), vals26: MS.map((_,mi)=>getVehVal(v.id,2026,mi)) }));
+          ? [{ label:"Flota total", vals25: MS.map((_,mi)=>getFlotaVal(yA,mi)), vals26: MS.map((_,mi)=>getFlotaVal(yB,mi)) }]
+          : vehicles.map(v=>({ label:v.plate, vals25: MS.map((_,mi)=>getVehVal(v.id,yA,mi)), vals26: MS.map((_,mi)=>getVehVal(v.id,yB,mi)) }));
         return (
           <div className="bg-white rounded-2xl border border-gray-100 px-5 py-4">
             {/* Header + toggles */}
@@ -13351,7 +13414,7 @@ function TrendyTab({ vehicles, operacyjne, selYear, getRecord, isSettled }) {
                 ))}
               </div>
               <button onClick={()=>setYoyCumul(c=>!c)}
-                title="Narastająco — suma od stycznia do wybranego miesiąca (porównanie z 2025 w tym samym zakresie)"
+                title={`Narastająco — suma od stycznia do wybranego miesiąca (porównanie z ${yA} w tym samym zakresie)`}
                 className={"px-3 py-1 rounded-lg text-xs font-medium transition-all "+(yoyCumul?"bg-emerald-500 text-white":"bg-gray-100 text-gray-500 hover:bg-gray-200")}>
                 {yoyCumul?"📈 Narastająco":"Σ Narastająco"}
               </button>
@@ -13370,9 +13433,9 @@ function TrendyTab({ vehicles, operacyjne, selYear, getRecord, isSettled }) {
               const closedMonths = compareMaxMi; // ile zamkniętych miesięcy 2026 (4 dla maja 2026)
               const ytd26 = sumClosed(row.vals26);
               const ytd25 = sumClosed(row.vals25);
-              const full25 = row.vals25.reduce((a,b)=>a+b,0);
+              const full25 = wartoscOkresu(row.vals25, 0, 12, isRateMet);
               const pctYtd = ytd25 ? ((ytd26-ytd25)/Math.abs(ytd25)*100) : 0;
-              const projection = closedMonths>0 ? Math.round(ytd26/closedMonths*12) : 0;
+              const projection = isRateMet ? ytd26 : (closedMonths>0 ? Math.round(ytd26/closedMonths*12) : 0);
               const disp26 = yoyCumul ? cumulate(row.vals26, compareMaxMi) : row.vals26;
               const disp25 = yoyCumul ? cumulate(row.vals25, null) : row.vals25;
               const rowMax = Math.max(...disp25.map(v=>v||0), ...disp26.map(v=>v||0));
@@ -13384,10 +13447,10 @@ function TrendyTab({ vehicles, operacyjne, selYear, getRecord, isSettled }) {
                   {/* KPI Strip */}
                   <div style={{display:"grid",gridTemplateColumns:"repeat(4,1fr)",gap:10,marginBottom:14}}>
                     {[
-                      {label:"YTD 2026",value:fmtFull(ytd26)+" €",sub:closedMonths+" mies. zamknięte · "+(full25?(ytd26/full25*100).toFixed(0):0)+"% rocznego 2025",vc:"#1d4ed8",bg:"#eff6ff",bc:"#bfdbfe"},
-                      {label:"YTD 2025",value:fmtFull(ytd25)+" €",sub:closedMonths+" mies. porównywalne",vc:"#64748b",bg:"#f8fafc",bc:"#e5e7eb"},
-                      {label:"ZMIANA YTD",value:(pctYtd>=0?"+":"")+pctYtd.toFixed(1)+"%",sub:(pctYtd>=0?"+":"")+fmtFull(ytd26-ytd25)+" €",vc:isGoodChange(pctYtd,met.lowerIsBetter)?"#15803d":"#dc2626",bg:isGoodChange(pctYtd,met.lowerIsBetter)?"#f0fdf4":"#fef2f2",bc:isGoodChange(pctYtd,met.lowerIsBetter)?"#bbf7d0":"#fecaca"},
-                      {label:"PROJEKCJA ROCZNA",value:fmtFull(projection)+" €",sub:"vs "+fmtFull(full25)+" € w 2025",vc:"#6366f1",bg:"#f5f3ff",bc:"#ddd6fe"},
+                      {label:(isRateMet?"ŚREDNIA ":"YTD ")+yB,value:fmtFull(ytd26)+JEDN,sub:closedMonths+" mies. zamknięte"+(isRateMet?" · średnia z miesięcy z danymi":" · "+(full25?(ytd26/full25*100).toFixed(0):0)+"% rocznego "+yA),vc:"#1d4ed8",bg:"#eff6ff",bc:"#bfdbfe"},
+                      {label:(isRateMet?"ŚREDNIA ":"YTD ")+yA,value:fmtFull(ytd25)+JEDN,sub:closedMonths+" mies. porównywalne",vc:"#64748b",bg:"#f8fafc",bc:"#e5e7eb"},
+                      {label:"ZMIANA YTD",value:(pctYtd>=0?"+":"")+pctYtd.toFixed(1)+"%",sub:(pctYtd>=0?"+":"")+fmtFull(ytd26-ytd25)+JEDN,vc:isGoodChange(pctYtd,met.lowerIsBetter)?"#15803d":"#dc2626",bg:isGoodChange(pctYtd,met.lowerIsBetter)?"#f0fdf4":"#fef2f2",bc:isGoodChange(pctYtd,met.lowerIsBetter)?"#bbf7d0":"#fecaca"},
+                      {label:isRateMet?"ŚREDNIA ROKU "+yA:"PROJEKCJA ROCZNA",value:fmtFull(isRateMet?full25:projection)+JEDN,sub:isRateMet?"cały rok, miesiące z danymi":"vs "+fmtFull(full25)+JEDN+" w "+yA,vc:"#6366f1",bg:"#f5f3ff",bc:"#ddd6fe"},
                     ].map((c,i)=>(
                       <div key={i} style={{background:c.bg,borderRadius:10,padding:"10px 14px",border:"1px solid "+c.bc}}>
                         <div style={{fontSize:9,fontWeight:600,color: "#94a3b8",textTransform:"uppercase",letterSpacing:"0.06em",marginBottom:4}}>{c.label}</div>
@@ -13399,7 +13462,7 @@ function TrendyTab({ vehicles, operacyjne, selYear, getRecord, isSettled }) {
 
                   {/* Table header */}
                   <div style={{display:"grid",gridTemplateColumns:"44px 1fr 68px 68px 52px",gap:8,padding:"7px 12px",borderBottom:"1px solid #e5e7eb",background:"#f8fafc",borderRadius:"8px 8px 0 0"}}>
-                    {["",yoyCumul?"NARASTAJĄCO":"PORÓWNANIE","2026","2025","YoY"].map((h,i)=>(
+                    {["",yoyCumul?"NARASTAJĄCO":"PORÓWNANIE",String(yB),String(yA),"YoY"].map((h,i)=>(
                       <div key={i} style={{fontSize:9,fontWeight:600,color: i===2?"#1d4ed8":"#94a3b8",textTransform:"uppercase",letterSpacing:"0.06em",textAlign:i>=2?"right":"left"}}>{h}</div>
                     ))}
                   </div>
@@ -15269,7 +15332,9 @@ function CostsImportModal({ vehicles, onImport, onClose }) {
         const cat      = String(get("kategoria") || "").trim().toLowerCase();
         const amtPLN   = parseFloat(String(get("kwota pln") || get("amountpln") || "").replace(",",".")) || null;
         const amtEUR   = parseFloat(String(get("kwota eur") || get("amounteur") || "").replace(",",".")) || null;
-        const currency = String(get("waluta") || get("currency") || "PLN").trim().toUpperCase();
+        // Bez kolumny waluty zgadujemy po tym, która kwota jest wpisana — wcześniej domyślne „PLN"
+        // przy samej kwocie EUR dawało wiersz bez żadnej kwoty.
+        const currency = String(get("waluta") || get("currency") || (amtEUR && !amtPLN ? "EUR" : "PLN")).trim().toUpperCase();
         let   date     = get("data") || get("date") || "";
         const note     = String(get("opis") || get("note") || "").trim();
 
@@ -15307,6 +15372,16 @@ function CostsImportModal({ vehicles, onImport, onClose }) {
       }
 
       if (parsed.length === 0) throw new Error("Brak danych do importu. Sprawdź format pliku.");
+      // Koszt w złotych dostaje kwotę w euro kursem NBP Z DNIA KOSZTU (W32). Wcześniej zostawał
+      // bez niej i każda zakładka przeliczała go dzisiejszym kursem — historia zmieniała się z kursem.
+      // Brak kursu przerywa import: lepiej nic niż część kosztów bez kwoty w euro.
+      for (const r of parsed) {
+        if (r.currency !== "PLN" || !r.amountPLN) continue;
+        const k = await nbpRateInfo("EUR", r.date);
+        if (!k?.mid) throw new Error(`Nie udało się pobrać kursu NBP z dnia ${r.date} — import przerwany, nic nie zapisano. Spróbuj ponownie za chwilę.`);
+        r.amountEUR = Math.round(r.amountPLN / k.mid * 100) / 100;
+        r.kursNbp = k.mid; r.kursData = k.date;
+      }
       setRows(parsed);
       setStatus("preview");
     } catch (e) {
