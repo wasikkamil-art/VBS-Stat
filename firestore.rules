@@ -28,57 +28,40 @@ service cloud.firestore {
       return isAuth() && (getRole() == "admin" || getRole() == "dyspozytor");
     }
 
-    // Czy użytkownik może czytać (każdy zalogowany)
+    // Czy użytkownik może czytać dane firmy. Do 2026-12-10 było tu samo `isAuth()` — KAŻDE konto
+    // Firebase, także bez roli, czytało frachty z cenami, koszty i listę użytkowników (audyt K2).
+    // Decyzja usera 10.12.2026: konto bez roli i rola `podglad` nie widzą NIC; dane firmy czyta biuro.
+    // Kierowca dostaje dostęp wyłącznie tam, gdzie jest to wpisane wprost (`biuroLubKierowca()`).
     function canRead() {
-      return isAuth();
+      return canEdit();
+    }
+    function isKierowca() {
+      return isAuth() && getRole() == "kierowca";
+    }
+    function biuroLubKierowca() {
+      return canEdit() || isKierowca();
+    }
+    // E-mail z tokena — po nim wiążemy kierowcę z jego wpisami (pole `driverEmail`).
+    function mojEmail(e) {
+      return isAuth() && request.auth.token.email is string && e == request.auth.token.email;
     }
 
     // ═══════════════════════════════════════════════════════════════
     // USERS — role i dane użytkowników
     // ═══════════════════════════════════════════════════════════════
     match /users/{userId} {
-      // Każdy zalogowany może czytać listę użytkowników
-      allow read: if isAuth();
-
-      // Użytkownik może utworzyć swój własny dokument (przy pierwszym logowaniu) — ale WYŁĄCZNIE
-      // z rolą `podglad`. Do 2026-12-03 pole `role` nie było tu ograniczone: konto bez dokumentu mogło
-      // wpisać sobie `admin`, a Cloud Function `onRoleChange` nadawała z tego uprawnienia (audyt K1).
-      // Rolę wyższą nadaje admin (update niżej / CF `setUserRole`); rolę z dokumentu założonego
-      // z wyprzedzeniem przenosi `onRoleChange` po stronie serwera.
+      // Własny dokument czyta każdy zalogowany (stąd aplikacja bierze rolę i zakładki);
+      // listę kont — tylko biuro (nazwy w czacie, wybór osób do powiadomień).
+      allow read: if canEdit() || (isAuth() && request.auth.uid == userId);
+      // Własny dokument można utworzyć WYŁĄCZNIE z rolą `podglad` (audyt K1).
       allow create: if isAdmin() || (
         isAuth() && request.auth.uid == userId && request.resource.data.role == "podglad"
       );
-
-      // Admin może wszystko, użytkownik może edytować swój profil (ale nie rolę)
-      allow update: if isAuth() && (
-        isAdmin() ||
-        (request.auth.uid == userId && request.resource.data.role == resource.data.role)
-      );
-
-      // Admin może usuwać użytkowników.
-      //
-      // Poza adminem zalogowany może usunąć WYŁĄCZNIE sierotę po sobie: dokument
-      // ze swoim e-mailem, stojący pod ID, które NIE jest jego UID-em. Taki duplikat
-      // powstaje, gdy konto zakładamy z wyprzedzeniem pod losowym ID — `App.jsx`
-      // kopiuje wtedy dokument na `users/{uid}`, ale starego skasować nie mógł, bo
-      // `delete` było zarezerwowane dla admina. Kasowanie siedzi po stronie klienta
-      // w try{}catch{}, więc padało po cichu i zostawiało w panelu Użytkowników
-      // martwy wiersz wyglądający jak żywy. Diagnoza: SESJA-LOG 2026-10-20.
-      //
-      // Czego tą ścieżką NIE da się zrobić:
-      //  - skasować własnego dokumentu (`userId != request.auth.uid`),
-      //  - skasować cudzego (zgodność e-maila z tokenem; e-mail w tokenie pochodzi
-      //    z Auth, klient go nie podrobi),
-      //  - zostać bez żadnego dokumentu — wymagamy, by dokument pod własnym UID-em
-      //    już istniał, więc usuwa się tylko NADMIAROWY wiersz.
-      allow delete: if isAdmin() || (
-        isAuth()
-        && userId != request.auth.uid
-        && resource.data.email is string
-        && request.auth.token.email is string
-        && resource.data.email.lower() == request.auth.token.email.lower()
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-      );
+      // Zmienia tylko admin. Do 10.12.2026 każdy mógł zmienić własny dokument poza polem `role`,
+      // czyli m.in. sam przywrócić sobie zakładki odebrane w `allowedTabs` (audyt W6).
+      // Aplikacja nie zapisuje własnego dokumentu z poziomu użytkownika (sprawdzone 10.12).
+      allow update: if isAdmin();
+      allow delete: if isAdmin();
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -123,7 +106,8 @@ service cloud.firestore {
     }
 
     match /fleet/{docId} {
-      allow read: if canRead();
+      // Kierowca czyta stąd swój pojazd (przejściowo cały dokument — etap B pakietu 4 to zawęzi).
+      allow read: if biuroLubKierowca();
       allow create: if canEdit();
       // 2026-04-30: po fix array race condition — wszystkie writes przechodzą przez
       // runTransaction. Plus anti-wipe guard chroni przed mass-delete (max 3 elementy
@@ -145,7 +129,8 @@ service cloud.firestore {
     // (Admin SDK omija reguły), tak samo jak przy tablicy.
     // ═══════════════════════════════════════════════════════════════
     match /frachty/{frachtId} {
-      allow read: if canRead();
+      // Kierowca czyta kursy swojego auta (przejściowo całą kolekcję — etap B pakietu 4 to zawęzi).
+      allow read: if biuroLubKierowca();
       allow create, update: if canEdit();
       allow delete: if isAdmin();
     }
@@ -323,7 +308,7 @@ service cloud.firestore {
     // PAUZY — czas pracy kierowców
     // ═══════════════════════════════════════════════════════════════
     match /pauzy/{docId} {
-      allow read: if canRead();
+      allow read: if biuroLubKierowca();
       allow create, update, delete: if canEdit();
     }
 
@@ -361,25 +346,46 @@ service cloud.firestore {
     // CHAT — pokoje czatu
     // ═══════════════════════════════════════════════════════════════
     match /chatRooms/{roomId} {
-      // Każdy zalogowany może czytać pokoje (filtracja po members w kliencie)
-      allow read: if isAuth();
-      // Każdy zalogowany może tworzyć pokoje
-      allow create: if isAuth();
-      // Członkowie mogą aktualizować (lastMessage itp.)
-      allow update: if isAuth();
-      // Tylko admin może usuwać pokoje
+      // Czat jest dla biura (decyzja usera 10.12.2026: konta kierowców odcięte; WhatsApp z kierowcą
+      // idzie przez serwer). Pokój czyta jego członek; kanały i wątki WhatsApp — całe biuro; admin — wszystko.
+      // Uwaga: zapytanie o całą kolekcję jest odmawiane nie-adminowi — klient pyta trzema zapytaniami
+      // (`members array-contains`, `type == channel`, `type == whatsapp`).
+      function widziPokoj(p) {
+        return isAdmin() || (canEdit() && (
+          request.auth.uid in p.members || p.type == "channel" || p.type == "whatsapp"
+        ));
+      }
+      allow read: if widziPokoj(resource.data);
+      allow create: if canEdit()
+        && request.resource.data.createdBy == request.auth.uid
+        && request.auth.uid in request.resource.data.members;
+      // Twórca i admin zmieniają wszystko. Pozostali uczestnicy: tylko pola „bieżące"
+      // (pisanie, przeczytane, ostatnia wiadomość, nazwa) albo wypisanie SIEBIE z listy członków.
+      allow update: if widziPokoj(resource.data) && (
+        isAdmin()
+        || resource.data.createdBy == request.auth.uid
+        || request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['typing', 'lastRead', 'lastMessage', 'lastMessageAt', 'lastSender', 'name'])
+        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members'])
+            && request.resource.data.members == resource.data.members.removeAll([request.auth.uid]))
+      );
       allow delete: if isAdmin();
 
-      // Wiadomości w pokoju
       match /messages/{msgId} {
-        allow read: if isAuth();
-        allow create: if isAuth();
-        // Autor może edytować/usunąć, każdy zalogowany może dodać reakcję
-        allow update: if isAuth() && (
-          request.auth.uid == resource.data.senderId
+        function pokoj() {
+          return get(/databases/$(database)/documents/chatRooms/$(roomId)).data;
+        }
+        allow read: if widziPokoj(pokoj());
+        // Wiadomości WhatsApp zapisuje wyłącznie serwer.
+        allow create: if widziPokoj(pokoj())
+          && pokoj().type != "whatsapp"
+          && request.resource.data.senderId == request.auth.uid;
+        allow update: if widziPokoj(pokoj()) && (
+          isAdmin()
+          || request.auth.uid == resource.data.senderId
           || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions'])
         );
-        allow delete: if isAuth() && request.auth.uid == resource.data.senderId;
+        allow delete: if widziPokoj(pokoj()) && request.auth.uid == resource.data.senderId;
       }
     }
 
@@ -391,7 +397,8 @@ service cloud.firestore {
     // ═══════════════════════════════════════════════════════════════
     match /auditLog/{docId} {
       allow read: if isAdmin();
-      allow create: if isAuth();
+      // Wpis tylko na własne konto — wcześniej każdy zalogowany mógł dopisać wpis „za kogoś" (audyt W7).
+      allow create: if isAuth() && request.resource.data.uid == request.auth.uid;
       allow update, delete: if false;
     }
 
@@ -409,10 +416,11 @@ service cloud.firestore {
     // Kierowca tworzy i usuwa swoje. Admin/dyspozytor pełny dostęp.
     // ═══════════════════════════════════════════════════════════════
     match /driverDocs/{docId} {
-      allow read: if isAuth();
-      allow create: if isAuth();
+      // Paragony, faktury, mandaty kierowcy — biuro wszystkie, kierowca TYLKO własne (audyt W3).
+      allow read: if canEdit() || (isKierowca() && mojEmail(resource.data.driverEmail));
+      allow create: if canEdit() || (isKierowca() && mojEmail(request.resource.data.driverEmail));
       allow update: if canEdit();
-      allow delete: if canEdit() || (isAuth() && resource.data.driverEmail == request.auth.token.email);
+      allow delete: if canEdit() || (isKierowca() && mojEmail(resource.data.driverEmail));
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -420,10 +428,12 @@ service cloud.firestore {
     // Kierowca tworzy wpisy, może usuwać swoje. Admin/dyspozytor all.
     // ═══════════════════════════════════════════════════════════════
     match /fuelEntries/{docId} {
-      allow read: if isAuth();
-      allow create: if isAuth();
+      // Odczyt: kierowca widzi tankowania swojego auta, także poprzedniego kierowcy (decyzja usera
+      // 10.12.2026) — zawężenie do auta robi etap B. Zapis: tylko na własny e-mail (audyt W7).
+      allow read: if biuroLubKierowca();
+      allow create: if canEdit() || (isKierowca() && mojEmail(request.resource.data.driverEmail));
       allow update: if canEdit();
-      allow delete: if canEdit() || (isAuth() && resource.data.driverEmail == request.auth.token.email);
+      allow delete: if canEdit() || (isKierowca() && mojEmail(resource.data.driverEmail));
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -431,10 +441,17 @@ service cloud.firestore {
     // Kierowca może tworzyć zdarzenia, wszyscy zalogowani mogą czytać.
     // ═══════════════════════════════════════════════════════════════
     match /driverEvents/{docId} {
-      allow read: if isAuth();
-      allow create: if isAuth();
-      allow update: if canEdit();
-      allow delete: if canEdit() || (isAuth() && resource.data.driverEmail == request.auth.token.email);
+      // Odczyt jak wyżej (zdarzenia kursu liczą status, także te od poprzedniego kierowcy auta).
+      // Zapis: kierowca tylko na własny e-mail — wcześniej każdy zalogowany mógł wpisać fałszywe
+      // „dotarcie na rozładunek" cudzego frachtu (audyt W7). Własną notatkę kierowca może poprawić
+      // (dotąd poprawka była po cichu odmawiana), ale nie może zmienić autora, frachtu ani auta.
+      allow read: if biuroLubKierowca();
+      allow create: if canEdit() || (isKierowca() && mojEmail(request.resource.data.driverEmail));
+      allow update: if canEdit() || (
+        isKierowca() && mojEmail(resource.data.driverEmail)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['note', 'ts'])
+      );
+      allow delete: if canEdit() || (isKierowca() && mojEmail(resource.data.driverEmail));
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -442,9 +459,10 @@ service cloud.firestore {
     // Każdy zalogowany może zapisać/odczytać SWÓJ token
     // ═══════════════════════════════════════════════════════════════
     match /fcmTokens/{tokenDoc} {
-      allow read: if isAuth();
+      // Tokeny powiadomień czyta i kasuje wyłącznie serwer. Wcześniej każdy zalogowany mógł je
+      // czytać i kasować cudze (audyt W7). Zapis tylko na własne konto.
+      allow read, delete: if false;
       allow create, update: if isAuth() && request.resource.data.uid == request.auth.uid;
-      allow delete: if isAuth();
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -453,11 +471,18 @@ service cloud.firestore {
     // tworzy/czyta (kierowca sam sobie); admin/dyspozytor edytuje.
     // ═══════════════════════════════════════════════════════════════
     match /driverActivities/{docId} {
-      allow read: if isAuth();
-      // Korekta tachografu (source="correction", nadrzędna nad DDD) — tylko admin/dyspozytor.
-      // Pozostałe segmenty (auto_gps/manual/ddd przez CF/ww_csv) — każdy zalogowany (jak dotąd).
-      allow create: if isAuth() && (request.resource.data.source != "correction" || canEdit());
-      allow update: if canEdit() || (isAuth() && resource.data.driverEmail == request.auth.token.email);
+      // Czas pracy: biuro cały, kierowca TYLKO własny (audyt W3) i zapis tylko na własny e-mail (W7).
+      // Korekty (`source == "correction"`) wpisuje wyłącznie biuro.
+      allow read: if canEdit() || (isKierowca() && mojEmail(resource.data.driverEmail));
+      allow create: if canEdit() || (
+        isKierowca() && mojEmail(request.resource.data.driverEmail)
+        && request.resource.data.source != "correction"
+      );
+      allow update: if canEdit() || (
+        isKierowca() && mojEmail(resource.data.driverEmail)
+        && request.resource.data.driverEmail == resource.data.driverEmail
+        && request.resource.data.source != "correction"
+      );
       allow delete: if canEdit();
     }
 
@@ -470,9 +495,9 @@ service cloud.firestore {
     // nikt (nawet admin/dyspo przez pomyłkę) nie skasował dokumentu wymaganego prawem.
     // Legit usunięcie błędnego wgrania (rzadkie) = przez Cloud Function (admin SDK).
     match /dddFiles/{docId} {
-      allow read: if isAuth();
-      allow create: if isAuth();
-      allow update, delete: if false;
+      // Wpisy tworzy wyłącznie Cloud Function `parseDddFile`; czyta biuro (dane z karty kierowcy).
+      allow read: if canEdit();
+      allow write: if false;
     }
 
     // ═══════════════════════════════════════════════════════════════
@@ -482,7 +507,7 @@ service cloud.firestore {
     // będzie czytał przez Cloud Function + token).
     // ═══════════════════════════════════════════════════════════════
     match /gpsBreadcrumbs/{vehicleId}/points/{pointId} {
-      allow read: if isAuth();
+      allow read: if canEdit();
       allow create, update: if canEdit();
       allow delete: if canEdit();
     }
@@ -494,11 +519,11 @@ service cloud.firestore {
     // admin może nadpisać km ręcznie z raportu panelu (source="report").
     // ═══════════════════════════════════════════════════════════════
     match /odometerSnapshots/{boundary} {
-      allow read: if isAuth();
+      allow read: if canEdit();
       allow write: if isAdmin();
     }
     match /vehicleKmMonthly/{month} {
-      allow read: if isAuth();
+      allow read: if canEdit();
       allow write: if canEdit();
     }
 
@@ -509,15 +534,15 @@ service cloud.firestore {
     // fuelStations — cache geokodu stacji (każda pytana raz w życiu).
     // ═══════════════════════════════════════════════════════════════
     match /fuelTransactions/{month} {
-      allow read: if isAuth();
+      allow read: if canEdit();
       allow write: if canEdit();
       match /tx/{txId} {
-        allow read: if isAuth();
+        allow read: if canEdit();
         allow write: if canEdit();
       }
     }
     match /fuelStations/{stationId} {
-      allow read: if isAuth();
+      allow read: if canEdit();
       allow write: if canEdit();
     }
 

@@ -110,10 +110,10 @@ service firebase.storage {
     // więc `isKierowca()` jest już wiarygodne — patrz SESJA-LOG 2026-07-20 (cd. 5/6).
 
     // Zdjęcia z trasy: `driverPhotos/{frachtId}/{typ}_{ts}_{nazwa}`.
-    // Odczyt zostaje dla każdego zalogowanego — ścieżka jest po frachcie,
-    // nie po użytkowniku, a kierowca musi widzieć własne zdjęcia.
+    // Odczyt: biuro i kierowcy (ścieżka jest po frachcie, nie po użytkowniku, a kierowca musi
+    // widzieć własne zdjęcia). Konto bez roli i `podglad` — nie (audyt K2, 10.12.2026).
     match /driverPhotos/{frachtId}/{fileName} {
-      allow read:  if isAuth();
+      allow read:  if isKierowca() || canEdit();
       allow write: if (isKierowca() || canEdit()) && maxMB(15);
     }
 
@@ -139,10 +139,12 @@ service firebase.storage {
       allow write: if (canEdit() || (isAuth() && request.auth.token.email == email)) && maxMB(15);
     }
 
-    // ── CZAT — załączniki w pokojach, każdy zalogowany ────────────────────
+    // ── CZAT — załączniki w pokojach, tylko biuro ─────────────────────────
+    // Decyzja usera 10.12.2026: konta kierowców odcięte od czatu (audyt W5). Członkostwo w pokoju
+    // pilnują reguły Firestore; tu ścieżka niesie tylko ID pokoju, więc ograniczamy do biura.
     match /chat/{roomId}/{fileName} {
-      allow read:  if isAuth();
-      allow write: if isAuth() && maxMB(15);
+      allow read:  if canEdit();
+      allow write: if canEdit() && maxMB(15);
     }
 
     // ── DOMYŚLNIE: NIC ────────────────────────────────────────────────────
