@@ -4,6 +4,8 @@
 # Blokuje broken main → produkcję.
 echo "🔍 Pre-push: lint check..."
 npm run lint || { echo "❌ ESLint errors — naprawić przed push."; exit 1; }
+echo "🧪 Pre-push: testy logiki (node --test)..."
+npm run -s test:unit || { echo "❌ Testy jednostkowe nie przeszły — naprawić przed push."; exit 1; }
 echo "🔨 Pre-push: build check..."
 npm run build || { echo "❌ Build failed — naprawić przed push."; exit 1; }
 echo "✅ Pre-push checks OK"
