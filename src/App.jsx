@@ -1495,6 +1495,12 @@ function App({ user, role, appUsers = [], allowedTabs = null }) {
   const [driverDocs, setDriverDocs] = useState([]);
   const [pauzy, setPauzy] = useState([]);
   const [loaded, setLoaded]         = useState(false);
+  // KIEROWCA (pakiet 4 etap B, 2026-12-10): konto kierowcy nie czyta `fleet/data` ani `frachty` —
+  // dostaje od serwera `kierowcyAuta/{uid}` (swoje auto, okrojone) i `kursyKierowcow` (kursy bez kwot).
+  // `zrodloKierowcy === "stare"` to awaryjny powrót do dawnego odczytu, gdyby kopii jeszcze nie było
+  // (działa tylko, dopóki reguły pozwalają kierowcy czytać stare miejsca).
+  const [zrodloKierowcy, setZrodloKierowcy] = useState("nowe");
+  const kierowcaNowe = isKierowca && zrodloKierowcy === "nowe";
   const [toast, setToast]           = useState(null);
   const [eurRate, setEurRate]       = useState(null);
   const [eurRateDate, setEurRateDate] = useState(null);
@@ -1584,8 +1590,25 @@ function App({ user, role, appUsers = [], allowedTabs = null }) {
   // Pusty snapshot traktujemy jako podejrzany i ZOSTAWIAMY poprzednią listę: przy 730
   // dokumentach „zero" to prędzej chwilowy błąd uprawnień niż prawda o bazie, a wyczyszczenie
   // listy pociągnęłoby za sobą puste raporty i Rentowność (por. incydent z archiwum 23.09).
+  const mojeAutoId = isKierowca
+    ? ((vehicles.find(v => v.assignedDriver === user?.email)
+        || vehicles.find(v => (v.driverHistory || []).some(d => !d.to && d.email === user?.email)))?.id || null)
+    : null;
   useEffect(() => {
     if (!user) return;
+    if (kierowcaNowe) {
+      // Kursy SWOJEGO auta z kopii bez kwot. Pusta lista jest tu prawdą (nowe auto bez kursów).
+      if (!mojeAutoId) { setFrachtyList([]); return; }
+      const q = query(collection(db, "kursyKierowcow"), where("vehicleId", "==", mojeAutoId));
+      const unsubK = onSnapshot(q, (snap) => {
+        setFrachtyList(snap.docs.map((d) => ({ ...d.data(), id: d.id })));
+      }, (err) => {
+        console.error("[kursy kierowcy] onSnapshot:", err.code || "", err.message || err);
+        logAction("kierowca_stare_zrodlo", "auth", { powod: "kursy: " + (err.code || err.message || "błąd") });
+        setZrodloKierowcy("stare");
+      });
+      return () => unsubK();
+    }
     let mam = false;
     const unsub = onSnapshot(FRACHTY_COL(), (snap) => {
       if (snap.empty) {
@@ -1598,7 +1621,7 @@ function App({ user, role, appUsers = [], allowedTabs = null }) {
       setFrachtyList(lista);
     }, (err) => console.error("[frachty] onSnapshot kolekcji:", err.code || "", err.message || err));
     return () => unsub();
-  }, [user]);
+  }, [user, kierowcaNowe, mojeAutoId]);
 
   // ── KOSZTY i IMI z własnych kolekcji (przenosiny 2026-09-25) ──
   // Ten sam wzorzec i ta sama ostrożność co przy frachtach: pusty snapshot NIE czyści
@@ -1630,8 +1653,30 @@ function App({ user, role, appUsers = [], allowedTabs = null }) {
     return () => unsubs.forEach((u) => u());
   }, [user, isKierowca]);
 
+  // ── KIEROWCA: własne auto z `kierowcyAuta/{uid}` zamiast całego `fleet/data` ──
+  useEffect(() => {
+    if (!kierowcaNowe || !user?.uid) return;
+    const unsub = onSnapshot(doc(db, "kierowcyAuta", user.uid), (snap) => {
+      if (!snap.exists()) {
+        console.warn("[kierowca] brak dokumentu kierowcyAuta — powrót do starego odczytu");
+        logAction("kierowca_stare_zrodlo", "auth", { powod: "brak dokumentu auta" });
+        setZrodloKierowcy("stare");
+        return;
+      }
+      const p = snap.data().pojazd;
+      setVehicles(p ? [{ ...p, assignedDriver: user.email }] : []);
+      setLoaded(true);
+    }, (err) => {
+      console.error("[kierowca] kierowcyAuta onSnapshot:", err.code || "", err.message || err);
+      logAction("kierowca_stare_zrodlo", "auth", { powod: "auto: " + (err.code || err.message || "błąd") });
+      setZrodloKierowcy("stare");
+    });
+    return () => unsub();
+  }, [kierowcaNowe, user?.uid, user?.email]);
+
   // ── LOAD — real-time onSnapshot ──
   useEffect(() => {
+    if (kierowcaNowe) return; // kierowca nie czyta dokumentu floty (reguły mu go odmówią)
     let currentUnsub = null;
     let retryCount = 0;
     const MAX_RETRIES = 5;
@@ -1742,7 +1787,7 @@ function App({ user, role, appUsers = [], allowedTabs = null }) {
       if (retryTimer) clearTimeout(retryTimer);
       if (currentUnsub) { try { currentUnsub(); } catch {} }
     };
-  }, []);
+  }, [kierowcaNowe]);
 
   // ── OPERACYJNE — osobna kolekcja ──
   useEffect(() => {
@@ -1789,12 +1834,17 @@ function App({ user, role, appUsers = [], allowedTabs = null }) {
   }, [isKierowca, user?.email]);
 
   // ── DRIVER EVENTS — potwierdzenia załadunków/rozładunków od kierowców ──
+  // Kierowca pyta tylko o zdarzenia SWOJEGO auta (także poprzedniego kierowcy — liczą status kursu).
   useEffect(() => {
-    const unsub = onSnapshot(collection(db, "driverEvents"), (snap) => {
+    if (isKierowca && !mojeAutoId) { setDriverEvents([]); return; }
+    const zrodlo = isKierowca
+      ? query(collection(db, "driverEvents"), where("vehicleId", "==", mojeAutoId))
+      : collection(db, "driverEvents");
+    const unsub = onSnapshot(zrodlo, (snap) => {
       setDriverEvents(snap.docs.map(d => ({ id: d.id, ...d.data() })));
     }, (err) => console.error("driverEvents onSnapshot error", err));
     return () => unsub();
-  }, []);
+  }, [isKierowca, mojeAutoId]);
 
   // Index events by frachtId — używane przez computeFrachtStatus (single source of truth).
   // Memoizowane na poziomie App (jeden raz na cały tree).
@@ -1810,11 +1860,15 @@ function App({ user, role, appUsers = [], allowedTabs = null }) {
 
   // ── FUEL ENTRIES — tankowania od kierowców ──
   useEffect(() => {
-    const unsub = onSnapshot(collection(db, "fuelEntries"), (snap) => {
+    if (isKierowca && !mojeAutoId) { setFuelEntries([]); return; }
+    const zrodlo = isKierowca
+      ? query(collection(db, "fuelEntries"), where("vehicleId", "==", mojeAutoId))
+      : collection(db, "fuelEntries");
+    const unsub = onSnapshot(zrodlo, (snap) => {
       setFuelEntries(snap.docs.map(d => ({ id: d.id, ...d.data() })));
     }, (err) => console.error("fuelEntries onSnapshot error", err));
     return () => unsub();
-  }, []);
+  }, [isKierowca, mojeAutoId]);
 
   // ── DRIVER DOCS — paragony, faktury, mandaty od kierowców ──
   // Kierowca pyta WYŁĄCZNIE o własne (reguły odmawiają mu cudzych paragonów i mandatów — audyt W3).
@@ -3133,9 +3187,13 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
   // Bug B (2026-05-04): subscription wbiła się w stale state po permission-denied
   // incident. Dodaję visibilitychange recovery — re-subscribe na focus tabu.
   useEffect(() => {
+    if (isKierowca && !mojeAutoId) { setPauzy([]); return; }
     let unsub = null;
     const subscribe = () => {
-      unsub = onSnapshot(collection(db, "pauzy"), (snap) => {
+      const zrodlo = isKierowca
+        ? query(collection(db, "pauzy"), where("vehicleId", "==", mojeAutoId))
+        : collection(db, "pauzy");
+      unsub = onSnapshot(zrodlo, (snap) => {
         setPauzy(snap.docs.map(d => ({ id: d.id, ...d.data() })));
       }, (err) => console.error("pauzy onSnapshot error", err));
     };
@@ -3157,7 +3215,7 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       if (unsub) try { unsub(); } catch {}
     };
-  }, []);
+  }, [isKierowca, mojeAutoId]);
 
   // ── PERSIST (z debounce 300ms — zapobiega wielokrotnemu zapisowi) ──
   const debounceTimers = useRef({});
