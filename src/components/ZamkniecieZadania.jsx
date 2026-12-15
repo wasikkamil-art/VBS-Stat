@@ -2,10 +2,10 @@
 // komentarz do zamknięcia (opcjonalny), a przy zadaniu o gaśnicach także zdjęcie etykiety, które czyta AI,
 // i termin do wpisania na kartę auta. Nic nie zapisuje się przed „Zamknij zadanie".
 //
-// `api.odczytajGasnice(z, { plik } | { url, nazwa })` → JSON z AI · `api.ustawTerminGasnicy(v, data)` → true/false
+// `api.odczytajGasnice(z, { plik } | { url, nazwa })` → JSON z AI · `api.ustawTerminGasnicy(v, { gasnicaExpiry, gasnica2Expiry })` → true/false
 // `api.wgraj(z, plik)` → true/false · `api.oznacz(z, true, { komentarz, gasnice, terminGasnicy })` → true/false
 import { useEffect, useRef, useState } from "react";
-import { czyZadanieGasnic, dzisIso, gasnicaZOdczytu, najblizszaGasnica } from "../utils/zadaniaAuta";
+import { czyZadanieGasnic, dzisIso, gasnicaZOdczytu, gasniceNaKarte, najblizszaGasnica, POLA_GASNIC } from "../utils/zadaniaAuta";
 
 const POLE = "px-2.5 py-2 rounded-lg text-base md:text-sm min-h-[44px] md:min-h-0 bg-white border border-gray-300 text-gray-900 outline-none focus:border-gray-600";
 const PRZYCISK = "px-4 py-2 rounded-lg text-sm font-semibold min-h-[44px] md:min-h-0 disabled:opacity-50";
@@ -22,6 +22,7 @@ export default function ZamkniecieZadania({ z, v, api, zajete, onZajete, onKonie
   const oGasnicach = czyZadanieGasnic(z) && !!api.odczytajGasnice;
   const czyta = gasnice.some(g => g.stan === "czytam");
   const termin = najblizszaGasnica(gasnice);
+  const polaKarty = gasniceNaKarte(v, gasnice);
   const dodane = (z.zalaczniki || []).filter(a => a.url && !gasnice.some(g => g.zalacznikId === a.id));
   useEffect(() => { polRef.current?.focus(); }, []);
 
@@ -53,8 +54,8 @@ export default function ZamkniecieZadania({ z, v, api, zajete, onZajete, onKonie
         if (!(await api.wgraj(z, g.plik))) { setBlad(`Nie wgrano zdjęcia „${g.nazwa}” — zadanie zostaje otwarte. Spróbuj ponownie albo usuń je z listy.`); return; }
         zmien(g.id, { wgrany: true });
       }
-      const wpisz = oGasnicach && naKarte && termin ? termin : "";
-      if (wpisz && !(await api.ustawTerminGasnicy(v, wpisz))) { setBlad("Nie udało się wpisać terminu na kartę auta — zadanie zostaje otwarte."); return; }
+      const wpisz = oGasnicach && naKarte && termin ? Object.values(polaKarty).map(fmt).join(", ") : "";
+      if (wpisz && !(await api.ustawTerminGasnicy(v, polaKarty))) { setBlad("Nie udało się wpisać terminu na kartę auta — zadanie zostaje otwarte."); return; }
       if (await api.oznacz(z, true, { komentarz, gasnice, terminGasnicy: wpisz })) onKoniec();
       else setBlad("Zadanie się nie zamknęło — spróbuj ponownie.");
     } finally { onZajete(false); }
@@ -66,6 +67,7 @@ export default function ZamkniecieZadania({ z, v, api, zajete, onZajete, onKonie
 
       {oGasnicach && (
         <div className="space-y-2">
+          {gasnice.length === 1 && <p className="text-xs px-2 py-1 rounded" style={{ background: "#fffbeb", color: "#78350f" }}>Dodana jest jedna gaśnica, a w aucie mają być dwie. Dodaj zdjęcie drugiej.</p>}
           <div className="flex flex-wrap items-center gap-2">
             <input ref={plikRef} type="file" multiple accept="image/*,.heic,.heif,application/pdf" className="hidden" onChange={wybrane} aria-label="Zdjęcie etykiety gaśnicy" />
             <button type="button" disabled={zajete} onClick={() => plikRef.current?.click()} className={`${PRZYCISK} text-white`} style={{ background: "#111827" }}>+ Zdjęcie gaśnicy — AI odczyta termin</button>
@@ -94,7 +96,7 @@ export default function ZamkniecieZadania({ z, v, api, zajete, onZajete, onKonie
           {termin && (
             <label className="flex items-start gap-2 text-sm text-gray-900 cursor-pointer">
               <input type="checkbox" checked={naKarte} disabled={zajete} onChange={e => setNaKarte(e.target.checked)} style={{ width: 18, height: 18, marginTop: 1 }} />
-              <span>Wpisz termin <b>{fmt(termin)}</b> na kartę auta {v.plate} (teraz: {fmt(v.gasnicaExpiry)}){gasnice.filter(g => g.waznaDo).length > 1 ? " — najwcześniejszy z odczytanych" : ""}.
+              <span>Wpisz na kartę auta {v.plate}: {POLA_GASNIC.map((k, i) => polaKarty[k] && <span key={k} className="block">Gaśnica {i + 1}: <b>{fmt(polaKarty[k])}</b> (teraz: {fmt(v[k])})</span>)}
                 {termin < dzisIso() && <b style={{ color: "#b91c1c" }}> Ten termin już minął.</b>}</span>
             </label>
           )}

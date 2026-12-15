@@ -6,7 +6,7 @@
 // Numeru rejestracyjnego nie zmieniamy nigdy — to klucz importów paliwa i raportów; rozjazd
 // oznacza raczej dowód wgrany do złego auta, więc tylko ostrzegamy.
 
-import { dataZEtykiety, WSKAZOWKA_NABITEJ_DATY } from "./zadaniaAuta.js";
+import { dataZEtykiety, POLA_GASNIC, poleGasnicy, WSKAZOWKA_NABITEJ_DATY } from "./zadaniaAuta.js";
 
 export const PROMPT_DOWOD = `To skan lub zdjęcie polskiego dowodu rejestracyjnego pojazdu (może też być pozwolenie czasowe).
 Odpowiedz TYLKO w formacie JSON (bez markdown):
@@ -266,7 +266,12 @@ export function polaKartyZDokumentu(v, opis, dane) {
   } else if (opis.kind === "gap") para(null, "gapExpiry", "GAP");
   else if (opis.kind === "udt") para("udtNumber", "udtExpiry", "UDT windy", czysty(x.nrEwidencyjnyUdt));
   else if (opis.kind === "badanie") para(null, "inspectionExpiry", "Przegląd techniczny");
-  else if (opis.kind === "gasnica") para(null, "gasnicaExpiry", "Gaśnica");
+  else if (opis.kind === "gasnica") {
+    // Dwie gaśnice = dwa pola; proponujemy jedno (puste albo z wcześniejszym terminem), drugie user może zaznaczyć sam.
+    const cel = poleGasnicy(v);
+    POLA_GASNIC.forEach((k, i) => para(null, k, `Gaśnica ${i + 1}`));
+    for (const p of pola) if (p.klucz !== cel) { p.domyslnie = false; delete p.uwaga; }
+  }
   return pola;
 }
 

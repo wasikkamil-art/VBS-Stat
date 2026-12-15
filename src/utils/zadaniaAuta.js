@@ -124,7 +124,7 @@ export const chronologiaZadan = (zadania) => zadania
 export const przygotujZamkniecie = (kto, { komentarz = "", gasnice = [], terminGasnicy = "" } = {}, teraz = new Date()) => {
   const tekst = (komentarz || "").trim();
   const lista = (gasnice || []).map(g => ({ waznaDo: g.waznaDo || "", opis: g.opis || "" }));
-  const wpis = wpisHistorii("zrobione", kto, [tekst, terminGasnicy && `termin gaśnicy na karcie auta: ${terminGasnicy}`].filter(Boolean).join(" · "), teraz);
+  const wpis = wpisHistorii("zrobione", kto, [tekst, terminGasnicy && `termin gaśnic na karcie auta: ${terminGasnicy}`].filter(Boolean).join(" · "), teraz);
   return { pola: { status: "zrobione", zrobioneAt: wpis.ts, zrobioneBy: kto || "", zrobioneKomentarz: tekst, gasnice: lista }, wpis };
 };
 
@@ -133,7 +133,7 @@ export const przygotujZamkniecie = (kto, { komentarz = "", gasnice = [], terminG
 export const czyZadanieGasnic = (z) => /ga[sś]nic/i.test(z?.tytul || "");
 
 // Wspólna wskazówka: checklista i Pojazdy → „Wgraj dokument" mają czytać naklejkę tak samo.
-export const WSKAZOWKA_NABITEJ_DATY = "Na naklejce gaśnicy miesiąc i rok bywają zaznaczone przez nabicie, wycięcie, dziurkę albo przekreślenie przy liczbach 1–12 i przy roku — odczytaj ZAZNACZONE pozycje, nie wszystkie wydrukowane.";
+export const WSKAZOWKA_NABITEJ_DATY = "Na naklejce gaśnicy miesiąc i rok bywają zaznaczone kropką, nabiciem, wycięciem, dziurką albo przekreśleniem przy miesiącach (I–XII albo 1–12) i przy roku — odczytaj ZAZNACZONE pozycje, nie wszystkie wydrukowane. Częsty układ: DWIE tabelki jedna pod drugą, górna „Data przeglądu technicznego”, dolna „Termin następnego przeglądu”. W każdej lata stoją w wierszach po lewej (zaznaczenie w kolumnie obok roku), a miesiące w nagłówku u góry (zaznaczenie w kolumnie pod miesiącem, niezależnie od wiersza). Czytaj każdą tabelkę OSOBNO: najpierw rok, którego wiersz ma znak, potem miesiąc, pod którym jest znak. Termin ważności bierz TYLKO z tabelki następnego przeglądu. Znaki przy numerze konserwatora pomiń. Zdjęcie bywa obrócone, a część napisów ucięta lub zasłonięta.";
 
 export const PROMPT_GASNICA = `To zdjęcie gaśnicy samochodowej albo jej etykiety kontrolnej / naklejki przeglądu (może być też protokół przeglądu gaśnic).
 Odczytaj, do kiedy gaśnica jest ważna. Odpowiedz TYLKO w formacie JSON (bez markdown):
@@ -178,5 +178,19 @@ export const gasnicaZOdczytu = (odp, dzis = dzisIso()) => {
   return { waznaDo, opis: [txt(o.typ), txt(o.numer) && `nr ${txt(o.numer)}`].filter(Boolean).join(", "), coWidac: txt(o.coWidac), uwagi };
 };
 
-// Karta auta ma jedno pole terminu, a gaśnic bywa kilka — pilnujemy tej, która wygasa NAJWCZEŚNIEJ.
+// W aucie są DWIE gaśnice (user, 15.12.2026) → dwa pola na karcie auta.
+export const POLA_GASNIC = ["gasnicaExpiry", "gasnica2Expiry"];
+// Które pole zajmuje pojedyncza odczytana gaśnica: puste, a gdy oba zajęte — to z wcześniejszym terminem (odnowienie).
+export const poleGasnicy = (v) => {
+  const [a, b] = POLA_GASNIC.map(k => v?.[k] || "");
+  return !a ? POLA_GASNIC[0] : !b ? POLA_GASNIC[1] : b < a ? POLA_GASNIC[1] : POLA_GASNIC[0];
+};
+// Odczytane gaśnice → pola karty. Przy więcej niż dwóch pilnujemy tych, które wygasają najwcześniej.
+export const gasniceNaKarte = (v, lista) => {
+  const daty = (lista || []).map(g => g.waznaDo).filter(Boolean);
+  if (!daty.length) return {};
+  if (daty.length === 1) return { [poleGasnicy(v)]: daty[0] };
+  const dwa = daty.length === 2 ? daty : [...daty].sort().slice(0, 2);
+  return { [POLA_GASNIC[0]]: dwa[0], [POLA_GASNIC[1]]: dwa[1] };
+};
 export const najblizszaGasnica = (lista) => (lista || []).map(g => g.waznaDo).filter(Boolean).sort()[0] || "";

@@ -61,7 +61,8 @@ export function terminyPojazdu(v, docs, dzis) {
     { nazwa: "AC", data: v.acExpiry },
     { nazwa: "GAP", data: v.gapExpiry },
     { nazwa: "UDT windy", data: v.udtExpiry },
-    { nazwa: "Gaśnica", data: v.gasnicaExpiry },
+    { nazwa: v.gasnica2Expiry ? "Gaśnica 1" : "Gaśnica", data: v.gasnicaExpiry },
+    { nazwa: "Gaśnica 2", data: v.gasnica2Expiry },
     { nazwa: "Koniec leasingu", data: v.leasing?.koniec },
   ];
   const nastepnaRata = (v.leasing?.harmonogram || []).find(r => dniDo(r.data, dzis) >= 0);
@@ -490,6 +491,12 @@ function OknoRozpoznania({ karta, pojazdy, pozycja, zostalo, onZapisz, onPonow, 
           {stan !== "czytam" && v.id !== karta.id && (
             <p className="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mb-3">
               Ten dokument dotyczy <b>{v.plate}</b>, nie otwartej karty {karta.plate} — zapisze się przy <b>{v.plate}</b>.
+            </p>
+          )}
+          {stan === "gotowe" && opis.kind === "gasnica" && !czyj?.zDokumentu && (
+            <p className="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mb-3">
+              Na naklejce gaśnicy nie ma rejestracji, więc nie wiem, z którego auta jest. Ustawione: <b>{v.plate}</b>. Jeśli to inne auto, zmień je w polu „Auto”.
+              {" "}W aucie są dwie gaśnice: wgraj zdjęcie każdej i sprawdź na dole, pod którym numerem zapisze się termin.
             </p>
           )}
           {czyj?.vinRozny && (

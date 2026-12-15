@@ -16,7 +16,7 @@ test("zamknięcie bez komentarza nie zostawia undefined (Firestore odrzuca cały
 });
 
 test("zamknięcie gaśnicy: w chronologii zostaje termin wpisany na kartę", () => {
-  assert.equal(przygotujZamkniecie("a", { komentarz: "ok", terminGasnicy: "2027-05-31" }).wpis.opis, "ok · termin gaśnicy na karcie auta: 2027-05-31");
+  assert.equal(przygotujZamkniecie("a", { komentarz: "ok", terminGasnicy: "2027-05-31" }).wpis.opis, "ok · termin gaśnic na karcie auta: 2027-05-31");
 });
 
 test("zadanie o gaśnicach rozpoznane po nazwie, z ogonkami i bez", () => {

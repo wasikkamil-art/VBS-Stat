@@ -2435,10 +2435,10 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
     try { return await zapytajODokument({ fileUrl: await getDownloadURL(r), fileType: plik.type, fileName: plik.name }, PROMPT_GASNICA, 500); }
     finally { deleteObject(r).catch(e => console.warn("gaśnica: plik tymczasowy został w Storage", e)); }
   };
-  const ustawTerminGasnicy = async (v, data) => {
+  const ustawTerminGasnicy = async (v, pola) => { // pola: { gasnicaExpiry?, gasnica2Expiry? }
     try {
-      await dbUpdateVehicleField(v.id, { gasnicaExpiry: data });
-      logAction("update", "vehicles", { id: v.id, plate: v.plate, action: "termin-gasnicy", z: v.gasnicaExpiry || "", na: data });
+      await dbUpdateVehicleField(v.id, pola);
+      logAction("update", "vehicles", { id: v.id, plate: v.plate, action: "termin-gasnicy", z: Object.keys(pola).map(k => v[k] || "brak").join(", "), na: Object.values(pola).join(", ") });
       return true;
     } catch (e) { console.error("ustawTerminGasnicy", e); showToast(`⚠️ Termin gaśnicy się nie zapisał: ${e?.message || e}`); return false; }
   };
@@ -13740,7 +13740,8 @@ function ServisTab({ vehicles, onUpdateVehicle }) {
     push("AC",          daysUntilD(v.acExpiry));
     push("Przegląd",    daysUntilD(v.inspectionExpiry));
     push("UDT ważność", daysUntilD(v.udtExpiry));
-    push("Gaśnica",     daysUntilD(v.gasnicaExpiry));
+    push(v.gasnica2Expiry ? "Gaśnica 1" : "Gaśnica", daysUntilD(v.gasnicaExpiry));
+    push("Gaśnica 2",   daysUntilD(v.gasnica2Expiry));
     push("UDT przegląd",daysUntilD(v.udtNextDate));
 
     const currKm = Number(v.currentKm) || 0;
@@ -14443,6 +14444,7 @@ function VehicleEditPanel({ vehicle, onSave, onClose }) {
     udtNumber:       vehicle.udtNumber       || "",
     udtExpiry:       vehicle.udtExpiry       || "",
     gasnicaExpiry:   vehicle.gasnicaExpiry   || "",
+    gasnica2Expiry:  vehicle.gasnica2Expiry  || "",
     udtNextDate:     vehicle.udtNextDate     || "",
     udtLiftName:     vehicle.udtLiftName     || "",
     // Oil service - warranty
@@ -14822,8 +14824,11 @@ function VehicleEditPanel({ vehicle, onSave, onClose }) {
           <MF label="Przegląd techniczny — ważny do">
             <MInput type="date" value={v.inspectionExpiry} onChange={val=>setF("inspectionExpiry",val)} />
           </MF>
-          <MF label="Gaśnica — ważna do (legalizacja)">
+          <MF label="Gaśnica 1 — ważna do">
             <MInput type="date" value={v.gasnicaExpiry} onChange={val=>setF("gasnicaExpiry",val)} />
+          </MF>
+          <MF label="Gaśnica 2 — ważna do">
+            <MInput type="date" value={v.gasnica2Expiry} onChange={val=>setF("gasnica2Expiry",val)} />
           </MF>
         </div>
         <div className="flex gap-2 mt-4">
