@@ -132,6 +132,9 @@ export const przygotujZamkniecie = (kto, { komentarz = "", gasnice = [], terminG
 // Zadanie rozpoznajemy po nazwie, więc działa też dla wpisanych ręcznie („sprawdzenie terminu gasnic").
 export const czyZadanieGasnic = (z) => /ga[sś]nic/i.test(z?.tytul || "");
 
+// Wspólna wskazówka: checklista i Pojazdy → „Wgraj dokument" mają czytać naklejkę tak samo.
+export const WSKAZOWKA_NABITEJ_DATY = "Na naklejce gaśnicy miesiąc i rok bywają zaznaczone przez nabicie, wycięcie, dziurkę albo przekreślenie przy liczbach 1–12 i przy roku — odczytaj ZAZNACZONE pozycje, nie wszystkie wydrukowane.";
+
 export const PROMPT_GASNICA = `To zdjęcie gaśnicy samochodowej albo jej etykiety kontrolnej / naklejki przeglądu (może być też protokół przeglądu gaśnic).
 Odczytaj, do kiedy gaśnica jest ważna. Odpowiedz TYLKO w formacie JSON (bez markdown):
 {
@@ -143,7 +146,7 @@ Odczytaj, do kiedy gaśnica jest ważna. Odpowiedz TYLKO w formacie JSON (bez ma
   "coWidac": "jedno krótkie zdanie: co jest na zdjęciu i z którego napisu pochodzi termin"
 }
 Wskazówki:
-- Na naklejce miesiąc i rok bywają zaznaczone przez wycięcie, dziurkę albo przekreślenie przy liczbach 1–12 i roku — odczytaj ZAZNACZONE pozycje.
+- ${WSKAZOWKA_NABITEJ_DATY}
 - „Data następnego przeglądu”, „Następna kontrola”, „Ważne do” → nastepnyPrzeglad. „Data przeglądu”, „Data kontroli”, „Data legalizacji” → ostatniPrzeglad.
 - Rok produkcji na butli to ani jedno, ani drugie — nie podawaj go jako terminu.
 - Terminu NIE wyliczaj z daty ostatniego przeglądu. Czego nie widać albo czego nie da się odczytać na pewno, zwróć jako null.`;

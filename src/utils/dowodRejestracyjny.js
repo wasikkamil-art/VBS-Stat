@@ -6,6 +6,8 @@
 // Numeru rejestracyjnego nie zmieniamy nigdy — to klucz importów paliwa i raportów; rozjazd
 // oznacza raczej dowód wgrany do złego auta, więc tylko ostrzegamy.
 
+import { dataZEtykiety, WSKAZOWKA_NABITEJ_DATY } from "./zadaniaAuta.js";
+
 export const PROMPT_DOWOD = `To skan lub zdjęcie polskiego dowodu rejestracyjnego pojazdu (może też być pozwolenie czasowe).
 Odpowiedz TYLKO w formacie JSON (bez markdown):
 {
@@ -111,7 +113,8 @@ Wskazówki do pola waznyDo:
 - zaświadczenie z kalibracji / sprawdzenia tachografu: „Data nast. kalibracji” (Next calibration date); dataDokumentu = data kalibracji,
 - polisa OC/AC/GAP: koniec okresu ubezpieczenia,
 - decyzja lub protokół UDT: termin następnego badania,
-- certyfikat, zezwolenie, upoważnienie: data, do której jest ważne.
+- certyfikat, zezwolenie, upoważnienie: data, do której jest ważne,
+- gaśnica: data następnego przeglądu; gdy widać tylko miesiąc i rok — YYYY-MM. ${WSKAZOWKA_NABITEJ_DATY}
 Przepisuj DOKŁADNIE z dokumentu. Jeśli dokument nie podaje terminu ważności, zwróć null — NIE wyliczaj go samodzielnie.`;
 
 /** Zestawia odczyt z opisem dokumentu `d`. Ten sam kształt wyniku co `porownajZDowodem`. */
@@ -126,7 +129,7 @@ export function porownajZDokumentem(v, d, dane) {
   };
   dodaj("number", "Numer dokumentu", czysty(x.numer));
   dodaj("issueDate", "Data dokumentu", data(x.dataDokumentu), fmtData);
-  dodaj("expiryDate", "Ważny do", data(x.waznyDo), fmtData);
+  dodaj("expiryDate", "Ważny do", data(x.waznyDo) || (d?.kind === "gasnica" ? dataZEtykiety(x.waznyDo) : ""), fmtData);
   const rej = czysty(x.rejestracja), vin = bezOdstepow(x.vin);
   // Auto rozpoznajemy po REJESTRACJI (spacje i myślniki bez znaczenia); VIN jest zapasem, gdy dokument rejestracji
   // nie podaje. Zgłoszenie usera 23.11.2026 (WGM 0475M): rejestracja zgodna, a okno straszyło „innym autem” i pokazywało
@@ -186,7 +189,9 @@ Wskazówki:
 - dowód rejestracyjny albo pozwolenie czasowe → dowod; zaświadczenie o przeprowadzonym badaniu technicznym → badanie,
 - polisa lub certyfikat ubezpieczenia OC / AC / NNW pojazdu → polisa; ubezpieczenie GAP → gap,
 - legalizacja / przegląd gaśnicy → gasnica; kalibracja lub sprawdzenie tachografu → tachograf,
+- zdjęcie samej gaśnicy albo jej naklejki / etykiety kontrolnej to też → gasnica,
 - gdy nic nie pasuje albo nie masz pewności → inne (nie zgaduj).
+Gaśnica: ${WSKAZOWKA_NABITEJ_DATY} Gdy jest tylko miesiąc i rok, zwróć waznyDo jako YYYY-MM. Data ostatniego przeglądu / kontroli to dataDokumentu, nie waznyDo; rok produkcji na butli to ani jedno, ani drugie.
 Wskazówki do pola waznyDo: polisa — koniec okresu ubezpieczenia; kalibracja tachografu — „Data nast. kalibracji”;
 UDT — termin następnego badania; badanie techniczne — termin następnego badania; gaśnica — data następnego przeglądu;
 certyfikat, zezwolenie, upoważnienie — data, do której jest ważne. Umowa leasingu, faktura, protokół: null.
@@ -201,10 +206,12 @@ export const RODZAJE_Z_POLEM_KARTY = ["polisa", "gap", "udt", "dowod", "badanie"
  */
 export function opisZRozpoznania(d, dane, znane) {
   const x = dane || {};
+  // Naklejka gaśnicy ma zwykle sam miesiąc i rok („2027-05") → ostatni dzień miesiąca, z adnotacją w uwagach.
+  const samMiesiac = x.rodzaj === "gasnica" && /^\d{4}-\d{2}$/.test(czysty(x.waznyDo)) && dataZEtykiety(x.waznyDo);
   return {
     kind: znane.includes(x.rodzaj) ? x.rodzaj : "inne",
     label: czysty(x.tytul).slice(0, 80) || czysty(d?.label),
-    number: czysty(x.numer), issueDate: data(x.dataDokumentu), expiryDate: data(x.waznyDo), notes: "",
+    number: czysty(x.numer), issueDate: data(x.dataDokumentu), expiryDate: samMiesiac || data(x.waznyDo), notes: samMiesiac ? "Na naklejce tylko miesiąc i rok — przyjęto ostatni dzień miesiąca." : "",
   };
 }
 
