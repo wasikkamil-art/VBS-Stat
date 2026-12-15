@@ -8,7 +8,8 @@
 // Komponent PREZENTACYJNY (jak UruchomienieAuta): nie importuje Firebase. Lista przychodzi
 // w `zadania` (żywy nasłuch z App), a zapisy w `api`:
 //   dodaj(v, { tytul, opis, termin }) → zadanie | null     edytuj(z, pola) → true/false
-//   oznacz(z, czyZrobione) → true/false                     usun(z) → true/false
+//   oznacz(z, czyZrobione, { komentarz, … }) → true/false    usun(z) → true/false
+//   (odhaczenie otwiera panel `ZamkniecieZadania` — komentarz, a przy gaśnicach zdjęcie i termin)
 //   wgraj(z, plik) → true/false
 // `osoby` = [{ email, nazwa }] osób z biura do wyboru w „Powiadom e-mailem"; `ja` = e-mail zalogowanego.
 // Termin jest obowiązkowy, a jego zmiana wymaga notatki „dlaczego" (ustalenia usera 20.11.2026).
@@ -18,9 +19,10 @@
 // omija wyspę/pasek stanu (safe-area), a pola mają 16 px — przy mniejszej czcionce iOS powiększa stronę
 // po dotknięciu pola. Jeden układ naraz (matchMedia), nie dwa ukrywane CSS-em: pola edycji mają `id`.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { PODPOWIEDZI_ZADAN, TYPY_ZDARZEN, czyPoTerminie, dzisIso, podzielZadania, chronologiaZadan, ostatniaZmianaTerminu } from "../utils/zadaniaAuta";
 import { czyObraz } from "../utils/heicNaJpg";
+import ZamkniecieZadania from "./ZamkniecieZadania";
 
 const POLE = "px-2.5 py-2 rounded-lg text-base md:text-sm min-h-[44px] md:min-h-0 bg-white border border-gray-300 text-gray-900 outline-none focus:border-gray-600";
 const TH = "text-left text-xs font-semibold text-gray-700 px-3 py-2 whitespace-nowrap";
@@ -64,6 +66,7 @@ export default function ZadaniaAuta({ v, zadania, api, osoby = [], ja = "", naBa
     </div>
   );
   const [zajete, setZajete] = useState("");                 // "nowe" albo id zadania w trakcie zapisu
+  const [zamykane, setZamykane] = useState("");             // id zadania z otwartym panelem zamknięcia
   const [edycja, setEdycja] = useState(null);               // { id, tytul, termin, opis }
   const [pokazOs, setPokazOs] = useState(false);            // chronologia zdarzeń
   const [podglad, setPodglad] = useState(null);             // załącznik-zdjęcie otwarty w podglądzie
@@ -72,10 +75,10 @@ export default function ZadaniaAuta({ v, zadania, api, osoby = [], ja = "", naBa
   const celRef = useRef(null);
 
   useEffect(() => {
-    const esc = (e) => { if (e.key !== "Escape") return; if (podglad) setPodglad(null); else onClose(); };
+    const esc = (e) => { if (e.key !== "Escape") return; if (podglad) setPodglad(null); else if (zamykane) { if (!zajete) setZamykane(""); } else onClose(); };
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
-  }, [onClose, podglad]);
+  }, [onClose, podglad, zamykane, zajete]);
 
   const dzis = dzisIso();
   const { otwarte, zrobione } = useMemo(() => podzielZadania(zadania), [zadania]);
@@ -125,16 +128,23 @@ export default function ZadaniaAuta({ v, zadania, api, osoby = [], ja = "", naBa
       : <a key={a.id} href={safeHref(a.url)} target="_blank" rel="noopener noreferrer" className={klasa} style={styl} title={a.nazwa}>{a.nazwa || "plik"}</a>;
   };
 
+  const panelZamkniecia = (z) => zamykane === z.id && (
+    <ZamkniecieZadania key={z.id} z={z} v={v} api={api} zajete={zajete === z.id} onZajete={(tak) => setZajete(tak ? z.id : "")} onKoniec={() => setZamykane("")} />
+  );
+  const komentarzZ = (z) => z.status === "zrobione" && z.zrobioneKomentarz;
+  const gasniceZ = (z) => (z.status === "zrobione" && (z.gasnice || []).length ? `Gaśnice ważne do: ${z.gasnice.map(g => fmtDzien(g.waznaDo)).join(", ")}` : "");
+
   const wiersz = (z) => {
     const poTerminie = czyPoTerminie(z, dzis);
     const zrobioneJuz = z.status === "zrobione";
     const wEdycji = edycja?.id === z.id;
     const zmianaT = ostatniaZmianaTerminu(z);
     return (
-      <tr key={z.id} style={{ borderTop: "1px solid #e5e7eb", background: zrobioneJuz ? "#f9fafb" : "#fff", opacity: zajete === z.id ? 0.55 : 1 }}>
+      <Fragment key={z.id}>
+      <tr style={{ borderTop: "1px solid #e5e7eb", background: zrobioneJuz ? "#f9fafb" : "#fff", opacity: zajete === z.id ? 0.55 : 1 }}>
         <td className={TD} style={{ width: 40 }}>
-          <input type="checkbox" checked={zrobioneJuz} disabled={!!zajete}
-            onChange={() => zRobota(z.id, () => api.oznacz(z, !zrobioneJuz))}
+          <input type="checkbox" checked={zrobioneJuz || zamykane === z.id} disabled={!!zajete}
+            onChange={() => (zrobioneJuz ? zRobota(z.id, () => api.oznacz(z, false)) : (setEdycja(null), setZamykane(x => (x === z.id ? "" : z.id))))}
             aria-label={zrobioneJuz ? `Cofnij wykonanie: ${z.tytul}` : `Oznacz jako zrobione: ${z.tytul}`}
             style={{ width: 18, height: 18, accentColor: "#15803d" }} />
         </td>
@@ -149,6 +159,8 @@ export default function ZadaniaAuta({ v, zadania, api, osoby = [], ja = "", naBa
             <>
               <div className={`font-semibold ${zrobioneJuz ? "text-gray-600 line-through" : "text-gray-900"}`}>{z.tytul}</div>
               {z.opis && <div className="text-xs text-gray-700 mt-0.5 whitespace-pre-wrap break-words">{z.opis}</div>}
+              {komentarzZ(z) && <div className="text-sm text-gray-900 mt-1 whitespace-pre-wrap break-words"><span className="font-semibold">Komentarz:</span> {z.zrobioneKomentarz}</div>}
+              {gasniceZ(z) && <div className="text-xs font-semibold text-gray-800 mt-0.5">{gasniceZ(z)}</div>}
               <div className="text-xs text-gray-600 mt-0.5">
                 {(z.powiadom || []).length ? `Maile: ${z.powiadom.map(ktoKrotko).join(", ")}` : "Maile: nikt nie jest powiadamiany"}
               </div>
@@ -205,12 +217,14 @@ export default function ZadaniaAuta({ v, zadania, api, osoby = [], ja = "", naBa
             </div>
           ) : (
             <div className="flex flex-col gap-1 items-start">
-              <button type="button" onClick={() => setEdycja({ id: z.id, tytul: z.tytul, termin: z.termin || "", opis: z.opis || "", powod: "", powiadom: z.powiadom || [] })} disabled={!!zajete} className="font-semibold text-gray-700 hover:text-gray-900">Edytuj</button>
+              <button type="button" onClick={() => { setZamykane(""); setEdycja({ id: z.id, tytul: z.tytul, termin: z.termin || "", opis: z.opis || "", powod: "", powiadom: z.powiadom || [] }); }} disabled={!!zajete} className="font-semibold text-gray-700 hover:text-gray-900">Edytuj</button>
               <button type="button" onClick={() => zRobota(z.id, () => api.usun(z))} disabled={!!zajete} className="font-semibold text-red-700 hover:text-red-900">Usuń</button>
             </div>
           )}
         </td>
       </tr>
+      {zamykane === z.id && <tr><td colSpan={7} className="px-3 pb-3">{panelZamkniecia(z)}</td></tr>}
+      </Fragment>
     );
   };
 
@@ -222,8 +236,8 @@ export default function ZadaniaAuta({ v, zadania, api, osoby = [], ja = "", naBa
     const zmianaT = ostatniaZmianaTerminu(z);
     return (
       <li key={z.id} className="px-4 py-3 flex gap-3" style={{ borderTop: "1px solid #e5e7eb", background: zrobioneJuz ? "#f9fafb" : "#fff", opacity: zajete === z.id ? 0.55 : 1 }}>
-        <input type="checkbox" checked={zrobioneJuz} disabled={!!zajete}
-          onChange={() => zRobota(z.id, () => api.oznacz(z, !zrobioneJuz))}
+        <input type="checkbox" checked={zrobioneJuz || zamykane === z.id} disabled={!!zajete}
+          onChange={() => (zrobioneJuz ? zRobota(z.id, () => api.oznacz(z, false)) : (setEdycja(null), setZamykane(x => (x === z.id ? "" : z.id))))}
           aria-label={zrobioneJuz ? `Cofnij wykonanie: ${z.tytul}` : `Oznacz jako zrobione: ${z.tytul}`}
           className="flex-shrink-0" style={{ width: 26, height: 26, marginTop: 1, accentColor: "#15803d" }} />
         <div className="flex-1 min-w-0">
@@ -254,6 +268,9 @@ export default function ZadaniaAuta({ v, zadania, api, osoby = [], ja = "", naBa
                   : <span className="text-xs font-semibold px-2 py-1 rounded-full whitespace-nowrap flex-shrink-0" style={{ background: "#f3f4f6", color: zrobioneJuz ? "#4b5563" : "#111827" }}>do {fmtDzien(z.termin)}</span>}
               </div>
               {z.opis && <div className="text-sm text-gray-700 mt-1 whitespace-pre-wrap break-words">{z.opis}</div>}
+              {komentarzZ(z) && <div className="text-sm text-gray-900 mt-1 whitespace-pre-wrap break-words"><span className="font-semibold">Komentarz:</span> {z.zrobioneKomentarz}</div>}
+              {gasniceZ(z) && <div className="text-sm font-semibold text-gray-800 mt-1">{gasniceZ(z)}</div>}
+              {zamykane === z.id && <div className="mt-2">{panelZamkniecia(z)}</div>}
               {zmianaT && (
                 <div className="text-xs text-gray-700 mt-1.5 break-words">
                   Termin zmieniony z {zmianaT.z ? fmtDzien(zmianaT.z) : "braku"} · {ktoKrotko(zmianaT.kto)}, {fmtChwila(zmianaT.ts)}
@@ -268,7 +285,7 @@ export default function ZadaniaAuta({ v, zadania, api, osoby = [], ja = "", naBa
               {(z.zalaczniki || []).length > 0 && <div className="flex flex-wrap gap-1.5 mt-2">{z.zalaczniki.map(zalacznik)}</div>}
               <div className="flex flex-wrap gap-2 mt-2.5">
                 <button type="button" onClick={() => wybierzPlik(z)} disabled={!!zajete} className={`${PRZYCISK_M} text-gray-800 bg-gray-100`} style={{ minHeight: 40 }}>+ zdjęcie / dokument</button>
-                <button type="button" onClick={() => setEdycja({ id: z.id, tytul: z.tytul, termin: z.termin || "", opis: z.opis || "", powod: "", powiadom: z.powiadom || [] })} disabled={!!zajete} className={`${PRZYCISK_M} text-gray-800 bg-gray-100`} style={{ minHeight: 40 }}>Edytuj</button>
+                <button type="button" onClick={() => { setZamykane(""); setEdycja({ id: z.id, tytul: z.tytul, termin: z.termin || "", opis: z.opis || "", powod: "", powiadom: z.powiadom || [] }); }} disabled={!!zajete} className={`${PRZYCISK_M} text-gray-800 bg-gray-100`} style={{ minHeight: 40 }}>Edytuj</button>
                 <button type="button" onClick={() => zRobota(z.id, () => api.usun(z))} disabled={!!zajete} className={`${PRZYCISK_M} text-red-700`} style={{ minHeight: 40, background: "#fef2f2" }}>Usuń</button>
               </div>
             </>

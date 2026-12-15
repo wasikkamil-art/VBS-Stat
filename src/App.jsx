@@ -14,7 +14,7 @@ import { logLoginEvent } from "./utils/loginLog";
 // safeHref — sanityzacja URL (wydzielone 2026-04-29 #5c krok 6, 10 użyć)
 import { safeHref } from "./utils/safeHref";
 import GranicaBledu from "./components/GranicaBledu";
-import { licznikiZadan, noweZadanie, przygotujEdycje, wpisHistorii, czyPowiadamiac } from "./utils/zadaniaAuta";
+import { licznikiZadan, noweZadanie, przygotujEdycje, przygotujZamkniecie, wpisHistorii, czyPowiadamiac, PROMPT_GASNICA } from "./utils/zadaniaAuta";
 import { naJpgJesliHeic, czyHeic } from "./utils/heicNaJpg";
 import { zmniejszPdf, czyPdf, fmtMB, LIMIT_PLIKU } from "./utils/zmniejszPdf";
 import { PROMPT_DOWOD, promptDokumentu, promptRozpoznania, pojazdZDokumentu } from "./utils/dowodRejestracyjny";
@@ -2392,9 +2392,11 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
         if (!e.wpisy.length) return Promise.resolve(true);
         return zmien(z, e.pola, e.wpisy);
       },
-      oznacz: (z, zrobione) => {
-        const wpis = wpisHistorii(zrobione ? "zrobione" : "cofnieto", kto);
-        return zmien(z, zrobione ? { status: "zrobione", zrobioneAt: wpis.ts, zrobioneBy: kto } : { status: "otwarte", zrobioneAt: null, zrobioneBy: "" }, wpis);
+      // Zamknięcie z komentarzem (user, 15.12.2026); cofnięcie czyści komentarz z zadania, w chronologii zostaje.
+      oznacz: (z, zrobione, zamkniecie = {}) => {
+        if (!zrobione) return zmien(z, { status: "otwarte", zrobioneAt: null, zrobioneBy: "", zrobioneKomentarz: "", gasnice: [] }, wpisHistorii("cofnieto", kto));
+        const { pola, wpis } = przygotujZamkniecie(kto, zamkniecie);
+        return zmien(z, pola, wpis);
       },
       usun: (z) => {
         if (!window.confirm(`Usunąć „${z.tytul}” z listy? Wpis zostanie w chronologii.`)) return Promise.resolve(false);
@@ -2421,6 +2423,25 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
       },
     };
   }, [emailUzytkownika]);
+
+  // Termin gaśnic ze zdjęcia (user, 15.12.2026). AI czyta po adresie: nowe zdjęcie idzie na chwilę do Storage
+  // i jest kasowane (trwała kopia wchodzi przez `wgraj` przy zamknięciu); dodane wcześniej ma już adres.
+  const odczytajGasnice = async (z, { plik: oryginal, url, nazwa }) => {
+    if (url) return zapytajODokument({ fileUrl: url, fileName: nazwa }, PROMPT_GASNICA, 500);
+    const plik = await przygotujPlikPojazdu(oryginal);
+    if (!/\.(pdf|jpe?g|png|webp)$/i.test(plik.name)) throw new Error("AI czyta zdjęcia JPG, PNG, WEBP, HEIC i PDF");
+    const r = storageRef(storage, `vehicleDocs/${z.vehicleId}/tmp_${uid()}.${plik.name.split(".").pop().toLowerCase()}`);
+    await uploadBytes(r, plik, { contentType: plik.type || undefined });
+    try { return await zapytajODokument({ fileUrl: await getDownloadURL(r), fileType: plik.type, fileName: plik.name }, PROMPT_GASNICA, 500); }
+    finally { deleteObject(r).catch(e => console.warn("gaśnica: plik tymczasowy został w Storage", e)); }
+  };
+  const ustawTerminGasnicy = async (v, data) => {
+    try {
+      await dbUpdateVehicleField(v.id, { gasnicaExpiry: data });
+      logAction("update", "vehicles", { id: v.id, plate: v.plate, action: "termin-gasnicy", z: v.gasnicaExpiry || "", na: data });
+      return true;
+    } catch (e) { console.error("ustawTerminGasnicy", e); showToast(`⚠️ Termin gaśnicy się nie zapisał: ${e?.message || e}`); return false; }
+  };
 
   const saveVehicleLeasing = async (v, leasing) => {
     if (leasing === null && !window.confirm(`Usunąć dane leasingu przy ${v.plate}? Dokumenty zostaną.`)) return false;
@@ -3627,7 +3648,7 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
         if (!zV) return null;
         return (
           <Suspense fallback={null}>
-            <ZadaniaAuta v={zV} zadania={zadaniaAuta.filter(z => z.vehicleId === zV.id)} api={zadaniaApi} osoby={biuroOsoby} ja={emailUzytkownika}
+            <ZadaniaAuta v={zV} zadania={zadaniaAuta.filter(z => z.vehicleId === zV.id)} api={{ ...zadaniaApi, odczytajGasnice, ustawTerminGasnicy }} osoby={biuroOsoby} ja={emailUzytkownika}
               naBazie={zadaniaOkno.naBazie} onClose={() => setZadaniaOkno(null)} safeHref={safeHref} />
           </Suspense>
         );

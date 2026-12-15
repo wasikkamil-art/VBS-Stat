@@ -2,6 +2,8 @@
 // przez biuro z kafelka Przeglądu. Jedno zadanie = jeden dokument w kolekcji `zadaniaAuta`:
 //   { vehicleId, plate, tytul, opis, termin: "YYYY-MM-DD" | "", status: "otwarte" | "zrobione" | "usuniete",
 //     zrobioneAt, zrobioneBy, zalaczniki: [{ id, url, nazwa, path, ts, kto }],
+//     zrobioneKomentarz: "co zrobiono" (wpisany przy zamykaniu; cofnięcie czyści, w chronologii zostaje),
+//     gasnice: [{ waznaDo, opis }] (tylko zadanie o gaśnicach — odczyt zatwierdzony przy zamykaniu),
 //     powiadom: [e-maile osób z biura, które dostają maile o TYM zadaniu],
 //     historia: [{ id, ts, kto, typ, opis }], createdAt, createdBy, updatedAt, updatedBy }
 // Ustalenia usera 20.11.2026: termin jest OBOWIĄZKOWY (auto stoi na bazie np. 3 dni — tyle jest czasu);
@@ -11,7 +13,8 @@
 // „Usunięcie" to status, nie skasowanie dokumentu — inaczej zdarzenia znikałyby z chronologii.
 // Tu sama logika (bez Firebase i bez Reacta), żeby dało się ją sprawdzić skryptem.
 
-export const PODPOWIEDZI_ZADAN = ["Zmiana opon", "Wymiana oleju", "Przegląd", "Naprawa", "Mycie"];
+export const ZADANIE_GASNICE = "Sprawdzenie terminu gaśnic";
+export const PODPOWIEDZI_ZADAN = ["Zmiana opon", "Wymiana oleju", "Przegląd", "Naprawa", "Mycie", ZADANIE_GASNICE];
 
 const losowe = () => Math.random().toString(36).slice(2, 10);
 
@@ -115,3 +118,62 @@ export const licznikiZadan = (zadania, dzis = dzisIso()) => {
 export const chronologiaZadan = (zadania) => zadania
   .flatMap(z => (z.historia || []).map(h => ({ ...h, zadanieId: z.id, tytul: z.tytul })))
   .sort((a, b) => (b.ts || "").localeCompare(a.ts || ""));
+
+// ── ZAMYKANIE Z KOMENTARZEM (user, 15.12.2026) ─────────────────────────────────────────────
+// Komentarz jest opcjonalny. Trafia do zadania (widać go w tabeli) i do chronologii.
+export const przygotujZamkniecie = (kto, { komentarz = "", gasnice = [], terminGasnicy = "" } = {}, teraz = new Date()) => {
+  const tekst = (komentarz || "").trim();
+  const lista = (gasnice || []).map(g => ({ waznaDo: g.waznaDo || "", opis: g.opis || "" }));
+  const wpis = wpisHistorii("zrobione", kto, [tekst, terminGasnicy && `termin gaśnicy na karcie auta: ${terminGasnicy}`].filter(Boolean).join(" · "), teraz);
+  return { pola: { status: "zrobione", zrobioneAt: wpis.ts, zrobioneBy: kto || "", zrobioneKomentarz: tekst, gasnice: lista }, wpis };
+};
+
+// ── TERMIN GAŚNIC ZE ZDJĘCIA (user, 15.12.2026) ────────────────────────────────────────────
+// Zadanie rozpoznajemy po nazwie, więc działa też dla wpisanych ręcznie („sprawdzenie terminu gasnic").
+export const czyZadanieGasnic = (z) => /ga[sś]nic/i.test(z?.tytul || "");
+
+export const PROMPT_GASNICA = `To zdjęcie gaśnicy samochodowej albo jej etykiety kontrolnej / naklejki przeglądu (może być też protokół przeglądu gaśnic).
+Odczytaj, do kiedy gaśnica jest ważna. Odpowiedz TYLKO w formacie JSON (bez markdown):
+{
+  "czyGasnica": true albo false,
+  "nastepnyPrzeglad": "termin następnego przeglądu / data ważności: YYYY-MM-DD, a gdy na etykiecie jest tylko miesiąc i rok — YYYY-MM; null, gdy go nie widać",
+  "ostatniPrzeglad": "data ostatniego przeglądu / kontroli / legalizacji: YYYY-MM-DD albo YYYY-MM; null, gdy jej nie widać",
+  "typ": "typ gaśnicy, np. GP-2x ABC, GP-6 — albo null",
+  "numer": "numer fabryczny gaśnicy albo null",
+  "coWidac": "jedno krótkie zdanie: co jest na zdjęciu i z którego napisu pochodzi termin"
+}
+Wskazówki:
+- Na naklejce miesiąc i rok bywają zaznaczone przez wycięcie, dziurkę albo przekreślenie przy liczbach 1–12 i roku — odczytaj ZAZNACZONE pozycje.
+- „Data następnego przeglądu”, „Następna kontrola”, „Ważne do” → nastepnyPrzeglad. „Data przeglądu”, „Data kontroli”, „Data legalizacji” → ostatniPrzeglad.
+- Rok produkcji na butli to ani jedno, ani drugie — nie podawaj go jako terminu.
+- Terminu NIE wyliczaj z daty ostatniego przeglądu. Czego nie widać albo czego nie da się odczytać na pewno, zwróć jako null.`;
+
+const dwie = (n) => String(n).padStart(2, "0");
+// „2027-05-14" → ta sama data; „2027-05" → ostatni dzień miesiąca; reszta → "".
+export const dataZEtykiety = (x) => {
+  const m = /^(20\d{2})-(\d{2})(?:-(\d{2}))?$/.exec(String(x ?? "").trim());
+  if (!m) return "";
+  const [rok, mies] = [Number(m[1]), Number(m[2])];
+  if (mies < 1 || mies > 12) return "";
+  const ost = new Date(rok, mies, 0).getDate();
+  const d = m[3] ? Number(m[3]) : ost;
+  return d >= 1 && d <= ost ? `${m[1]}-${m[2]}-${dwie(d)}` : "";
+};
+
+// Odczyt AI → propozycja do zatwierdzenia: { waznaDo, opis, uwagi: [] }. Termin jest pusty, gdy nie wynika z etykiety.
+export const gasnicaZOdczytu = (odp, dzis = dzisIso()) => {
+  const o = odp && typeof odp === "object" ? odp : {};
+  const uwagi = [];
+  const txt = (x) => (x == null ? "" : String(x).trim());
+  let waznaDo = dataZEtykiety(o.nastepnyPrzeglad);
+  const ostatni = dataZEtykiety(o.ostatniPrzeglad);
+  if (o.czyGasnica === false) { uwagi.push("Na zdjęciu nie widać gaśnicy ani jej etykiety."); waznaDo = ""; }
+  if (waznaDo && ostatni && waznaDo <= ostatni) { uwagi.push("Odczytany termin wypada przed ostatnim przeglądem — wpisz datę z etykiety."); waznaDo = ""; }
+  if (waznaDo && /^\d{4}-\d{2}$/.test(txt(o.nastepnyPrzeglad))) uwagi.push("Na etykiecie jest tylko miesiąc i rok — przyjęto ostatni dzień miesiąca.");
+  if (waznaDo && waznaDo < dzis) uwagi.push("Gaśnica jest PO TERMINIE.");
+  if (!waznaDo && o.czyGasnica !== false && !uwagi.length) uwagi.push(ostatni ? `Widać tylko datę ostatniego przeglądu (${ostatni.split("-").reverse().join(".")}) — termin następnego wpisz ręcznie.` : "Nie udało się odczytać terminu — wpisz datę ręcznie.");
+  return { waznaDo, opis: [txt(o.typ), txt(o.numer) && `nr ${txt(o.numer)}`].filter(Boolean).join(", "), coWidac: txt(o.coWidac), uwagi };
+};
+
+// Karta auta ma jedno pole terminu, a gaśnic bywa kilka — pilnujemy tej, która wygasa NAJWCZEŚNIEJ.
+export const najblizszaGasnica = (lista) => (lista || []).map(g => g.waznaDo).filter(Boolean).sort()[0] || "";

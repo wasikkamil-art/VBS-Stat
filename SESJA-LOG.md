@@ -9507,3 +9507,12 @@ Commity: `032ae11` (W32–W35), `abd24bd` (W30), `297530a` (drobne), `5cc1257` (
 **Niezweryfikowane po zalogowaniu (nikt nie widział na ekranie):** okno kosztu z nowym kursem, zamknięcie serwisu, tabela rok do roku, Ranking po zmianie sum. Sprawdzone tylko: lint 0 błędów (64 ostrzeżenia, +2), 15/15 testów, build, żywe API NBP (niedziela → piątkowa tabela; data z przyszłości → brak kursu).
 
 **NIE zrobione, czeka na decyzję usera:** W16 (zależności — root 36 podatności, functions 23; poprawki ruszają `package-lock`, firebase i vite wymagają skoku głównej wersji, `xlsx` nie ma poprawki), W17 (czysty eksport repo dla kupującego + pliki śledzone bez potrzeby: `=`, `main`, `_backup_*`, makiety `.jsx`, `deploy.sh`), drobne w funkcjach (wymagają wdrożenia), `SEED_VEHICLES` i `public/tracker-preview.html` z realnymi danymi, lista pomijanych rejestracji (dokumenty mówią TK135AM, kod go nie pomija), trzy parsery kwot, checkbox „logi".
+
+## 2026-12-15 — Checklista auta: komentarz przy zamykaniu zadania + termin gaśnic ze zdjęcia
+
+User: „musimy dodać takie coś jak sprawdzenie terminu gaśnic wraz ze zdjęciem i rozczytaniem tego oraz musimy móc dodać komentarz do zadania, jeżeli zamykamy je”. (Temat maili „Czujnik backupu z Maca” user na razie zostawia — backup od 23.11 kończy się `partial`, rsync pada na plikach `dataless` w iCloud.)
+
+- Odhaczenie zadania otwiera panel `src/components/ZamkniecieZadania.jsx`: komentarz (opcjonalny) i „Zamknij zadanie”. Komentarz (`zrobioneKomentarz`) widać w tabeli i w chronologii; cofnięcie czyści go z zadania, w chronologii zostaje.
+- Nowa podpowiedź „Sprawdzenie terminu gaśnic”. Zadania o gaśnicach poznajemy PO NAZWIE (także wpisane wcześniej ręcznie). W panelu: zdjęcie każdej gaśnicy (albo zdjęcia dodane wcześniej do zadania) → AI czyta termin z etykiety → user poprawia/zatwierdza → na kartę auta (`gasnicaExpiry`) idzie NAJWCZEŚNIEJSZY z terminów, więc pilnuje go mail „Terminy”. Terminu nie wyliczamy z daty ostatniego przeglądu; sam miesiąc i rok = ostatni dzień miesiąca (z uwagą). Gaśnica bez daty blokuje zamknięcie.
+- Bez zmian w regułach i funkcjach. Logika w `src/utils/zadaniaAuta.js`, testy `tests/unit/zadaniaAuta.test.mjs` (8).
+- Sprawdzone: testy, lint 0 błędów, build, atrapa (komputer + telefon, AI udawane). **NIE sprawdzone**: odczyt prawdziwej etykiety gaśnicy, zapis na produkcji.
