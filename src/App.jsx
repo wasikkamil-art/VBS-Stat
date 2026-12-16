@@ -3427,6 +3427,17 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
     dbZapiszKoszt(updated.id, updated).catch(e => { console.error("updateCost", e); showToast(`⚠️ Nie zapisano zmiany: ${e?.message || e}`); });
     logAction("update", "costs", { id: updated.id, vehicleId: updated.vehicleId }); showToast("✅ Koszt zaktualizowany"); setEditCostId(null);
   };
+  // Suma z kart paliwowych za miesiąc (Paliwo → Podsumowanie). Do arkusza wpisuje ją CF `kosztDoArkusza`.
+  const zapiszKosztyPaliwa = async (rekordy) => {
+    if (!isAdmin) throw new Error("paliwo do Kosztów wpisuje tylko admin");
+    for (const r of rekordy) {
+      // Id wynika z auta, miesiąca i kwoty — jeśli dokument już jest, ktoś wpisał to w innej karcie.
+      if ((await getDoc(COST_REF(r.id))).exists()) throw new Error("ta suma jest już w Kosztach — odśwież stronę");
+      await dbAddKoszt(r);
+      setCosts(p => p.some(x => x.id === r.id) ? p : [...p, r]);
+    }
+    logAction("add", "costs", { action: "paliwo-z-kart", wpisow: rekordy.length, miesiac: rekordy[0]?.date?.slice(0, 7), suma: Math.round(rekordy.reduce((s, r) => s + r.amountEUR, 0) * 100) / 100 });
+  };
   // Sync assignedDriver from driverHistory — aktywny kierowca (bez daty 'to')
   const syncAssignedDriver = (veh) => {
     const active = (veh.driverHistory || []).find(d => !d.to);
@@ -4936,6 +4947,8 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
             <Suspense fallback={<div className="bg-white rounded-2xl border border-gray-100 p-8 text-center text-sm text-gray-500">⛽ Ładowanie modułu paliwa…</div>}>
               <PaliwoTab
                 vehicles={vehicles}
+                costs={costs}
+                onKosztyPaliwa={isAdmin ? zapiszKosztyPaliwa : null}
                 canEdit={canEdit}
                 showToast={showToast}
                 currentUser={user}

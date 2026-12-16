@@ -79,7 +79,22 @@ function serwisZRyczaltem(przed, eur) {
   return { tresc: `=MIN(${pierwszy};-(${kw}))`, po: Math.min(przed.wartosc, -eur), faktury: eur, ryczalt: przed.wartosc };
 }
 
+// ── Suma z kart paliwowych (`zrodlo: "karty"`, 16.12.2026) ──
+// Arkusz bywa uzupełniany ręcznie, więc zanim cokolwiek dopiszemy, komórka musi się zgadzać z tym, co było
+// w Kosztach FleetStat przed zapisem (`wKosztachPrzed`). Inaczej paliwo policzyłoby się dwa razy.
+function sprawdzKarty(koszt, przed, a1) {
+  const bylo = Number(koszt.wKosztachPrzed) || 0;
+  if (koszt.produkt === "adblue") {
+    // „inne” zbiera też parkingi itp. — o AdBlue mówi tylko notatka komórki.
+    if (!bylo && /ad\s?blue/i.test(przed.notatka)) throw new Error(`w komórce ${a1} jest już AdBlue (notatka) — nie dopisuję drugi raz`);
+    if (bylo && !/ad\s?blue/i.test(przed.notatka)) throw new Error(`w Kosztach był AdBlue ${pl(bylo)} €, a komórka ${a1} nie ma o nim notatki — sprawdź ręcznie`);
+    return;
+  }
+  if (Math.abs(-przed.wartosc - bylo) > 1) throw new Error(`w komórce ${a1} jest już ${pl(-przed.wartosc)} €, a w Kosztach było ${pl(bylo)} € — nie dopisuję, żeby nie policzyć dwa razy`);
+}
+
 function notatkaKosztu(k, eur) {
+  if (k.zrodlo === "karty") return `FleetStat · ${k.note}${k.produkt === "adblue" ? "" : ` · ${pl(eur)} € netto`}`;
   const d = String(k.date || "").split("-").reverse().join(".");
   return ["FleetStat", k.nrFaktury && `FV ${k.nrFaktury}`, k.sprzedawca, d, `${pl(eur)} € netto`, k.category && `kat. ${k.category}`].filter(Boolean).join(" · ");
 }
@@ -112,6 +127,7 @@ async function wpiszKoszt({ koszt, rejestracja, zadanie, naSucho = false }) {
   };
   const przed = await czytaj();
   if (Number.isNaN(przed.wartosc)) throw new Error(`komórka ${a1} nie ma wartości liczbowej — nie dopisuję`);
+  if (koszt.zrodlo === "karty") sprawdzKarty(koszt, przed, a1);
   const serwis = etykieta(cel.etykieta) === "serwis" ? serwisZRyczaltem(przed, eur) : null;
   const tresc = serwis ? serwis.tresc : nowaTresc(przed.tresc, eur);
   const dopisek = notatkaKosztu(koszt, eur) + (cel.zastepczy ? " (brak osobnego wiersza w arkuszu)" : "")

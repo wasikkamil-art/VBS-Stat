@@ -911,7 +911,8 @@ async function terminyFlotyWyslij() {
 
 // ── Koszt z faktury ze skanu → arkusz Total_26 (user, 25.11.2026: „automat od razu”) ──
 // Odpala się, gdy dokument w `costs` ma `zrodlo: "skan"` i `arkusz: false` — nowy (tak zapisuje
-// `zapiszKosztZFaktury` w App.jsx po zatwierdzeniu przez admina). Wynik wraca do dokumentu kosztu:
+// `zapiszKosztZFaktury` w App.jsx po zatwierdzeniu przez admina). Od 16.12.2026 także `zrodlo: "karty"`
+// = suma paliwa z kart za miesiąc (Paliwo → Podsumowanie miesiąca → „Wpisz do Kosztów”). Wynik wraca do dokumentu kosztu:
 // `arkusz: true` + `arkuszKomorka`, albo `arkusz: "blad"` + `arkuszBlad` (wtedy arkusz NIE został ruszony).
 // Ponowienie po błędzie = ustawić w dokumencie kosztu `arkusz: false`.
 // Jedna instancja naraz — dwa koszty do tej samej komórki nie mogą się nadpisać.
@@ -921,7 +922,7 @@ exports.kosztDoArkusza = onDocumentWritten(
   { document: "costs/{id}", region: "europe-west1", maxInstances: 1, concurrency: 1, timeoutSeconds: 120 },
   async (event) => {
     const k = event.data?.after?.data();
-    if (!k || k.zrodlo !== "skan" || k.arkusz !== false) return;
+    if (!k || !["skan", "karty"].includes(k.zrodlo) || k.arkusz !== false) return;
     const ref = event.data.after.ref;
     // Znacznik „w toku” w transakcji — ponowne dostarczenie zdarzenia nie dopisze kwoty drugi raz.
     const moje = await getFirestore().runTransaction(async (t) => {
@@ -3950,6 +3951,17 @@ function sekretZgodny(podany, oczekiwany) {
   return b.length >= 16 && a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
+// Raport Eurowag (tankowania) przychodzi na tę samą skrzynkę — patrz lib/importPaliwa.js.
+const importPaliwa = require("./lib/importPaliwa");
+async function geokodujStacje(zapytania, kraj) {
+  for (const q of zapytania) {
+    const g = await geocodeAddress(kraj ? `${q}, ${kraj}` : q);
+    await new Promise(r => setTimeout(r, 1100));   // limit Nominatim: 1 zapytanie na sekundę
+    if (g) return g;
+  }
+  return null;
+}
+
 exports.wwReportInbound = onRequest(
   { region: "europe-west1", timeoutSeconds: 120, memory: "512MiB", cors: false, secrets: [WW_INBOUND_SECRET] },
   async (req, res) => {
@@ -3967,6 +3979,8 @@ exports.wwReportInbound = onRequest(
       console.log(`[wwInbound] from=${fields.from || "?"} subject="${(fields.subject || "").slice(0, 60)}" csvFiles=${csvFiles.length}`);
 
       if (csvFiles.length === 0) {
+        // Widoczne w logu: raport Eurowagu bez CSV (np. sam link albo ZIP) nie może zginąć po cichu.
+        if (/eurowag/i.test(fields.from || "")) console.warn("[wwInbound] mail z Eurowagu bez załącznika CSV");
         return res.json({ ok: true, warning: "no_csv_attachment" });
       }
 
@@ -3976,7 +3990,16 @@ exports.wwReportInbound = onRequest(
 
       const results = [];
       for (const file of csvFiles) {
-        results.push(await processWWCsv(db, vehicles, file));
+        const paliwo = await importPaliwa.rozpoznajEurowag(file.content);
+        if (!paliwo) { results.push(await processWWCsv(db, vehicles, file)); continue; }
+        if (!importPaliwa.nadawcaEurowag(fields)) {
+          console.warn("[wwInbound] raport Eurowag od nieznanego nadawcy — odrzucony");
+          results.push({ file: file.filename, error: "eurowag_nieznany_nadawca" });
+          continue;
+        }
+        const r = await importPaliwa.importujEurowag({ db, vehicles, rows: paliwo, geokoduj: geokodujStacje });
+        console.log(`[wwInbound] eurowag: nowych ${r.imported}, powtórzonych ${r.powtorzone}, pominięte: ${r.pominiete.join(", ") || "—"}`);
+        results.push({ file: file.filename, ...r });
       }
 
       const totalImported = results.reduce((s, r) => s + (r.imported || 0), 0);
@@ -3985,7 +4008,7 @@ exports.wwReportInbound = onRequest(
       // Audit log
       try {
         await db.collection("auditLog").add({
-          action: "ww_csv_import",
+          action: results.some(r => r.typ === "eurowag" || r.error === "eurowag_nieznany_nadawca") ? "eurowag_import" : "ww_csv_import",
           ts: new Date().toISOString(),
           source: "email_inbound",
           from: fields.from || null,

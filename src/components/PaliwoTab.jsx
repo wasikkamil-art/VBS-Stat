@@ -20,9 +20,10 @@ import { db } from "../firebase";
 import { collection, doc, getDoc, getDocs, setDoc, writeBatch } from "firebase/firestore";
 import { logAction } from "../utils/logAction";
 import {
-  CARDS, FLAG, SKIP_PLATE, VAT, norm, detectAndParse, txId, stationQueries, stationKey,
-  csvToAoa, nettujStorno,
+  CARDS, FLAG, SKIP_PLATE, VAT, norm, detectAndParse, stationQueries, stationKey,
+  csvToAoa, nettujStorno, dopasujDoFloty, przeliczTransakcje,
 } from "../utils/fuelParsers";
+import { planKosztowPaliwa, brakujaceKarty, rekordyKosztow, ostatniDzien } from "../utils/kosztyPaliwa";
 
 const eur = n => (Number(n) || 0).toLocaleString("pl-PL", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
 const p3 = n => (Number(n) || 0).toLocaleString("pl-PL", { minimumFractionDigits: 3, maximumFractionDigits: 3 });
@@ -118,7 +119,7 @@ function FilterRow({ label, action, children }) {
   );
 }
 
-export default function PaliwoTab({ vehicles = [], canEdit = false, showToast = () => {}, currentUser }) {
+export default function PaliwoTab({ vehicles = [], costs = [], onKosztyPaliwa = null, canEdit = false, showToast = () => {}, currentUser }) {
   const [months, setMonths] = useState([]);
   const [lata, setLata] = useState([]);
   const [month, setMonth] = useState("");
@@ -139,6 +140,8 @@ export default function PaliwoTab({ vehicles = [], canEdit = false, showToast = 
   // Trend cen miesiąc-do-miesiąca — opt-in. Świadomie NIE listener onSnapshot: jednorazowy
   // dociąg wszystkich miesięcy przy pierwszym otwarciu, cache w stanie (dyscyplina kosztów).
   const [showSummary, setShowSummary] = useState(false);
+  const [doKosztow, setDoKosztow] = useState(null);     // { miesiac, brakKart, zapis } — panel zatwierdzania
+  const [autoRaport, setAutoRaport] = useState(null);   // { kiedy, nowych, pominiete } | null
   const [pokazRanking, setPokazRanking] = useState(false);   // ranking stacji — wymaga całego roku
   const [tsvRecznie, setTsvRecznie] = useState(null);   // fallback, gdy schowek zablokowany
   const [tsvRankingu, setTsvRankingu] = useState(null);
@@ -187,6 +190,9 @@ export default function PaliwoTab({ vehicles = [], canEdit = false, showToast = 
         const snap = await getDocs(collection(db, "fuelTransactions"));
         const ms = snap.docs.map(d => d.id).sort().reverse();
         setMonths(ms);
+        // Ostatni raport Eurowagu, który przyszedł sam mailem (zapisuje go CF `wwReportInbound`)
+        setAutoRaport(snap.docs.map(d => d.data()?.autoEurowag).filter(x => x?.kiedy)
+          .sort((a, b) => b.kiedy.localeCompare(a.kiedy))[0] || null);
         setLata([...new Set(ms.map(m => m.slice(0, 4)))].sort().reverse());
         setMonth(prev => prev || ms[0] || "");
       } catch (e) { console.warn("[Paliwo] months:", e); }
@@ -399,6 +405,35 @@ export default function PaliwoTab({ vehicles = [], canEdit = false, showToast = 
       karty: Object.entries(karty).map(([card, o]) => ({ card, ...o })).sort((a, b) => b.e - a.e),
     };
   }, [txs]);
+
+  // ── Suma z kart → Koszty + arkusz Total_26 ──
+  const planKosztow = useMemo(() => (doKosztow && doKosztow.miesiac === month
+    ? planKosztowPaliwa({ txs, costs, miesiac: month }) : null), [doKosztow, month, txs, costs]);
+  const miesiacZamkniety = !rokTryb && !!month && new Date().toLocaleDateString("sv-SE") > ostatniDzien(month);
+
+  const otworzDoKosztow = async () => {
+    const [r, m] = month.split("-").map(Number);
+    const poprzedni = m === 1 ? `${r - 1}-12` : `${r}-${String(m - 1).padStart(2, "0")}`;
+    try {
+      const snap = await getDocs(collection(db, "fuelTransactions", poprzedni, "tx"));
+      setDoKosztow({ miesiac: month, brakKart: brakujaceKarty(txs, snap.docs.map(d => d.data())), zapis: false });
+    } catch (e) { showToast("❌ Nie udało się sprawdzić poprzedniego miesiąca: " + (e?.message || "")); }
+  };
+
+  const wpiszDoKosztow = async () => {
+    const rekordy = rekordyKosztow(planKosztow, { miesiac: month, nazwaKarty: k => CARDS[k]?.name || k,
+      dodal: currentUser?.email || "", teraz: new Date().toISOString() });
+    if (!rekordy.length) return;
+    setDoKosztow(d => ({ ...d, zapis: true }));
+    try {
+      await onKosztyPaliwa(rekordy);
+      showToast(`✅ Paliwo za ${monthLabel(month)} wpisane do Kosztów (${rekordy.length} poz.)`);
+    } catch (e) {
+      console.error("[Paliwo] koszty:", e);
+      showToast("❌ " + (e?.message || "Nie zapisano"));
+    }
+    setDoKosztow(d => (d ? { ...d, zapis: false } : d));
+  };
 
   // TSV — wkleja się wprost do arkusza jako tabela, nie jako jedna komórka
   const kopiujPodsumowanie = async () => {
@@ -736,35 +771,22 @@ export default function PaliwoTab({ vehicles = [], canEdit = false, showToast = 
       raw = netto.rows;
 
       // Dopasowanie do floty + odrzucenie obcych rejestracji
-      const skipped = [];
-      let mapped = [];
-      for (const t of raw) {
-        const pr = norm(t.plateRaw);
-        if (!pr || SKIP_PLATE.test(pr)) { skipped.push(pr || "(brak)"); continue; }
-        const v = activeVehicles.find(x => norm(x.plate) && (norm(x.plate) === pr
-          || pr.includes(norm(x.plate)) || norm(x.plate).includes(pr)));
-        if (!v) { skipped.push(pr); continue; }
-        mapped.push({ ...t, vehicleId: v.id, plate: v.plate });
-      }
+      const { mapped: naszeAuta, skipped } = dopasujDoFloty(raw, vehicles);
+      let mapped = naszeAuta;
 
       // FX → netto EUR (NBP z dnia transakcji)
       setImportState({ phase: "fx", detected, total: mapped.length });
       const fxMissing = [];
+      const przeliczone = [];
       for (const t of mapped) {
         const day = t.ts.slice(0, 10);
-        if (t.currency === "EUR") { t.netEUR = Math.round(t.netLocal * 100) / 100; }
-        else {
-          const [rc, re] = await Promise.all([nbpRate(t.currency, day), nbpRate("EUR", day)]);
-          if (!rc || !re) { fxMissing.push(`${t.currency} ${day}`); t.netEUR = null; }
-          else t.netEUR = Math.round(t.netLocal * rc / re * 100) / 100;
-        }
-        t.netLocal = Math.round(t.netLocal * 100) / 100;
-        t.grossLocal = Math.round(t.grossLocal * 100) / 100;
-        t.liters = Math.round(t.liters * 100) / 100;
-        t.pricePerLNet = t.netEUR && t.liters ? Math.round(t.netEUR / t.liters * 1000) / 1000 : null;
-        t.month = t.ts.slice(0, 7);
-        t.id = txId(t);
+        const [rc, re] = t.currency === "EUR" ? [1, 1]
+          : await Promise.all([nbpRate(t.currency, day), nbpRate("EUR", day)]);
+        const o = przeliczTransakcje(t, rc, re);
+        if (o.netEUR == null) fxMissing.push(`${t.currency} ${day}`);
+        przeliczone.push(o);
       }
+      mapped = przeliczone;
       mapped = mapped.filter(t => t.netEUR != null);
 
       // Dedup względem bazy — per miesiąc, żeby nie czytać całej kolekcji
@@ -950,6 +972,18 @@ export default function PaliwoTab({ vehicles = [], canEdit = false, showToast = 
         )}
       </div>
 
+      {/* Raport Eurowagu przychodzi sam raz w tygodniu; brak przez 2 tygodnie = coś przestało działać */}
+      {autoRaport && (() => {
+        const dni = Math.floor((Date.now() - new Date(autoRaport.kiedy).getTime()) / 86400000);
+        const dawno = dni > 14;
+        return (
+          <div className={`rounded-xl px-4 py-2 text-xs ${dawno ? "bg-amber-50 text-amber-800" : "bg-gray-50 text-gray-600"}`}>
+            {dawno ? "⚠️ Od " + dni + " dni nie przyszedł raport Eurowag" : "📬 Ostatni raport Eurowag z maila"}: {new Date(autoRaport.kiedy).toLocaleDateString("pl-PL")}
+            {autoRaport.pominiete?.length > 0 && <> · pominięte rejestracje: <b>{autoRaport.pominiete.join(", ")}</b></>}
+          </div>
+        );
+      })()}
+
       {/* ── IMPORT ── */}
       {showImport && (
         <div className="bg-white rounded-2xl border border-gray-100 p-4 space-y-3">
@@ -959,7 +993,7 @@ export default function PaliwoTab({ vehicles = [], canEdit = false, showToast = 
               className="text-sm text-gray-500 hover:text-gray-600">Zamknij ✕</button>
           </div>
           <p className="text-xs text-gray-500 leading-relaxed">
-            Wrzuć raporty miesięczne — <b>Eurowag</b> (EW_Export), <b>E100</b> (transaction-…) i <b>Andamur</b> (MOJE ZUŻYCIE).
+            Wrzuć raporty miesięczne — <b>Eurowag</b> (EW_Export), <b>E100</b> (transaction-…), <b>Tankpool</b> (transaktionen-…) i <b>Andamur</b> (MOJE ZUŻYCIE).
             Można wszystkie naraz; format rozpoznaję po nagłówkach. Kwoty przeliczam na <b>netto w EUR</b> kursem NBP z dnia
             transakcji. Ten sam plik wgrany dwa razy nie zrobi duplikatów.
           </p>
@@ -1053,6 +1087,13 @@ export default function PaliwoTab({ vehicles = [], canEdit = false, showToast = 
               </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
+              {onKosztyPaliwa && !rokTryb && (
+                <button onClick={otworzDoKosztow} disabled={!miesiacZamkniety}
+                  title={miesiacZamkniety ? "" : "Dostępne po zakończeniu miesiąca, gdy są raporty wszystkich kart"}
+                  className="px-3 py-1.5 rounded-lg text-xs font-medium border border-gray-200 text-gray-800 disabled:opacity-50">
+                  💳 Wpisz do Kosztów
+                </button>
+              )}
               <button onClick={kopiujPodsumowanie}
                 className="px-3 py-1.5 rounded-lg text-xs font-medium text-white" style={{ background: "#0071e3" }}>
                 📋 Kopiuj tabelę
@@ -1095,6 +1136,51 @@ export default function PaliwoTab({ vehicles = [], canEdit = false, showToast = 
               </tbody>
             </table>
           </div>
+
+          {planKosztow && (
+            <div className="mt-3 rounded-xl border border-gray-200 p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-sm font-semibold text-gray-900">💳 Do Kosztów i arkusza Total_26 — {monthLabel(month)}</div>
+                <button onClick={() => setDoKosztow(null)} className="text-xs text-gray-500">Zamknij ✕</button>
+              </div>
+              {doKosztow.brakKart.length > 0 && (
+                <div className="text-xs text-amber-800 bg-amber-50 rounded-lg p-2">
+                  ⚠️ W tym miesiącu nie ma tankowań z kart: <b>{doKosztow.brakKart.map(k => CARDS[k]?.name || k).join(", ")}</b>, a miesiąc wcześniej były.
+                  Jeśli raport nie jest wgrany, suma będzie za niska.
+                </div>
+              )}
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead className="text-gray-500">
+                    <tr><th className="text-left py-1 pr-3">Pojazd</th><th className="text-right py-1 pr-3">Paliwo z kart</th><th className="text-right py-1 pr-3">już w Kosztach</th>
+                      <th className="text-right py-1 pr-3">AdBlue z kart</th><th className="text-right py-1 pr-3">już w Kosztach</th><th className="text-left py-1">Co zrobię</th></tr>
+                  </thead>
+                  <tbody>
+                    {planKosztow.map(w => (
+                      <tr key={w.vid} className="border-t border-gray-100">
+                        <td className="py-1.5 pr-3 font-medium text-gray-900 whitespace-nowrap">{plateOf(w.vid)}</td>
+                        <td className="py-1.5 pr-3 text-right tabular-nums whitespace-nowrap">{eur(w.on.kwota)}</td>
+                        <td className="py-1.5 pr-3 text-right tabular-nums text-gray-500 whitespace-nowrap">{w.on.wKosztach ? eur(w.on.wKosztach) : "—"}</td>
+                        <td className="py-1.5 pr-3 text-right tabular-nums whitespace-nowrap">{w.adblue.kwota ? eur(w.adblue.kwota) : "—"}</td>
+                        <td className="py-1.5 pr-3 text-right tabular-nums text-gray-500 whitespace-nowrap">{w.adblue.wKosztach ? eur(w.adblue.wKosztach) : "—"}</td>
+                        <td className="py-1.5 text-gray-700">
+                          {w.stan === "wpisane" ? "✅ już wpisane"
+                            : w.stan === "sprawdz" ? <span className="text-amber-800">⚠️ w Kosztach jest więcej niż na kartach — nic nie dopisuję</span>
+                            : w.doWpisania.map(d => `${d.produkt === "adblue" ? "AdBlue" : "Paliwo"} ${d.bylo ? "dopłata " : ""}${eur(d.kwota)}`).join(" · ")}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {planKosztow.some(w => w.doWpisania.length) ? (
+                <button onClick={wpiszDoKosztow} disabled={doKosztow.zapis}
+                  className="px-4 py-2 rounded-xl text-sm font-medium text-white disabled:opacity-40" style={{ background: "#0071e3" }}>
+                  {doKosztow.zapis ? "Zapisuję…" : `Zapisz ${eur(planKosztow.flatMap(w => w.doWpisania).reduce((s, d) => s + d.kwota, 0))} →`}
+                </button>
+              ) : <div className="text-xs text-gray-500">Nie ma nic do dopisania.</div>}
+            </div>
+          )}
 
           {/* Kontrola sum — do zestawienia z fakturami dostawców */}
           <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-gray-500">

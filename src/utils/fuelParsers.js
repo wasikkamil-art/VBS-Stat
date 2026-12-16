@@ -373,6 +373,34 @@ export function nettujStorno(rows) {
   return { rows: rows.filter((_, i) => !usuniete.has(i)), sparowane, osierocone };
 }
 
+// ── Dopasowanie do floty — wspólne dla importu w przeglądarce i z maila (Cloud Function) ──
+export function dopasujDoFloty(rows, vehicles) {
+  const aktywne = (vehicles || []).filter(v => v && !v.archived && norm(v.plate));
+  const mapped = [], skipped = [];
+  for (const t of rows) {
+    const pr = norm(t.plateRaw);
+    if (!pr || SKIP_PLATE.test(pr)) { skipped.push(pr || "(brak)"); continue; }
+    const v = aktywne.find(x => norm(x.plate) === pr || pr.includes(norm(x.plate)) || norm(x.plate).includes(pr));
+    if (!v) { skipped.push(pr); continue; }
+    mapped.push({ ...t, vehicleId: v.id, plate: v.plate });
+  }
+  return { mapped, skipped };
+}
+
+// ── Netto w EUR + zaokrąglenia + id. Kolejność ma znaczenie: zaokrąglenia PRZED `txId`,
+// inaczej ta sama transakcja z maila i z pliku dostałaby dwa różne klucze.
+// `kursWaluty` i `kursEur` = kursy NBP z dnia transakcji; brak kursu → netEUR null.
+export function przeliczTransakcje(t, kursWaluty, kursEur) {
+  const gr = n => Math.round(n * 100) / 100;
+  const netEUR = t.currency === "EUR" ? gr(t.netLocal)
+    : kursWaluty && kursEur ? gr(t.netLocal * kursWaluty / kursEur) : null;
+  const o = { ...t, netEUR, netLocal: gr(t.netLocal), grossLocal: gr(t.grossLocal), liters: gr(t.liters) };
+  o.pricePerLNet = o.netEUR && o.liters ? Math.round(o.netEUR / o.liters * 1000) / 1000 : null;
+  o.month = o.ts.slice(0, 7);
+  o.id = txId(o);
+  return o;
+}
+
 // ── Klucz dedup: ta sama transakcja z tego samego raportu = ten sam dokument ──
 export function txId(t) {
   return `${t.card}_${norm(t.plate || t.plateRaw)}_${t.ts}_${t.liters}_${Math.round(t.grossLocal * 100)}`
