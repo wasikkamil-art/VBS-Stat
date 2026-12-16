@@ -91,6 +91,12 @@ export const numOf = v => {
   return isFinite(n) ? n : null;
 };
 
+// Faktury tankpoola bywają w Windows-1252 („Mücke”), reszta kart w UTF-8.
+export function tekstCsv(bufor) {
+  try { return new TextDecoder("utf-8", { fatal: true }).decode(bufor); }
+  catch { return new TextDecoder("windows-1252").decode(bufor); }
+}
+
 // ── CSV → tablica tablic ───────────────────────────────────────────────────
 // Świadomie NIE przez XLSX: jego zgadywanie formatu potrafi zjeść przecinek
 // dziesiętny i zrobić z „376,66" liczbę 37666 (sprawdzone na raporcie E100 w node).
@@ -331,7 +337,8 @@ export function detectAndParse(aoa, stationCountry = {}) {
     return { kind: "andamur", rows: parseAndamur(aoa, stationCountry) };
   if (flat.includes("kennzeichen") && flat.includes("tankmenge"))
     return { kind: "tankpool", rows: parseTankpool(aoa) };
-  if (flat.includes("cardlicensetag") && flat.includes("preliminarytotalprice"))
+  // Także pozycje z faktury tankpoola (np. 26084461.csv) — kwota w `PriceTotalNet`.
+  if (flat.includes("cardlicensetag") && (flat.includes("preliminarytotalprice") || flat.includes("pricetotalnet")))
     return { kind: "tankpool", rows: parseTankpool(aoa) };
   return { kind: null, rows: [] };
 }

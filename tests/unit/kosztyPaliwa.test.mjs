@@ -38,6 +38,15 @@ test("inny miesiąc, inne auto i zwykłe „inne” nie mylą się z paliwem", (
 test("ostrzega o karcie, której raportu nie ma", () =>
   assert.deepEqual(brakujaceKarty([tx("v1", "eurowag")], TXS), ["e100", "tankpool"]));
 
+test("październik 2026: „Import Total_26” to też AdBlue, a BLIK poza kartami nie blokuje", () => {
+  const imp = (category, amountEUR, note = "Import Total_26 2026-11") => ({ vehicleId: "v1", category, amountEUR, note, date: "2026-11-15" });
+  const p = c => planKosztowPaliwa({ txs: TXS, costs: c, miesiac: M })[0];
+  const blik = imp("paliwo", 296.39, "Import Total_26 2026-11 (BLIK, poza kartami)");
+  assert.equal(p([imp("paliwo", 350.3), imp("inne", 31.1), blik]).stan, "wpisane");
+  assert.equal(p([imp("paliwo", 350.3), imp("inne", 5)]).stan, "sprawdz");
+  const [on] = rek([blik]); assert.equal(on.amountEUR, 350.3); assert.equal(on.wKosztachPrzed, 296.39);
+});
+
 // Arkusz w pamięci: jedna komórka, odczyt i zapis jak w Sheets API.
 function arkusz({ tresc = "", wartosc = 0, notatka = "" }) {
   const s = { tresc, wartosc, notatka, zapisow: 0 };

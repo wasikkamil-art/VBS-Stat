@@ -9,6 +9,10 @@ import { kosztEur } from "./kosztEur.js";
 const gr = n => Math.round((Number(n) || 0) * 100) / 100;
 const pl = n => gr(n).toFixed(2).replace(".", ",");
 const TOLERANCJA = 1;   // € — drobne różnice zaokrągleń/kursu nie są „brakiem”
+// Paliwo płacone poza kartami (BLIK, gotówka) — prawdziwy koszt, ale żadna karta go nie pokaże.
+const pozaKartami = c => /poza kart/i.test(c?.note || "");
+// „inne” z miesięcznego importu arkusza zawiera AdBlue, choć opis brzmi tylko „Import Total_26 2026-10”.
+const inneZArkusza = c => c?.category === "inne" && /^import total_26/i.test(c?.note || "");
 export const toAdblue = c => c?.category === "adblue" || (c?.category === "inne" && /ad\s?blue/i.test(c?.note || ""));
 
 export function ostatniDzien(miesiac) {
@@ -30,16 +34,23 @@ export function planKosztowPaliwa({ txs, costs, miesiac }) {
   return [...auta].map(([vid, a]) => {
     const wMiesiacu = costs.filter(c => c.vehicleId === vid && String(c.date || "").slice(0, 7) === miesiac);
     const suma = warunek => gr(wMiesiacu.filter(warunek).reduce((s, c) => s + kosztEur(c), 0));
-    const jest = { on: suma(c => c.category === "paliwo"), adblue: suma(toAdblue) };
     const ma = { on: gr(a.on.e), adblue: gr(a.adblue.e) };
-    const wiersz = { vid, on: { kwota: ma.on, litry: gr(a.on.l), wKosztach: jest.on },
+    const poza = suma(c => c.category === "paliwo" && pozaKartami(c));
+    const jest = { on: suma(c => c.category === "paliwo" && !pozaKartami(c)), adblue: suma(toAdblue) };
+    const zArkusza = suma(c => inneZArkusza(c) && !toAdblue(c));
+    let niejasne = false;
+    if (!jest.adblue && zArkusza && ma.adblue) {
+      // Pozycja „inne” mieści AdBlue (bywa większa o parking itp.) → wpisany. Mniejsza → nie zgadujemy.
+      if (zArkusza >= ma.adblue - TOLERANCJA) jest.adblue = ma.adblue; else niejasne = true;
+    }
+    const wiersz = { vid, on: { kwota: ma.on, litry: gr(a.on.l), wKosztach: jest.on, poza },
       adblue: { kwota: ma.adblue, litry: gr(a.adblue.l), wKosztach: jest.adblue }, doWpisania: [] };
     // Za dużo w Kosztach: albo AdBlue wpisany razem z dieslem, albo brakuje raportu którejś karty.
-    if (jest.on > ma.on + TOLERANCJA || jest.adblue > ma.adblue + TOLERANCJA) return { ...wiersz, stan: "sprawdz" };
+    if (niejasne || jest.on > ma.on + TOLERANCJA || jest.adblue > ma.adblue + TOLERANCJA) return { ...wiersz, stan: "sprawdz" };
     for (const p of ["on", "adblue"]) {
       const brak = gr(ma[p] - jest[p]);
       if (brak > (jest[p] ? TOLERANCJA : 0)) {
-        wiersz.doWpisania.push({ produkt: p, kwota: brak, bylo: jest[p], litry: jest[p] ? null : gr(a[p].l), karty: [...a[p].karty].sort() });
+        wiersz.doWpisania.push({ produkt: p, kwota: brak, bylo: jest[p], przed: gr(jest[p] + (p === "on" ? poza : 0)), litry: jest[p] ? null : gr(a[p].l), karty: [...a[p].karty].sort() });
       }
     }
     const cos = wiersz.doWpisania.length > 0;
@@ -66,7 +77,7 @@ export function rekordyKosztow(plan, { miesiac, nazwaKarty = k => k, dodal = "",
       currency: "EUR", amountEUR: d.kwota, amountPLN: null, date: ostatniDzien(miesiac),
       note: `${opis} · ${karty}${d.bylo ? ` · dopłata do ${pl(d.bylo)} €` : ""}`,
       ...(d.produkt === "on" && d.litry ? { liters: d.litry } : {}),
-      zrodlo: "karty", produkt: d.produkt, wKosztachPrzed: d.bylo, arkusz: false, dodal, dodano: teraz,
+      zrodlo: "karty", produkt: d.produkt, wKosztachPrzed: d.przed, arkusz: false, dodal, dodano: teraz,
     };
   }));
 }

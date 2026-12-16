@@ -21,7 +21,7 @@ import { collection, doc, getDoc, getDocs, setDoc, writeBatch } from "firebase/f
 import { logAction } from "../utils/logAction";
 import {
   CARDS, FLAG, SKIP_PLATE, VAT, norm, detectAndParse, stationQueries, stationKey,
-  csvToAoa, nettujStorno, dopasujDoFloty, przeliczTransakcje,
+  csvToAoa, tekstCsv, nettujStorno, dopasujDoFloty, przeliczTransakcje,
 } from "../utils/fuelParsers";
 import { planKosztowPaliwa, brakujaceKarty, rekordyKosztow, ostatniDzien } from "../utils/kosztyPaliwa";
 
@@ -735,7 +735,7 @@ export default function PaliwoTab({ vehicles = [], costs = [], onKosztyPaliwa = 
         if (/\.csv$/i.test(f.name)) {
           // CSV własnym parserem, NIE przez XLSX: jego zgadywanie formatu potrafi
           // zjeść przecinek dziesiętny (376,66 → 37666) i pogubić wiersze.
-          const r = detectAndParse(csvToAoa(await f.text()), stationCountry);
+          const r = detectAndParse(csvToAoa(tekstCsv(await f.arrayBuffer())), stationCountry);
           kind = r.kind; rows = r.rows;
         } else {
           const wb = XLSX.read(await f.arrayBuffer(), { type: "array", cellDates: true });
@@ -1160,12 +1160,12 @@ export default function PaliwoTab({ vehicles = [], costs = [], onKosztyPaliwa = 
                       <tr key={w.vid} className="border-t border-gray-100">
                         <td className="py-1.5 pr-3 font-medium text-gray-900 whitespace-nowrap">{plateOf(w.vid)}</td>
                         <td className="py-1.5 pr-3 text-right tabular-nums whitespace-nowrap">{eur(w.on.kwota)}</td>
-                        <td className="py-1.5 pr-3 text-right tabular-nums text-gray-500 whitespace-nowrap">{w.on.wKosztach ? eur(w.on.wKosztach) : "—"}</td>
+                        <td className="py-1.5 pr-3 text-right tabular-nums text-gray-500 whitespace-nowrap">{w.on.wKosztach ? eur(w.on.wKosztach) : "—"}{w.on.poza ? <div>+ {eur(w.on.poza)} poza kartami</div> : null}</td>
                         <td className="py-1.5 pr-3 text-right tabular-nums whitespace-nowrap">{w.adblue.kwota ? eur(w.adblue.kwota) : "—"}</td>
                         <td className="py-1.5 pr-3 text-right tabular-nums text-gray-500 whitespace-nowrap">{w.adblue.wKosztach ? eur(w.adblue.wKosztach) : "—"}</td>
                         <td className="py-1.5 text-gray-700">
                           {w.stan === "wpisane" ? "✅ już wpisane"
-                            : w.stan === "sprawdz" ? <span className="text-amber-800">⚠️ w Kosztach jest więcej niż na kartach — nic nie dopisuję</span>
+                            : w.stan === "sprawdz" ? <span className="text-amber-800">⚠️ Koszty nie zgadzają się z kartami — sprawdź, nic nie dopisuję</span>
                             : w.doWpisania.map(d => `${d.produkt === "adblue" ? "AdBlue" : "Paliwo"} ${d.bylo ? "dopłata " : ""}${eur(d.kwota)}`).join(" · ")}
                         </td>
                       </tr>

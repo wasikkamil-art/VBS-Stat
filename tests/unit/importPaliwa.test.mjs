@@ -58,3 +58,12 @@ test("nadawca: tylko domena eurowag.com, z poprawnym SPF lub DKIM", () => {
   assert.ok(!nadawcaEurowag({ from: "a@eurowag.com.zly.pl", SPF: "pass" }));
   assert.ok(!nadawcaEurowag({ from: '"x@eurowag.com" <a@zly.pl>', SPF: "pass" }));
 });
+
+test("Tankpool: podgląd transakcji i faktura dają ten sam klucz; opłata serwisowa odpada", async () => {
+  const { csvToAoa, detectAndParse, txId, tekstCsv } = await import("../../src/utils/fuelParsers.js");
+  const ids = t => detectAndParse(csvToAoa(t)).rows.map(txId);
+  const widok = "Kennzeichen;Tankstelle;Land;Tankmenge;Produkt;Datum;Vorläufiger Gesamtpreis\nWGM0507M;;;42,12 l;Diesel;05.11.2026 07:02:00;76,80 €\nVorgänge;;;42,12 l;;;76,80 €";
+  const fv = "CountryISOCode;PlaceOfDeliveryName;ProductName;DateTime;Quantity;PriceTotalNet;CardLicenseTag;Deleted\nDE;Meppen;Diesel;2026-11-05 07:02:00;42,12;76,80;WGM0507M;false\nDE;;Servicepaket BASIC;2026-11-30 00:00:00;1,00;29,50;;false";
+  assert.equal(ids(widok).length, 1); assert.deepEqual(ids(widok), ids(fv));
+  assert.equal(tekstCsv(Uint8Array.from([0x4d, 0xfc])), "Mü"); assert.equal(tekstCsv(new TextEncoder().encode("Mü")), "Mü");
+});
