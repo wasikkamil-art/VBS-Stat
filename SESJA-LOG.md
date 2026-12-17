@@ -9530,7 +9530,7 @@ Na prośbę użytkownika („uważam, że mogą być błędy”). Zysk miesięcz
 
 Kod wyszedł z App.jsx do `src/components/RentownoscTab.jsx`, `RentownoscTrendy.jsx` i `src/utils/rentownosc.js` (testy `tests/unit/rentownosc.test.mjs`). Suma I–XI.2026 po zmianie: 58 892,18 €, jak w bazie. Ekrany obejrzane na zmyślonych danych, **nie na produkcji**.
 
-Otwarte: w arkuszu `Total_26!E174` (marzec, TK 130EF) bierze 2664 € z listopadowych frachtów Mykoli; pozostałe różnice arkusz–FS I–IX to 757,97 € (lista w notatkach sesji), decyzje po stronie użytkownika.
+Różnice arkusz–FS za I–IX.2026 zamknięte tego samego dnia za zgodą użytkownika: marzec TK 130EF w arkuszu wyzerowany (`E174` wskazywał listopadowe frachty Mykoli, 2664 €), 25 pozycji wyrównanych (w FS według arkusza, klocki VII 0475M w arkuszu według faktury z FS). **FS = arkusz w każdym miesiącu I–XI, zysk 59 708,85 €** (różnice do 1 centa na miesiąc). Cztery frachty dopisane z arkusza mają ID `t26-…`, bez statusu rozładunku, tracker wyłączony. Zostało tylko przesunięcie AdBlue VI między „Paliwo” a „Inne” (zysk bez zmian).
 
 ## 2026-12-17 — Koszty floty: listopad 2026 zamknięty (DANE, bez zmian w kodzie)
 
