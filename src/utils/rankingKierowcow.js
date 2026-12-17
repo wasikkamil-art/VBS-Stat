@@ -11,6 +11,7 @@
 // żeby komponent nie musiał sięgać po dangerouslySetInnerHTML.
 
 import { kosztEur } from "./kosztEur.js";
+import { miesiaceRozliczone } from "./rentownosc.js";
 
 export const MIES = ["", "Styczeń", "Luty", "Marzec", "Kwiecień", "Maj", "Czerwiec",
   "Lipiec", "Sierpień", "Wrzesień", "Październik", "Listopad", "Grudzień"];
@@ -31,16 +32,10 @@ export const eur = (n, d = 0) => Number(n || 0).toLocaleString("pl-PL",
 export const dec = (n, d = 1) => Number(n || 0).toLocaleString("pl-PL",
   { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: "always" });
 
-// Miesiąc jest „rozliczony", gdy ma choć jeden koszt zmienny — ta sama reguła co
-// `isSettled` w RentownoscTab. Bez tego wrzesień z samymi frachtami pokazałby
-// fikcyjny zysk (frachty są kompletne od razu, koszty dochodzą po zamknięciu).
-const KAT_ROZLICZONE = ["paliwo", "leasing", "wyplata"];
-
+// Miesiąc „rozliczony" — ta sama reguła co w Rentowności (src/utils/rentownosc.js): wypłaty i paliwo.
+// Bez tego miesiąc z samymi frachtami albo samym paliwem z kart pokazałby fikcyjny zysk.
 export function zakresRozliczony(costs, rok) {
-  const set = new Set();
-  for (const c of costs || []) {
-    if (c?.date && KAT_ROZLICZONE.includes(c.category)) set.add(String(c.date).slice(0, 7));
-  }
+  const set = miesiaceRozliczone(costs);
   let mTo = 0;
   for (let m = 1; m <= 12; m++) if (set.has(`${rok}-${String(m).padStart(2, "0")}`)) mTo = m;
   let mFrom = mTo ? 13 : 0;

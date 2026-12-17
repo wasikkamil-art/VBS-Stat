@@ -9519,6 +9519,19 @@ User: „musimy dodać takie coś jak sprawdzenie terminu gaśnic wraz ze zdjęc
 - cd. (15.12): user zapytał, czy zdjęcie gaśnicy z nabitym miesiącem i rokiem wgrane w Pojazdy → „Wgraj dokument” doda datę i przypomni. Dotąd sam miesiąc i rok był odrzucany (data zostawała pusta). Teraz: AI dostaje wskazówkę o nabitych pozycjach, „RRRR-MM” = ostatni dzień miesiąca z uwagą w oknie, termin idzie na kartę auta po zatwierdzeniu; to samo w „Odczytaj dane”. Testy `gasnicaWPojazdach.test.mjs` (5). Na prawdziwej naklejce NIESPRAWDZONE.
 - cd. (15.12): **dwie gaśnice w aucie** (user: „dwie gaśnice są obowiązkowe”). Nowe pole `gasnica2Expiry` obok `gasnicaExpiry`: karta auta, formularz, Terminy, Serwis, mail „Terminy” (`functions/lib/terminyFloty.js` — **wymaga wdrożenia `terminyFlotyMail`**). Wgranie zdjęcia proponuje puste pole, a przy obu zajętych to z wcześniejszym terminem; user może wybrać drugie. W oknie uwaga, że naklejka nie ma rejestracji, i wskazanie pola „Auto”. Wskazówki dla AI pod naklejki Ogniochronix (dwie tabelki, czerwone kropki). Próba na 2 zdjęciach usera: model Sonnet z tym samym poleceniem odczytał 12.2027 i 11.2027 — poprawnie, ale poza apką. Pojazdy i checklista przeklikane w atrapie. Testy 32/32.
 
+## 2026-12-17 cd. — Audyt zakładki Rentowność: błędy w liczeniu i edycji naprawione
+
+Na prośbę użytkownika („uważam, że mogą być błędy”). Zysk miesięczny był dobry, błędne były rzeczy wokół niego:
+- Edycja miesiąca, „+ Dodaj wpis”, „Generuj z danych” i ✕ zapisywały do `fleetv2_rent`, którego ekran nie czyta. Usunięte; klik w miesiąc otwiera rozbicie tylko do odczytu. Zniknął też zapis całej tablicy `rentRecords` przy każdej zmianie.
+- Miesiąc „rozliczony” = paliwo ORAZ wypłaty (było: jedno z paliwo/leasing/wypłata). Od automatu kart paliwowych grudzień miałby 1 stycznia fikcyjny zysk. Ta sama reguła w Rankingu kierowców. Miesiące I.2025–XI.2026 bez zmian.
+- Zysk roku i marża tylko z miesięcy zamkniętych, w każdym miejscu tą samą funkcją (2024 miał 7900 € „zysku” bez kosztów).
+- Trendy: tabela nie dodaje już różnych metryk, średnia/mc liczy miesiące na minusie, Δ pomija miesiące, których nowszy rok nie ma. Y2Y: trwający miesiąc bez kosztów, ujemne miesiące mają poprawny słupek.
+- €/L z kosztu i litrów, Nego jako osobna pozycja, pełne grosze zamiast zaokrąglania kategorii, jedno okno danych operacyjnych (zapis do istniejącego dokumentu, puste pole kasuje wartość).
+
+Kod wyszedł z App.jsx do `src/components/RentownoscTab.jsx`, `RentownoscTrendy.jsx` i `src/utils/rentownosc.js` (testy `tests/unit/rentownosc.test.mjs`). Suma I–XI.2026 po zmianie: 58 892,18 €, jak w bazie. Ekrany obejrzane na zmyślonych danych, **nie na produkcji**.
+
+Otwarte: w arkuszu `Total_26!E174` (marzec, TK 130EF) bierze 2664 € z listopadowych frachtów Mykoli; pozostałe różnice arkusz–FS I–IX to 757,97 € (lista w notatkach sesji), decyzje po stronie użytkownika.
+
 ## 2026-12-17 — Koszty floty: listopad 2026 zamknięty (DANE, bez zmian w kodzie)
 
 Praca na arkuszu Total_26 i kolekcjach `costs` / `operacyjne`, każda kwota za zgodą usera, kopie sprzed zapisu zachowane.
