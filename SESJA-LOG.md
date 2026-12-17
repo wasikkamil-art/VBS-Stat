@@ -9518,3 +9518,21 @@ User: „musimy dodać takie coś jak sprawdzenie terminu gaśnic wraz ze zdjęc
 - Sprawdzone: testy, lint 0 błędów, build, atrapa (komputer + telefon, AI udawane). **NIE sprawdzone**: odczyt prawdziwej etykiety gaśnicy, zapis na produkcji.
 - cd. (15.12): user zapytał, czy zdjęcie gaśnicy z nabitym miesiącem i rokiem wgrane w Pojazdy → „Wgraj dokument” doda datę i przypomni. Dotąd sam miesiąc i rok był odrzucany (data zostawała pusta). Teraz: AI dostaje wskazówkę o nabitych pozycjach, „RRRR-MM” = ostatni dzień miesiąca z uwagą w oknie, termin idzie na kartę auta po zatwierdzeniu; to samo w „Odczytaj dane”. Testy `gasnicaWPojazdach.test.mjs` (5). Na prawdziwej naklejce NIESPRAWDZONE.
 - cd. (15.12): **dwie gaśnice w aucie** (user: „dwie gaśnice są obowiązkowe”). Nowe pole `gasnica2Expiry` obok `gasnicaExpiry`: karta auta, formularz, Terminy, Serwis, mail „Terminy” (`functions/lib/terminyFloty.js` — **wymaga wdrożenia `terminyFlotyMail`**). Wgranie zdjęcia proponuje puste pole, a przy obu zajętych to z wcześniejszym terminem; user może wybrać drugie. W oknie uwaga, że naklejka nie ma rejestracji, i wskazanie pola „Auto”. Wskazówki dla AI pod naklejki Ogniochronix (dwie tabelki, czerwone kropki). Próba na 2 zdjęciach usera: model Sonnet z tym samym poleceniem odczytał 12.2027 i 11.2027 — poprawnie, ale poza apką. Pojazdy i checklista przeklikane w atrapie. Testy 32/32.
+
+## 2026-12-17 — Koszty floty: listopad 2026 zamknięty (DANE, bez zmian w kodzie)
+
+Praca na arkuszu Total_26 i kolekcjach `costs` / `operacyjne`, każda kwota za zgodą usera, kopie sprzed zapisu zachowane.
+
+- **Wynik XI: −5920,73 €** (frachty 23 067,74 €, koszty 28 988,47 €). Wpisane: frachty Mykoli na dwóch autach, Nego, e-TOLL, km/litry/spalanie/dni, wypłaty, faktura Mirka, ZUS, IMI, OCPD, hotel Siergieja.
+- **Paliwo Mykoli poza kartami = SZACUNEK** (brak rachunków, decyzja usera): spalanie 14,7 l/100 km z X.2026 → 0475M 44,02 L / 73,25 €, 7652V 57,81 L / 91,64 €. Dokumenty `paliwo-szacunek-v1-2026-11`, `paliwo-szacunek-v7-2026-11`. Gdy przyjdą rachunki: **zastąpić, nie dodawać**.
+- **Zasady od usera:** IMI 75 zł netto za każdego kierowcę w całości (bez dzielenia na dni); stawka Mykoli 320 zł/dzień (XI i XII); status „nieuiszczone” w e-TOLL ignorować.
+- **Poprawki:** faktura Quest 1500/11/2026 przepisana z 0507M na 0475M; IMI Mykoli za X pełne 13 €; podwójne dni i km w bloku TK130EF usunięte.
+- **Rentowność FS = arkusz za X (598,76 €) i XI** z dokładnością do centa. W `costs` doszły: dopełnienie serwisu do ryczałtu 150 €/auto (XI), IMI i OCPD 0507M (X); usunięty telefon 10 € przy TK130EF (XI).
+- Mirek 17–20.11, ok. 1740 km bez frachtu = powrót na pusto (potwierdził user).
+
+**Otwarte:**
+- Różnica FS − arkusz za I–IX.2026: razem −3421,97 € zysku (I −149,99; III −2717,47, w tym 2664 € frachtów Mykoli tylko w arkuszu; IV −12,58; V −498,36; VI −99,01; VII −7,05; VIII −37,51; IX +100,01). Nieruszone, najpierw lista dla usera.
+- **Grudzień zamykamy w styczniu** (decyzja usera). Nowe auta v7/v8/v9 po 1900,17 € każde; raty v3 1342,29 €, v1 i v5 po 1461,79 €.
+- Do sprawdzenia w kodzie: `fleetZysk` (App.jsx, RentownoscTab) odejmuje koszty tylko zamkniętych miesięcy, a frachty liczy razem z bieżącym — roczny „Zysk floty” będzie zawyżony, gdy w bieżącym miesiącu są frachty.
+
+**NIE sprawdzone:** ekrany Koszty i Rentowność w aplikacji (porównane dane w bazie, nie widok).
