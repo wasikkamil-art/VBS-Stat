@@ -9558,3 +9558,16 @@ User: „auta stoją cały grudzień… mam na liście tylko dwóch, a chciałem
 - Zmiana: reguła kafelka wyjęta bez zmian do `src/utils/przegladAuta.js` (testy `tests/unit/przegladAuta.test.mjs`, 5); pod kafelkami nowy pasek „Pozostałe auta” — rejestracja, kierowca, przycisk „Checklista · N” (tylko biuro, jak dotąd). Okno checklisty otwarte z paska nie pisze, czy auto jest na bazie (tego nie wiemy).
 - Sprawdzone: lint 0 błędów, testy 64/64, build, lista aut w pasku policzona na danych z bazy (odczyt). **NIE sprawdzone**: wygląd paska i otwarcie checklisty po zalogowaniu — do obejrzenia po wdrożeniu.
 - Osobno (ta sama sesja, bez zmian w kodzie): odczyt stanu dokumentów aut i kierowców; zakres „monitoringu dokumentów” czeka na wybór usera (A ekran / B mail / C oba).
+
+## 2026-12-18 cd. — Moja firma → „Terminy i braki”: jeden ekran dla aut, kierowców i firmy (KOD, bez pusha)
+
+User po obejrzeniu stanu dokumentów wybrał wariant A: „jeden ekran”.
+
+- Nowa zakładka „Terminy i braki” w pasku „Moja firma” (po Dokumentach firmowych). Liczniki: po terminie / do 30 dni / 31–60 dni / braki; filtr Wszystko–Auta–Kierowcy–Firma; tabela terminów (do 60 dni, z przełącznikiem „pokaż też dalsze”); lista braków per auto / kierowca / dokument; „otwórz” prowadzi do Pojazdów, Kierowców albo Dok. firmowych. Sam odczyt — nic nie zapisuje.
+- Logika w `src/utils/monitoringDokumentow.js` (testy `tests/unit/monitoringDokumentow.test.mjs`, 9), ekran `src/components/TerminyIBraki.jsx` (osobna paczka ~10 KB).
+- **Uprawnienia nieruszone**: to nie jest nowa zakładka z `allowedTabs`. Widzi ją biuro, które ma „Moja firma”; każdy blok pokazuje się tylko temu, kto i tak widzi źródło (`canSeeTab` dla vehicles / kierowcy / docs). Umowy kierowców — tylko admin (jak skany).
+- **Co uznaję za obowiązkowe przy aucie — MOJE ZAŁOŻENIE, czeka na potwierdzenie usera** (lista jest też na ekranie, „Co uznajemy za obowiązkowe”): przegląd, OC, dwie gaśnice, kalibracja tachografu, skan dowodu; OC przyczepy przy przyczepie; UDT przy windzie w wyposażeniu. AC/GAP/leasing — brak nie jest brakiem. Kierowcy: lista z 30.11 bez zmian.
+- Różnica względem maila: tachograf liczy się raz, z najpóźniejszej kalibracji (mail pokaże każdy dokument tachografu osobno). Maila nie zmieniałem.
+- Stan na 18.12 na danych z bazy (odczyt): 2 po terminie (przegląd WGM 5367K, dokument pobytowy Omelianiuka), 5 do 30 dni, 4 w 31–60 dni, 57 braków (z czego 24 to dwie puste kartoteki Liauchuków).
+- Sprawdzone: lint 0 błędów, testy 73/73, build, atrapa `podglad/terminy` (komputer + telefon, dane zmyślone; serwer zatrzymany). **NIE sprawdzone**: ekran po zalogowaniu na produkcji, widok dyspozytora na żywo, przejścia „otwórz”.
+- Nie zrobione: wejście z Przeglądu („Wymaga uwagi”), braki w mailu, przejście „otwórz” wprost do konkretnego auta / kierowcy.

@@ -74,6 +74,7 @@ const PojazdyPanel = lazy(() => import("./components/PojazdyPanel"));
 const KierowcyPanel = lazy(() => import("./components/KierowcyPanel"));
 const OknoKosztu = lazy(() => import("./components/OknoKosztu"));
 const DokFirmowePanel = lazy(() => import("./components/DokFirmowePanel"));
+const TerminyIBraki = lazy(() => import("./components/TerminyIBraki"));
 const PracownicyPanel = lazy(() => import("./components/PracownicyPanel"));
 const WyplatyKierowcow = lazy(() => import("./components/WyplatyKierowcow"));
 const DelegowanieKierowcow = lazy(() => import("./components/DelegowanieKierowcow"));
@@ -2569,6 +2570,7 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
   // `dane` przychodzą już oczyszczone (`daneWyplaty`). Wpis bez żadnej kwoty i bez uwag = usunięcie wypłaty z zestawienia.
   // ── MOJA FIRMA (3.12.2026) — jedna pozycja menu nad zakładkami: Pracownicy biura (tylko admin), Kierowcy, Dok. firmowe.
   // Identyfikatory zakładek `kierowcy` i `docs` zostają, więc niczyje uprawnienia się nie zmieniają.
+  const [firmaTerminy, setFirmaTerminy] = useState(false);         // Moja firma → „Terminy i braki” (18.12.2026)
   const [firmaPracownicy, setFirmaPracownicy] = useState(false);   // admin ogląda listę pracowników biura
   const [pracownicy, setPracownicy] = useState([]);
   useEffect(() => {
@@ -2703,16 +2705,27 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
       showToast("Usunięto");
     } catch (e) { console.error("usunDokumentPracownika", e); showToast(`⚠️ Nie usunięto: ${e?.message || e}`); }
   };
-  const zakladkiFirmy = [
+  // „Terminy i braki” nie jest osobną zakładką z uprawnieniem: pokazuje tylko to, co dana osoba i tak widzi
+  // w Pojazdach, Kierowcach i Dokumentach firmowych (bloki włączane przez `canSeeTab` tych zakładek).
+  const zakladkiFirmyBezTerminow = [
     ...(isAdmin ? [{ id: "pracownicy", label: "Pracownicy biura", licznik: pracownicy.filter(x => x.status !== "zakonczony").length }] : []),
     ...(canSeeTab("kierowcy") ? [{ id: "kierowcy", label: "Kierowcy" }] : []),
     ...(canSeeTab("docs") ? [{ id: "docs", label: "Dokumenty firmowe" }] : []),
   ];
+  const zakladkiFirmy = [...zakladkiFirmyBezTerminow, ...(zakladkiFirmyBezTerminow.length && canEdit ? [{ id: "terminy", label: "Terminy i braki" }] : [])];
   const wFirmie = tab === "kierowcy" || tab === "docs";
-  const pokazPracownikow = wFirmie && isAdmin && firmaPracownicy;
+  const pokazTerminy = wFirmie && canEdit && firmaTerminy;
+  const pokazPracownikow = wFirmie && isAdmin && firmaPracownicy && !pokazTerminy;
   const wybierzZakladkeFirmy = (id) => {
+    if (id === "terminy") { setFirmaTerminy(true); setFirmaPracownicy(false); if (!wFirmie) setTab(canSeeTab("kierowcy") ? "kierowcy" : "docs"); return; }
+    setFirmaTerminy(false);
     if (id === "pracownicy") { setFirmaPracownicy(true); if (!wFirmie) setTab(canSeeTab("kierowcy") ? "kierowcy" : "docs"); return; }
     setFirmaPracownicy(false); setTab(id);
+  };
+  // „Otwórz” z ekranu terminów: auta → Pojazdy, kierowcy i firma → właściwa zakładka „Moja firma”.
+  const otworzZTerminow = (grupa) => {
+    if (grupa === "auta") { setFirmaTerminy(false); setTab("vehicles"); return; }
+    wybierzZakladkeFirmy(grupa === "kierowcy" ? "kierowcy" : "docs");
   };
 
   // Przekroczenia granic do modułu „Granice i delegowanie”: `przekroczeniaGranic/{RRRR-MM}`, tylko admin (zgoda usera 1.12.2026).
@@ -3732,7 +3745,7 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
               // Jeden obiekt zamiast trzech propsów przy każdym z 20 wywołań.
               // NavBtn stoi w scope modułu (patrz nad App) — inaczej był przy każdym
               // renderze nowym typem i React przebudowywał CAŁY pasek boczny.
-              const navCtx = { tab, setTab: (id) => { setFirmaPracownicy(false); setTab(id); }, canSeeTab };
+              const navCtx = { tab, setTab: (id) => { setFirmaPracownicy(false); setFirmaTerminy(false); setTab(id); }, canSeeTab };
 
               const pojazdyChildren = ["vehicles","imi","serwis","gps"];
               const pojazdyOpen = sidebarOpen.pojazdy === undefined
@@ -4794,7 +4807,13 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
 
           {/* ══ MOJA FIRMA — pasek zakładek nad Pracownikami biura, Kierowcami i Dok. firmowymi ══ */}
           {wFirmie && canSeeTab(tab) && (
-            <PasekFirmy zakladki={zakladkiFirmy} aktywna={pokazPracownikow ? "pracownicy" : tab} onWybierz={wybierzZakladkeFirmy} />
+            <PasekFirmy zakladki={zakladkiFirmy} aktywna={pokazTerminy ? "terminy" : pokazPracownikow ? "pracownicy" : tab} onWybierz={wybierzZakladkeFirmy} />
+          )}
+          {pokazTerminy && canSeeTab(tab) && (
+            <Suspense fallback={<div className="bg-white rounded-2xl border border-gray-100 p-8 text-center text-sm text-gray-500">Ładowanie terminów…</div>}>
+              <TerminyIBraki vehicles={vehicles} vehicleDocs={vehicleDocs} kierowcy={kierowcy} kierowcyDocs={isAdmin ? kierowcyDocs : null} firmowe={docs}
+                widzi={{ auta: canSeeTab("vehicles"), kierowcy: canSeeTab("kierowcy"), firma: canSeeTab("docs") }} onOtworz={otworzZTerminow} />
+            </Suspense>
           )}
           {pokazPracownikow && (
             <Suspense fallback={<div className="bg-white rounded-2xl border border-gray-100 p-8 text-center text-sm text-gray-500">Ładowanie pracowników…</div>}>
@@ -4805,7 +4824,7 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
             </Suspense>
           )}
           {/* ══ DOKUMENTY ══════════════════════════════════════════════════ */}
-          {tab === "docs" && canSeeTab("docs") && !pokazPracownikow && (
+          {tab === "docs" && canSeeTab("docs") && !pokazPracownikow && !pokazTerminy && (
             <Suspense fallback={<div className="bg-white rounded-2xl border border-gray-100 p-8 text-center text-sm text-gray-500">Ładowanie dokumentów…</div>}>
               <DokFirmowePanel docs={docs} vehicles={vehicles} canEdit={canEdit} safeHref={safeHref}
                 onOdczytaj={odczytajDokumentFirmy} onZapiszNowy={zapiszNowyDokumentFirmy} onEdytuj={edytujDokumentFirmy} onUsun={usunDokumentFirmy} />
@@ -5023,12 +5042,12 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
           })()}
 
           {/* Dyspozytor: sama lista terminów dokumentów kierowców (decyzja usera 30.11.2026). */}
-          {tab === "kierowcy" && canSeeTab("kierowcy") && !isAdmin && (
+          {tab === "kierowcy" && canSeeTab("kierowcy") && !isAdmin && !pokazTerminy && (
             <Suspense fallback={<div className="bg-white rounded-2xl border border-gray-100 p-8 text-center text-sm text-gray-500">Ładowanie terminów…</div>}>
               <KierowcyPanel kierowcy={kierowcy} vehicles={vehicles} isAdmin={false} />
             </Suspense>
           )}
-          {tab === "kierowcy" && canSeeTab("kierowcy") && isAdmin && !pokazPracownikow && (() => {
+          {tab === "kierowcy" && canSeeTab("kierowcy") && isAdmin && !pokazPracownikow && !pokazTerminy && (() => {
             // ── PANEL KIEROWCÓW — kartoteka i terminy + podgląd tankowań, dokumentów z trasy, statusów ──
             // Drivers list (from users with role kierowca + assigned vehicles)
             const drivers = appUsers.filter(u => u.role === "kierowca");
@@ -5421,7 +5440,7 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
               { id: "email", label: "Email", icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg> },
             ] : []),
           ].map((item) => (
-            <button key={item.id} onClick={() => { setFirmaPracownicy(false); setTab(item.id); }}
+            <button key={item.id} onClick={() => { setFirmaPracownicy(false); setFirmaTerminy(false); setTab(item.id); }}
               className="flex-shrink-0 flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-xl transition-all min-w-14"
               style={{ color: tab === item.id ? "#111827" : "#6b7280", background: tab === item.id ? "#f3f4f6" : "transparent", fontWeight: tab === item.id ? 600 : 400 }}>
               <span className="leading-none relative">
