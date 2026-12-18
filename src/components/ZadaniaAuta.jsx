@@ -307,7 +307,7 @@ export default function ZadaniaAuta({ v, zadania, api, osoby = [], ja = "", naBa
           <div className="min-w-0">
             <div className="text-base font-bold text-gray-900">Checklista — {v.plate}</div>
             <div className="text-xs text-gray-600 mt-0.5">
-              {v.brand ? `${v.brand} · ` : ""}{naBazie ? "auto jest na bazie" : "auto poza bazą — lista czeka na powrót"}
+              {naBazie === null ? (v.brand || "") : `${v.brand ? `${v.brand} · ` : ""}${naBazie ? "auto jest na bazie" : "auto poza bazą — lista czeka na powrót"}`}
               {" · "}do zrobienia: {otwarte.length}{poTerminieIle ? `, po terminie: ${poTerminieIle}` : ""} · zrobione: {zrobione.length}
             </div>
           </div>

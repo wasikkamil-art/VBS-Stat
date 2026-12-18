@@ -9549,3 +9549,12 @@ Praca na arkuszu Total_26 i kolekcjach `costs` / `operacyjne`, każda kwota za z
 - Do sprawdzenia w kodzie: `fleetZysk` (App.jsx, RentownoscTab) odejmuje koszty tylko zamkniętych miesięcy, a frachty liczy razem z bieżącym — roczny „Zysk floty” będzie zawyżony, gdy w bieżącym miesiącu są frachty.
 
 **NIE sprawdzone:** ekrany Koszty i Rentowność w aplikacji (porównane dane w bazie, nie widok).
+
+## 2026-12-18 — Przegląd: pasek „Pozostałe auta” z checklistą (KOD, bez pusha)
+
+User: „auta stoją cały grudzień… mam na liście tylko dwóch, a chciałem dodać coś do checklisty i nie mam”.
+
+- Przyczyna: kafelek na Przeglądzie dostaje tylko auto z trwającym wpisem bazy/pauzy albo z rozładunkiem do 30 dni wstecz. Na 18.12 kafelki miały 2 auta z 7 aktywnych; WGM 0475M, WGM 5367K, TK 314CL (ostatnie rozładunki 12–17.11) oraz WGM 7651V i 7653V (bez frachtów) nie miały skąd otworzyć checklisty.
+- Zmiana: reguła kafelka wyjęta bez zmian do `src/utils/przegladAuta.js` (testy `tests/unit/przegladAuta.test.mjs`, 5); pod kafelkami nowy pasek „Pozostałe auta” — rejestracja, kierowca, przycisk „Checklista · N” (tylko biuro, jak dotąd). Okno checklisty otwarte z paska nie pisze, czy auto jest na bazie (tego nie wiemy).
+- Sprawdzone: lint 0 błędów, testy 64/64, build, lista aut w pasku policzona na danych z bazy (odczyt). **NIE sprawdzone**: wygląd paska i otwarcie checklisty po zalogowaniu — do obejrzenia po wdrożeniu.
+- Osobno (ta sama sesja, bez zmian w kodzie): odczyt stanu dokumentów aut i kierowców; zakres „monitoringu dokumentów” czeka na wybór usera (A ekran / B mail / C oba).

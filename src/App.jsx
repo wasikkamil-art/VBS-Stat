@@ -13,6 +13,7 @@ import { logLoginEvent } from "./utils/loginLog";
 // safeHref — sanityzacja URL (wydzielone 2026-04-29 #5c krok 6, 10 użyć)
 import { safeHref } from "./utils/safeHref";
 import GranicaBledu from "./components/GranicaBledu";
+import { autoNaKafelku, autaBezKafelka, DNI_NA_KAFELKU } from "./utils/przegladAuta";
 import { licznikiZadan, noweZadanie, przygotujEdycje, przygotujZamkniecie, wpisHistorii, czyPowiadamiac, PROMPT_GASNICA } from "./utils/zadaniaAuta";
 import { naJpgJesliHeic, czyHeic } from "./utils/heicNaJpg";
 import { zmniejszPdf, czyPdf, fmtMB, LIMIT_PLIKU } from "./utils/zmniejszPdf";
@@ -3864,19 +3865,7 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
               {(() => {
                 return (
                   <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 mb-6">
-                    {vehicles.filter(v => {
-                      const tISO = new Date().toLocaleDateString("sv-SE");
-                      // Pokaż jeśli pojazd ma aktywną pauzę
-                      const hasPauza = pauzy.some(p => p.vehicleId === v.id && p.status !== "jazda" && p.start <= tISO && p.end >= tISO);
-                      if (hasPauza) return true;
-                      const vf = frachtyList.filter(r => r.vehicleId === v.id && (r.dataZaladunku || r.dataZlecenia))
-                        .sort((a,b) => (b.dataZaladunku||b.dataZlecenia||"").localeCompare(a.dataZaladunku||a.dataZlecenia||""));
-                      if (vf.length === 0) return false;
-                      const lastDone = vf.find(r => r.dataRozladunku && r.dataRozladunku < tISO);
-                      if (!lastDone) return true;
-                      const daysSince = Math.round((new Date(tISO + "T00:00:00") - new Date(lastDone.dataRozladunku + "T00:00:00")) / 86400000);
-                      return daysSince <= 30;
-                    }).map(v => {
+                    {vehicles.filter(v => autoNaKafelku(v, pauzy, frachtyList, new Date().toLocaleDateString("sv-SE"))).map(v => {
                       const driverName = (v.driverHistory||[]).find(d => !d.to)?.name || "—";
                       // Ostatni fracht dla tego pojazdu
                       const vFrachty = frachtyList
@@ -4298,6 +4287,41 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
                         </div>
                       );
                     })}
+                  </div>
+                );
+              })()}
+
+              {/* POZOSTAŁE AUTA — aktywne, ale bez kafelka (bez zleceń od ponad 30 dni albo jeszcze bez frachtu).
+                  Bez tego paska nie dało się otworzyć ich checklisty, gdy flota stoi (user, 18.12.2026). */}
+              {canEdit && (() => {
+                const reszta = autaBezKafelka(vehicles, pauzy, frachtyList, new Date().toLocaleDateString("sv-SE"));
+                if (!reszta.length) return null;
+                return (
+                  <div className="bg-white rounded-2xl border border-gray-100 p-4 mb-6">
+                    <div className="text-xs font-semibold text-gray-500 uppercase tracking-wider">Pozostałe auta · {reszta.length}</div>
+                    <div className="text-xs text-gray-500 mt-0.5 mb-3">Bez zleceń w ostatnich {DNI_NA_KAFELKU} dniach — checklista działa tak samo.</div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2">
+                      {reszta.map(v => {
+                        const lz = licznikiZadanAut[v.id] || { otwarte: 0, poTerminie: 0 };
+                        const kierowca = (v.driverHistory || []).find(d => !d.to)?.name || "";
+                        const styl = lz.poTerminie ? { background: "#fef2f2", color: "#b91c1c" }
+                          : lz.otwarte ? { background: "#fef3c7", color: "#92400e" }
+                          : { background: "#f3f4f6", color: "#4b5563" };
+                        return (
+                          <div key={v.id} className="flex items-center justify-between gap-3 px-3 py-2 rounded-xl border border-gray-100">
+                            <div className="min-w-0">
+                              <div className="text-sm font-semibold text-gray-900 truncate">{v.plate}{v.plate2 ? ` + ${v.plate2}` : ""}</div>
+                              <div className="text-xs text-gray-500 truncate">{[[v.brand, v.model].filter(Boolean).join(" "), kierowca].filter(Boolean).join(" · ") || "—"}</div>
+                            </div>
+                            <button onClick={() => setZadaniaOkno({ vehicleId: v.id, naBazie: null })}
+                              title={lz.poTerminie ? `Po terminie: ${lz.poTerminie}` : "Checklista — prace do wykonania przy aucie"}
+                              className="flex-shrink-0 px-3 py-2 rounded-xl text-xs font-semibold" style={styl}>
+                              Checklista{lz.otwarte ? ` · ${lz.otwarte}` : ""}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
                 );
               })()}
