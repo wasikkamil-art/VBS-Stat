@@ -1995,6 +1995,54 @@ function App({ user, role, appUsers = [], allowedTabs = null }) {
   };
   // Dowód ma własny, szczegółowy odczyt (dane auta); każdy inny dokument — numer, datę i ważność.
   const odczytajDowod = (d) => zapytajODokument(d, d.kind === "dowod" ? PROMPT_DOWOD : promptDokumentu(d.rodzajOpis || d.kind));
+  // Dane techniczne ze świadectwa zgodności (COC) — user, 29.12.2026: „bardzo dokładny odczyt”.
+  // Plik (czysty oryginał) wydaje serwer, bo przeglądarka nie pobierze go ze Storage; stronę obracamy do czytania
+  // i tniemy na powiększone fragmenty, a KAŻDĄ stronę czytamy dwa razy niezależnie. Rozjazdy pokazuje okno —
+  // program ich nie rozstrzyga. Moduły ładują się dopiero tutaj (lista rubryk nie trafia do głównej paczki).
+  const odczytajDaneTechniczne = async (d, postep = () => {}) => {
+    const [{ promptCoc, polaczStrony, zestawOdczyty, PROMPT_OBROTU, katZOdpowiedzi }, { skanNaFragmenty }] = await Promise.all([import("./utils/daneTechniczne"), import("./utils/skanNaFragmenty")]);
+    const obraz = (b64) => ({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: b64 } });
+    const zapytaj = async (content, maxTokens) => {
+      const resp = await callClaude({ model: "claude-sonnet-4-6", max_tokens: maxTokens, messages: [{ role: "user", content }] });
+      if (!resp.ok) throw new Error(`skaner AI odpowiedział błędem ${resp.status}`);
+      const data = await resp.json();
+      return jsonZOdpowiedzi(data.content?.find(b => b.type === "text")?.text || "");
+    };
+    postep("Pobieram plik…");
+    const { data: plik } = await httpsCallable(functions, "pobierzDokumentPojazdu")({ docId: d.id, bajty: true });
+    if (!plik?.base64) throw new Error("serwer nie zwrócił pliku");
+    const bajty = Uint8Array.from(atob(plik.base64), z => z.charCodeAt(0));
+    postep("Ustawiam skan do czytania…");
+    let kat = 0;
+    const strony = await skanNaFragmenty(bajty, plik.typ || d.fileType, plik.nazwa || d.fileName, async (miniatury) => {
+      // Gdy pytanie o obrót się nie uda, czytamy skan tak, jak jest — rozjazdy i tak wyjdą w porównaniu.
+      try { return (kat = katZOdpowiedzi(await zapytaj([...miniatury.flatMap((m, i) => [{ type: "text", text: `Obraz ${i + 1}:` }, obraz(m)]), { type: "text", text: PROMPT_OBROTU }], 60))); }
+      catch (e) { console.warn("odczytajDaneTechniczne: ustawienie skanu", e); return 0; }
+    });
+    postep(`Czytam ${strony.length === 1 ? "stronę" : `${strony.length} strony`} — dwa razy, do porównania. To potrwa około minuty…`);
+    const odczyt = async () => polaczStrony(await Promise.all(strony.map((st, i) => zapytaj([
+      { type: "text", text: "Cała strona:" }, obraz(st.calosc),
+      ...st.fragmenty.flatMap((f, n) => [{ type: "text", text: `Fragment ${n + 1} z ${st.fragmenty.length}:` }, obraz(f)]),
+      { type: "text", text: promptCoc(i + 1, strony.length) },
+    ], 6000).catch(e => { console.error(`odczytajDaneTechniczne: strona ${i + 1}`, e); return null; }))));
+    const [a, b] = await Promise.all([odczyt(), odczyt()]);
+    if (!a && !b) throw new Error("nie udało się odczytać żadnej strony");
+    return { ...zestawOdczyty(a || b, a && b ? b : null), stron: strony.length, podwojny: !!(a && b), kat };
+  };
+  // Dane techniczne zapisują się PRZY DOKUMENCIE (`vehicleDocs`), nie w karcie auta: świadectwo bywa wystawione
+  // na samo podwozie, więc jego masy nie mogą nadpisać ładowności z dowodu. `dane` = wynik `daneDoZapisu`.
+  const zapiszDaneTechniczne = async (d, dane) => {
+    try {
+      await updateDoc(doc(db, "vehicleDocs", d.id), { daneTechniczne: { ...dane, zapisano: new Date().toISOString(), zapisal: user?.email || "" } });
+      logAction("update", "vehicleDocs", { id: d.id, vehicleId: d.vehicleId, label: d.label, action: "dane-techniczne", pol: Object.keys(dane.pola || {}).length + (dane.dodatkowe || []).length });
+      showToast("✅ Dane techniczne zapisane");
+      return true;
+    } catch (e) {
+      console.error("zapiszDaneTechniczne", e);
+      showToast(`⚠️ Nie zapisano: ${e?.message || e}`);
+      return false;
+    }
+  };
   // Wgrywanie bez wyboru rodzaju (user, 24.11.2026): AI wskazuje rodzaj z naszej listy i czyta dane.
   // Gdy to dowód rejestracyjny, drugi odczyt bierze z niego dane auta (VIN, przegląd, rok…).
   // Lista rodzajów przychodzi z panelu (jest w leniwie ładowanym pliku — nie wciągamy jej do głównej paczki).
@@ -4798,6 +4846,7 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
                     return true;
                   } catch (e) { console.error("zapis pola pojazdu", e); showToast("❌ Błąd zapisu: " + (e?.message || e)); return false; }
                 }}
+                onOdczytajDaneTechniczne={odczytajDaneTechniczne} onZapiszDaneTechniczne={zapiszDaneTechniczne}
                 onOdczytajDowod={odczytajDowod} onZapiszZDowodu={zapiszDaneZDowodu} onRozpoznajDokument={rozpoznajDokument} onZapiszRozpoznany={zapiszRozpoznany} onWgrajDokumenty={wgrajZRozpoznaniem} kategorieKosztow={kategorieKosztow} rodzajeFirmowe={rodzajeFirmowe} onKursKosztu={kursKosztu} onKosztyFaktury={kosztyZFaktury} onZapiszKoszt={zapiszKosztZFaktury} onZapiszFirmowy={zapiszDokumentFirmowy} onPobierzOryginal={isAdmin ? pobierzOryginalDokumentu : undefined} onPobierzDokument={pobierzDokumentPojazdu} onPodgladDokumentu={podgladDokumentuPojazdu}
                 onEdytujDokument={updateVehicleDocMeta} onZapiszLeasing={saveVehicleLeasing}
                 uruchomienie={uruchomienieApi}

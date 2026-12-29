@@ -9595,3 +9595,24 @@ przodzie, podgląd w trakcie przeciągania, podpowiedź i przycisk „Przestaw�
 6 pól, bez nich pasek pokazuje „nie liczone” i automat osi nie pilnuje**; PDF z dopiskiem o odsunięciu; zestaw z przyczepą
 na ekranie (tylko test jednostkowy). Automat to heurystyka — „nie znalazł układu” nie znaczy, że układ nie istnieje.
 Nadal poza zakresem: osie przyczepy i nacisk dyszla (wariant C), łatwiejsze wpisywanie danych osi (wariant D).
+
+## 2026-12-29 cd. — Pojazdy: dane techniczne ze świadectwa zgodności (COC) + poprawka terminów kalibracji
+
+**Zgłoszenia usera**: (1) po wgraniu nowej kalibracji tachografu stara dalej wisiała w „Terminy i przypomnienia”; (2) świadectwo zgodności ma dane techniczne auta — „potrzebny bardzo dokładny odczyt i to najlepiej na jakiejś tabeli”. Wybrany wariant: **skrót + pełna tabela**.
+
+**Kalibracja** (`be02d26`, na produkcji): `terminyPojazdu` pokazuje tylko NAJPÓŹNIEJSZĄ kalibrację (tak jak „Terminy i braki”). Stary skan zostaje w dokumentach.
+
+**Dane techniczne — co zrobione**:
+- Nowy kafelek karty auta „Dane techniczne”: skrót (ok. 20 pól) + „Pokaż wszystkie rubryki” (pełna tabela w grupach, z numerem rubryki). Każde świadectwo ma własną tabelę — auto z zabudową ma dwa (podwozie + zabudowa).
+- Dane żyją w `vehicleDocs/{id}.daneTechniczne` (`pola`, `dodatkowe`, `rodzaj`, `niekompletny`, `zapisano`, `zapisal`). **Karty auta nie zmieniają** — COC bywa na samo podwozie (masa bez zabudowy), ładowność zostaje z dowodu.
+- Odczyt: `odczytajDaneTechniczne` w `App.jsx`. Plik (czysty oryginał) wydaje CF `pobierzDokumentPojazdu` w nowym trybie `bajty: true` (Storage nie ma CORS; limit 7 MB; wpis `read` w `auditLog`). Przeglądarka: pdf.js → obrót do czytania (AI wskazuje właściwy z 4 obrotów) → każda strona jako całość + 6 powiększonych fragmentów (`skanNaFragmenty.js`). Każda strona czytana **dwa razy niezależnie**; `zestawOdczyty` porównuje rubryka po rubryce.
+- Okno sprawdzania: rozjazdy na żółto z obiema wartościami („użyj tej” / „zgadza się ze skanem”), zapis zablokowany do ich sprawdzenia; skan obok tabeli z przyciskiem „Obróć”. Po wgraniu dokumentu rozpoznanego jako COC odczyt startuje sam.
+- Logika i lista ~115 rubryk: `src/utils/daneTechniczne.js`, testy `tests/unit/daneTechniczne.test.mjs` (12).
+
+**Dlaczego cięcie na fragmenty (ważne przy kolejnych dokumentach drobnym drukiem)**: PDF podany AI w całości (skan obrócony o 90°) dał dwa ZGODNE i błędne odczyty — rozstaw osi 4415 zamiast 5100, VIN z trzema złymi znakami. Samo porównanie dwóch odczytów tego nie łapie. Po obróceniu i pocięciu: 88 rubryk, oba odczyty zgodne i zgodne ze skanem (sprawdzone ręcznie na świadectwie Iveco nr 12621881).
+
+**Sprawdzone**: próba na prawdziwym skanie poleceniem z repo (skrypt lokalny, klucz z `.env.local`); atrapa `podglad/pojazdy` — prawdziwe cięcie skanu w przeglądarce, okno, rozjazdy, skan obok, zapis, skrót i pełna tabela; lint 0 błędów, 97 testów, build. CF wdrożona.
+
+**NIE sprawdzone**: całej ścieżki po zalogowaniu na produkcji — tryb `bajty` funkcji, odczyt przez `/api/claude` (4 obrazy + 2×7 obrazów na stronę, ok. 2 MB na zapytanie przy limicie Vercela 4,5 MB) i zapis do `vehicleDocs`. Tylko jeden wzór świadectwa (Iveco, podwozie N2); świadectwo zabudowy (Lamar) i zdjęcie zamiast PDF — nietestowane. Telefon — nie.
+
+**Otwarte**: skan od usera („Zeskanowany dokument 6.pdf”) ma VIN …5746534 — to nie WGM 7652V (…5746021); przy wgraniu trzeba wybrać właściwe auto. Druk/PDF samej tabeli — nie robione, user nie potwierdził potrzeby. W bazie są już 2 świadectwa WGM 7652V bez odczytanych danych.

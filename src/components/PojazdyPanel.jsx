@@ -11,6 +11,8 @@ import UruchomienieAuta from "./UruchomienieAuta";
 import OknoKosztu, { RamaOkna, PlikZeSkanu } from "./OknoKosztu";
 import { porownajZDowodem, porownajZDokumentem, opisZRozpoznania, czyjDokument, polaKartyZDokumentu, pojazdZDokumentu, dokumentFirmowyZOdczytu, RODZAJE_Z_POLEM_KARTY } from "../utils/dowodRejestracyjny";
 import { pierwszaRataLeasingu } from "../utils/leasing";
+import DaneTechniczne, { OknoDanychTechnicznych, opisDanychTechnicznych } from "./DaneTechniczne";
+import { polaZZapisu } from "../utils/daneTechniczne";
 // Kolory, znaczek terminu, ikony i styl pola są wspólne z panelem Kierowcy.
 import { KOLOR, dniDo, fmtData, POLE, Znaczek, Ikona, I } from "./czesciKarty";
 
@@ -541,6 +543,7 @@ function OknoRozpoznania({ karta, pojazdy, pozycja, zostalo, onZapisz, onPonow, 
                 </label>
               </div>
               <p className="text-xs text-gray-600 mt-3">Po zapisaniu dokument będzie w kafelkach: <b className="text-gray-900">{kafelki.join(" · ")}</b>.</p>
+              {opis.kind === "coc" && <p className="text-xs text-gray-700 mt-2">Po zapisaniu aplikacja odczyta z tego świadectwa <b>dane techniczne</b> (dwa razy, do porównania) i pokaże tabelę do sprawdzenia — kafelek „Dane techniczne”.</p>}
               {opis.kind === "dowod" && !daneDowodu && <p className="text-xs text-amber-900 mt-2">Dane auta z dowodu (VIN, przegląd, rok) odczytasz po zapisaniu — przycisk „Odczytaj dane” przy dokumencie.</p>}
               {pola.length > 0 && (
                 <>
@@ -846,7 +849,7 @@ function Harmonogram({ leasing, dzis }) {
   );
 }
 
-function KartaPojazdu({ v, docs, dzis, canEdit, renderEdycja, renderSerwis, onArchiwizuj, onPrzywroc, onDodajDokumenty, onUsunDokument, onEdytujDokument, onZapiszLeasing, onOdczytajDowod, onZapiszZDowodu, onPobierzOryginal, onPobierzDokument, onPodgladDokumentu, onZapiszPole, onRozpoznajDokument, onZapiszRozpoznany, onWgrajDokumenty, pojazdy, kategorieKosztow, rodzajeFirmowe, onKursKosztu, onKosztyFaktury, onZapiszKoszt, onZapiszFirmowy, isAdmin, uruchomienie, onBrudne, showToast, safeHref }) {
+function KartaPojazdu({ v, docs, dzis, canEdit, renderEdycja, renderSerwis, onArchiwizuj, onPrzywroc, onDodajDokumenty, onUsunDokument, onEdytujDokument, onZapiszLeasing, onOdczytajDowod, onZapiszZDowodu, onOdczytajDaneTechniczne, onZapiszDaneTechniczne, onPobierzOryginal, onPobierzDokument, onPodgladDokumentu, onZapiszPole, onRozpoznajDokument, onZapiszRozpoznany, onWgrajDokumenty, pojazdy, kategorieKosztow, rodzajeFirmowe, onKursKosztu, onKosztyFaktury, onZapiszKoszt, onZapiszFirmowy, isAdmin, uruchomienie, onBrudne, showToast, safeHref }) {
   const [oferta, setOferta] = useState(false);
   const mozePole = canEdit && onZapiszPole && !v.archived;
   const [sekcja, setSekcja] = useState(null); // która sekcja karty jest otwarta; null = kafelki
@@ -858,6 +861,16 @@ function KartaPojazdu({ v, docs, dzis, canEdit, renderEdycja, renderSerwis, onAr
     try { const dane = await onOdczytajDowod({ ...d, rodzajOpis: RODZAJ[d.kind]?.label || "" }); setOdczyt(o => (o?.doc.id === d.id ? { doc: d, stan: "gotowe", dane } : o)); }
     catch (e) { console.error("odczyt dowodu", e); setOdczyt(o => (o?.doc.id === d.id ? { doc: d, stan: "blad", blad: e?.message || String(e) } : o)); }
   };
+  // Dane techniczne ze świadectwa zgodności (COC): odczyt dwa razy → okno sprawdzania → zapis przy dokumencie.
+  const mozeCzytacCoc = canEdit && onOdczytajDaneTechniczne && onZapiszDaneTechniczne && !v.archived;
+  const [oknoCoc, setOknoCoc] = useState(null);
+  const czytajCoc = async (d) => {
+    const tylkoTen = (zmiana) => setOknoCoc(o => (o?.doc.id === d.id && o.stan === "czytam" ? zmiana(o) : o));
+    setOknoCoc({ doc: d, stan: "czytam", postep: "" });
+    try { const wynik = await onOdczytajDaneTechniczne(d, (postep) => tylkoTen(o => ({ ...o, postep }))); tylkoTen(() => ({ doc: d, stan: "gotowe", wynik })); }
+    catch (e) { console.error("odczyt danych technicznych", e); tylkoTen(() => ({ doc: d, stan: "blad", blad: e?.message || String(e) })); }
+  };
+  const poprawCoc = (d) => setOknoCoc({ doc: d, stan: "gotowe", wynik: { zZapisu: true, czyCoc: true, podwojny: true, rodzaj: d.daneTechniczne?.rodzaj || "", niekompletny: !!d.daneTechniczne?.niekompletny, pola: polaZZapisu(d.daneTechniczne) } });
   // Wgrywanie bez wyboru rodzaju: pliki idą do kolejki, AI czyta każdy, a okno pokazuje je po kolei do zatwierdzenia.
   const mozeWgrywac = canEdit && onDodajDokumenty && onZapiszRozpoznany && !v.archived;
   const [kolejka, setKolejka] = useState([]);
@@ -1001,6 +1014,10 @@ function KartaPojazdu({ v, docs, dzis, canEdit, renderEdycja, renderSerwis, onAr
         {!edycjaLeasingu && dokumentyW("Leasing")}
       </SekcjaKarty>
 
+      <SekcjaKarty id="techniczne" {...sk} tytul="Dane techniczne" opis={opisDanychTechnicznych(docs)}>
+        <DaneTechniczne v={v} docs={docs} canEdit={canEdit} onCzytaj={mozeCzytacCoc ? czytajCoc : null} onPopraw={mozeCzytacCoc ? poprawCoc : null} />
+      </SekcjaKarty>
+
       <SekcjaKarty id="dokumenty" {...sk} tytul="Dokumenty" licznik={docs.length} opis={docs.length ? "Podgląd, pobieranie, wgrywanie" : "Brak dokumentów — wgraj pierwszy"}>
         <ListaDokumentow docs={docs} canEdit={canEdit} safeHref={safeHref}
           onDodaj={mozeWgrywac ? wgrajPliki : null} wgrywam={wgrywam}
@@ -1050,14 +1067,21 @@ function KartaPojazdu({ v, docs, dzis, canEdit, renderEdycja, renderSerwis, onAr
         if (p.doc.typ === "koszt") return <OknoKosztu key={p.doc.id} pojazdy={pojazdy || [v]} kategorie={kategorieKosztow || []} pozycja={p} zostalo={zostalo} onKurs={onKursKosztu} onKoszty={onKosztyFaktury} onZapisz={onZapiszKoszt} onClose={dalej} safeHref={safeHref} />;
         if (p.doc.typ === "firma") return <OknoFirmowe key={p.doc.id} rodzaje={rodzajeFirmowe || []} pozycja={p} zostalo={zostalo} onZapisz={onZapiszFirmowy} onClose={dalej} safeHref={safeHref} />;
         return <OknoRozpoznania key={`${p.doc.id}-${p.stan}`} karta={v} pojazdy={pojazdy || [v]} pozycja={p} zostalo={zostalo}
-          onClose={dalej} onPonow={() => rozpoznaj(p.doc)} onZapisz={(auto, opis, patch) => onZapiszRozpoznany(auto, p.doc, opis, patch)} />;
+          onClose={dalej} onPonow={() => rozpoznaj(p.doc)} onZapisz={async (auto, opis, patch) => {
+            const ok = await onZapiszRozpoznany(auto, p.doc, opis, patch);
+            // Świadectwo zgodności tego auta: od razu czytamy z niego dane techniczne (okno sprawdzania otworzy się samo).
+            if (ok !== false && opis.kind === "coc" && auto.id === v.id && mozeCzytacCoc && CZYTELNY.test(p.doc.fileName || "")) { setSekcja("techniczne"); czytajCoc({ ...p.doc, ...opis, vehicleId: auto.id }); }
+            return ok;
+          }} />;
       })()}
+      {oknoCoc && <OknoDanychTechnicznych key={`${oknoCoc.doc.id}-${oknoCoc.stan}`} v={v} okno={oknoCoc} onClose={() => setOknoCoc(null)} safeHref={safeHref}
+        onPonow={mozeCzytacCoc ? () => czytajCoc(oknoCoc.doc) : null} onZapisz={onZapiszDaneTechniczne} onPodglad={onPodgladDokumentu} />}
       {oferta && <OknoOferty v={v} kierowca={kierowca} docs={docs} onClose={() => setOferta(false)} showToast={showToast} />}
     </article>
   );
 }
 
-export default function PojazdyPanel({ vehicles = [], vehicleDocs = [], canEdit = false, dzis, renderEdycja, renderSerwis, onArchiwizuj, onPrzywroc, onDodajPojazd, onDodajDokumenty, onUsunDokument, onEdytujDokument, onZapiszLeasing, onOdczytajDowod, onZapiszZDowodu, onPobierzOryginal, onPobierzDokument, onPodgladDokumentu, onZapiszPole, onRozpoznajDokument, onZapiszRozpoznany, onWgrajDokumenty, kategorieKosztow, rodzajeFirmowe, onKursKosztu, onKosztyFaktury, onZapiszKoszt, onZapiszFirmowy, isAdmin = false, uruchomienie, showToast, safeHref }) {
+export default function PojazdyPanel({ vehicles = [], vehicleDocs = [], canEdit = false, dzis, renderEdycja, renderSerwis, onArchiwizuj, onPrzywroc, onDodajPojazd, onDodajDokumenty, onUsunDokument, onEdytujDokument, onZapiszLeasing, onOdczytajDowod, onZapiszZDowodu, onOdczytajDaneTechniczne, onZapiszDaneTechniczne, onPobierzOryginal, onPobierzDokument, onPodgladDokumentu, onZapiszPole, onRozpoznajDokument, onZapiszRozpoznany, onWgrajDokumenty, kategorieKosztow, rodzajeFirmowe, onKursKosztu, onKosztyFaktury, onZapiszKoszt, onZapiszFirmowy, isAdmin = false, uruchomienie, showToast, safeHref }) {
   const teraz = useMemo(() => dzis ?? new Date().setHours(0, 0, 0, 0), [dzis]);
   const [archiwum, setArchiwum] = useState(false);
   const [szukaj, setSzukaj] = useState("");
@@ -1133,7 +1157,7 @@ export default function PojazdyPanel({ vehicles = [], vehicleDocs = [], canEdit 
 
         {aktywny
           ? <KartaPojazdu key={aktywny.id} v={aktywny} docs={docsWg[aktywny.id] || []} dzis={teraz} canEdit={canEdit}
-              renderEdycja={renderEdycja} renderSerwis={renderSerwis} onArchiwizuj={onArchiwizuj} onPrzywroc={onPrzywroc} onDodajDokumenty={onDodajDokumenty} onUsunDokument={onUsunDokument} onEdytujDokument={onEdytujDokument} onZapiszLeasing={onZapiszLeasing} onOdczytajDowod={onOdczytajDowod} onZapiszZDowodu={onZapiszZDowodu} onPobierzOryginal={onPobierzOryginal} onPobierzDokument={onPobierzDokument} onPodgladDokumentu={onPodgladDokumentu} onZapiszPole={onZapiszPole} onRozpoznajDokument={onRozpoznajDokument} onZapiszRozpoznany={onZapiszRozpoznany} onWgrajDokumenty={onWgrajDokumenty} pojazdy={vehicles} kategorieKosztow={kategorieKosztow} rodzajeFirmowe={rodzajeFirmowe} onKursKosztu={onKursKosztu} onKosztyFaktury={onKosztyFaktury} onZapiszKoszt={onZapiszKoszt} onZapiszFirmowy={onZapiszFirmowy} isAdmin={isAdmin} uruchomienie={uruchomienie} onBrudne={onBrudne} showToast={showToast} safeHref={safeHref} />
+              renderEdycja={renderEdycja} renderSerwis={renderSerwis} onArchiwizuj={onArchiwizuj} onPrzywroc={onPrzywroc} onDodajDokumenty={onDodajDokumenty} onUsunDokument={onUsunDokument} onEdytujDokument={onEdytujDokument} onZapiszLeasing={onZapiszLeasing} onOdczytajDowod={onOdczytajDowod} onZapiszZDowodu={onZapiszZDowodu} onOdczytajDaneTechniczne={onOdczytajDaneTechniczne} onZapiszDaneTechniczne={onZapiszDaneTechniczne} onPobierzOryginal={onPobierzOryginal} onPobierzDokument={onPobierzDokument} onPodgladDokumentu={onPodgladDokumentu} onZapiszPole={onZapiszPole} onRozpoznajDokument={onRozpoznajDokument} onZapiszRozpoznany={onZapiszRozpoznany} onWgrajDokumenty={onWgrajDokumenty} pojazdy={vehicles} kategorieKosztow={kategorieKosztow} rodzajeFirmowe={rodzajeFirmowe} onKursKosztu={onKursKosztu} onKosztyFaktury={onKosztyFaktury} onZapiszKoszt={onZapiszKoszt} onZapiszFirmowy={onZapiszFirmowy} isAdmin={isAdmin} uruchomienie={uruchomienie} onBrudne={onBrudne} showToast={showToast} safeHref={safeHref} />
           : <div className="bg-white rounded-2xl border border-gray-100 p-8 text-sm text-gray-500">Wybierz pojazd z listy.</div>}
       </div>
 

@@ -4591,6 +4591,25 @@ exports.pobierzDokumentPojazdu = onCall(
       uid: request.auth.uid, email: kto, displayName: request.auth.token.name || kto, ts: new Date().toISOString(),
     });
 
+    // `bajty: true` = odczyt danych technicznych ze świadectwa zgodności (29.12.2026). Przeglądarka musi stronę
+    // obrócić i pociąć na powiększone fragmenty, zanim da ją AI, a sama pliku ze Storage nie pobierze (brak CORS).
+    // Oddajemy CZYSTY oryginał (bez znaku wodnego — logo na drobnym druku psuje odczyt) jako base64; ślad w dzienniku.
+    if (request.data?.bajty === true) {
+      const sciezkaZrodla = d.oryginalPath || d.storagePath;
+      if (!sciezkaZrodla) throw new HttpsError("failed-precondition", "Ten dokument nie ma pliku.");
+      const plikZrodla = bucket.file(sciezkaZrodla);
+      const [meta] = await plikZrodla.getMetadata();
+      // Odpowiedź funkcji ma limit 10 MB, a base64 dokłada 1/3.
+      if (Number(meta.size) > 7 * 1024 * 1024) throw new HttpsError("failed-precondition", "Plik jest za duży do odczytu (ponad 7 MB) — wgraj lżejszy skan.");
+      const [bufor] = await plikZrodla.download();
+      await db.collection("auditLog").add({
+        action: "read", module: "vehicleDocs",
+        details: { id: docId, vehicleId: d.vehicleId || "", label: d.label || "", kind: d.kind || "", cel: "odczyt danych technicznych" },
+        uid: request.auth.uid, email: kto, displayName: request.auth.token.name || kto, ts: new Date().toISOString(),
+      });
+      return { base64: bufor.toString("base64"), typ: meta.contentType || "", nazwa: d.fileName || "" };
+    }
+
     // Źródło = czysty oryginał. Gdy go nie ma, a plik główny nie ma znaku (nakładanie przy wgrywaniu
     // się nie udało) — plik główny. Plik główny JUŻ ze znakiem oddajemy bez zmian, żeby nie nakładać dwóch.
     const zrodlo = d.oryginalPath || (!d.znakWodny ? d.storagePath : "");

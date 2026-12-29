@@ -27,7 +27,8 @@ export const czyPdf = (plik) => /pdf/i.test(plik?.type || "") || /\.pdf$/i.test(
 export const fmtMB = (bajty) => `${(bajty / 1024 / 1024).toLocaleString("pl-PL", { maximumFractionDigits: 1 })} MB`;
 
 let ladowanie = null;
-const zaladuj = () => ladowanie || (ladowanie = (async () => {
+/** Czytnik PDF (pdf.js z CDN, przypięty sumą kontrolną) — także dla `skanNaFragmenty.js`. */
+export const zaladuj = () => ladowanie || (ladowanie = (async () => {
   if (!window.pdfjsLib) {
     await new Promise((ok, zle) => {
       const s = document.createElement("script");
