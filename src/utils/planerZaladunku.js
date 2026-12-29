@@ -193,7 +193,7 @@ function najlepszeMiejsce(paka, ulozone, s, opts) {
 }
 const porownaj = (a, b) => { for (let i = 0; i < a.length; i++) { if (Math.abs(a[i] - b[i]) > EPS) return a[i] - b[i]; } return 0; };
 
-function ulozJedenPrzebieg(paka, sztuki, stale, tryb, kolejnosc, limitWagi = null, dowolne = null) {
+function ulozJedenPrzebieg(paka, sztuki, stale, tryb, kolejnosc, limitWagi = null, dowolne = null, wagowo = 0) {
   const ulozone = [], nieulozone = [];
   const mapa = new Map(sztuki.map(s => [s.id, s]));
   // 1) Sztuki ustawione ręcznie zostają tam, gdzie postawił je człowiek — od najniższych.
@@ -209,7 +209,7 @@ function ulozJedenPrzebieg(paka, sztuki, stale, tryb, kolejnosc, limitWagi = nul
   }
   // 2) Reszta: najpóźniejszy rozładunek idzie pierwszy (pod kabinę), w grupie od największych.
   const kolejka = sztuki.filter(s => wolne.has(s.id)).sort((a, b) =>
-    (kolejnosc ? b.rozl - a.rozl : 0) || (b.dl * b.sz - a.dl * a.sz) || (b.wys - a.wys) || ((b.waga || 0) - (a.waga || 0)));
+    (kolejnosc ? b.rozl - a.rozl : 0) || wagowo * ((b.waga || 0) - (a.waga || 0)) || (b.dl * b.sz - a.dl * a.sz) || (b.wys - a.wys) || ((b.waga || 0) - (a.waga || 0)));
   let masa = ulozone.reduce((sum, s) => sum + (s.waga || 0), 0);
   for (const s of kolejka) {
     // Zestaw: sztuka bez wskazanej przestrzeni nie wchodzi tam, gdzie przekroczyłaby ładowność —
@@ -223,22 +223,100 @@ function ulozJedenPrzebieg(paka, sztuki, stale, tryb, kolejnosc, limitWagi = nul
   return { ulozone, nieulozone };
 }
 
+/** Układ bez patrzenia na osie. wagowo: 0 = zwykła kolejka, 1 = ciężkie pod kabinę, -1 = ciężkie pod drzwi. */
+function ulozBazowe(paka, sztuki, { tryb, stale, kolejnosc, limitWagi, dowolne }, wagowo = 0) {
+  const a = ulozJedenPrzebieg(paka, sztuki, stale, tryb, kolejnosc, limitWagi, dowolne, wagowo);
+  if (tryb === "podloga" && a.nieulozone.length) {
+    // „Najpierw podłoga" bywa zachłanne: pierwsze sztuki zajmują podłogę, ostatnim brakuje
+    // miejsca. Gdy coś zostało, sprawdzamy układ zwarty i bierzemy ten, który mieści więcej.
+    const b = ulozJedenPrzebieg(paka, sztuki, stale, "zwarto", kolejnosc, limitWagi, dowolne, wagowo);
+    if (b.nieulozone.length < a.nieulozone.length) return { ...b, tryb: "zwarto", zmienionoTryb: true };
+  }
+  return { ...a, tryb };
+}
+
+/** O ile kg układ przekracza dopuszczalne naciski (suma z obu osi); 0 = w normie. */
+const nadmiarOsi = (o) => Math.max(0, o.przod - o.dopPrzod) + Math.max(0, o.tyl - o.dopTyl);
+
+/**
+ * Odsunięcie CAŁEGO ładunku od ściany przedniej (wszystkie sztuki o tyle samo, więc piętrowanie
+ * i kolejność rozładunku zostają nietknięte) — przenosi ciężar z osi przedniej na tylną.
+ * Zwraca liczbę cm albo 0, gdy to nie pomoże lub nie ma na to miejsca.
+ */
+function przesuniecieDlaOsi(paka, ulozone, tech, o) {
+  if (!(o.przod > o.dopPrzod + EPS) || !(o.wagaLadunku > 0)) return 0;
+  const WB = Number(tech.rozstawOsi);
+  const wolne = paka.dl - ulozone.reduce((m, s) => Math.max(m, s.x + s.dl), 0);
+  const trzeba = Math.ceil(((o.przod - o.dopPrzod) * WB) / o.wagaLadunku);
+  const wolno = Math.floor(Math.min(wolne, ((o.dopTyl - o.tyl) * WB) / o.wagaLadunku));
+  return trzeba <= wolno ? trzeba : 0;
+}
+
+/**
+ * Zamiana miejscami sztuk o IDENTYCZNYM gabarycie, tym samym rozładunku i różnej wadze — geometria
+ * układu się nie zmienia, zmienia się tylko rozkład ciężaru. Bierzemy zamiany, które zmniejszają
+ * przeciążenie osi, aż do normy albo braku poprawy. Tylko sztuki stojące na podłodze bez niczego
+ * na sobie (piętrowanych nie ruszamy, żeby nie postawić cięższego na lżejszym).
+ */
+function zamianyDlaOsi(ulozone, tech) {
+  let ul = ulozone, nadmiar = nadmiarOsi(naciskiOsi(tech, ul)), ile = 0;
+  const luzem = (s) => s.z < EPS && !s.reczna && !ul.some(g => g.id !== s.id && g.z > EPS &&
+    nachodzi(s.x, s.x + s.dl, g.x, g.x + g.dl) && nachodzi(s.y, s.y + s.sz, g.y, g.y + g.sz));
+  const miejsce = (z, do_) => ({ ...z, x: do_.x, y: do_.y, z: do_.z, obr: do_.obr });
+  while (nadmiar > EPS && ile < 60) {
+    const kand = ul.filter(luzem);
+    let best = null;
+    for (let i = 0; i < kand.length; i++) for (let j = i + 1; j < kand.length; j++) {
+      const a = kand[i], b = kand[j];
+      if (a.dl !== b.dl || a.sz !== b.sz || a.wys !== b.wys || a.rozl !== b.rozl || (a.waga || 0) === (b.waga || 0) || Math.abs(a.x - b.x) < EPS) continue;
+      const proba = ul.map(s => (s.id === a.id ? miejsce(a, b) : s.id === b.id ? miejsce(b, a) : s));
+      const n = nadmiarOsi(naciskiOsi(tech, proba));
+      if (n < (best ? best.n : nadmiar) - EPS) best = { n, proba };
+    }
+    if (!best) break;
+    ul = best.proba; nadmiar = best.n; ile++;
+  }
+  return { ulozone: ul, ile };
+}
+
 /**
  * Układa sztuki na pace.
  * tryb: "podloga" — najpierw podłoga, piętrowanie dopiero gdy jej zabraknie (domyślnie);
  *       "zwarto"  — piętruje od razu, żeby ładunek zajął jak najkrótszy odcinek paki.
  * stale: { [idSztuki]: { x, y, z, obr } } — pozycje ustawione ręcznie, których automat nie rusza.
+ * osie: dane techniczne auta (jak w `naciskiOsi`). Gdy są kompletne, automat pilnuje nacisków:
+ *       jeśli zwykły układ przeciąża oś, próbuje (1) ustawić ciężkie sztuki bliżej drugiej osi
+ *       w ramach tego samego rozładunku, (2) zamienić miejscami sztuki o tym samym gabarycie,
+ *       (3) odsunąć cały ładunek od ściany przedniej. To heurystyka — nie dowód, że się nie da. Nigdy nie
+ *       kosztem liczby zmieszczonych sztuk. Wynik opisuje `osieAutomat` (null = nic nie robił).
+ *       Sztuk ustawionych ręcznie nie rusza — wtedy zostaje samo ostrzeżenie i `podpowiedzOsi`.
  */
-export function uloz(paka, sztuki, { tryb = "podloga", stale = {}, kolejnosc = true, limitWagi = null, dowolne = null } = {}) {
+export function uloz(paka, sztuki, { tryb = "podloga", stale = {}, kolejnosc = true, limitWagi = null, dowolne = null, osie = null } = {}) {
   if (!paka || !(paka.dl > 0 && paka.sz > 0 && paka.wys > 0)) return { ulozone: [], nieulozone: sztuki.map(s => ({ ...s, powod: "brak wymiarów paki" })), tryb };
-  const a = ulozJedenPrzebieg(paka, sztuki, stale, tryb, kolejnosc, limitWagi, dowolne);
-  if (tryb === "podloga" && a.nieulozone.length) {
-    // „Najpierw podłoga" bywa zachłanne: pierwsze sztuki zajmują podłogę, ostatnim brakuje
-    // miejsca. Gdy coś zostało, sprawdzamy układ zwarty i bierzemy ten, który mieści więcej.
-    const b = ulozJedenPrzebieg(paka, sztuki, stale, "zwarto", kolejnosc, limitWagi, dowolne);
-    if (b.nieulozone.length < a.nieulozone.length) return { ...b, tryb: "zwarto", zmienionoTryb: true };
+  const opts = { tryb, stale, kolejnosc, limitWagi, dowolne };
+  const zwykly = ulozBazowe(paka, sztuki, opts, 0);
+  const o0 = osie ? naciskiOsi(osie, zwykly.ulozone) : { brak: true };
+  if (o0.brak || nadmiarOsi(o0) <= EPS) return { ...zwykly, osieAutomat: null };
+  const przed = { przod: o0.przod, tyl: o0.tyl };
+  const saReczne = zwykly.ulozone.some(s => s.reczna);
+  // Kandydaci: zwykły układ, a potem ciężkie sztuki bliżej osi, która NIE jest przeciążona.
+  const kandydaci = [{ w: zwykly, wagowo: 0 }];
+  for (const wagowo of o0.tyl > o0.dopTyl + EPS ? [1, -1] : [-1, 1]) kandydaci.push({ w: ulozBazowe(paka, sztuki, opts, wagowo), wagowo });
+  let best = null;
+  for (const k of kandydaci) {
+    if (k.w.nieulozone.length > zwykly.nieulozone.length) continue; // osie nie mogą zabrać miejsca ładunkowi
+    const zam = zamianyDlaOsi(k.w.ulozone, osie);
+    let ul = zam.ulozone, o = naciskiOsi(osie, ul), dx = 0;
+    if (!saReczne) {
+      dx = przesuniecieDlaOsi(paka, ul, osie, o);
+      if (dx > 0) { ul = ul.map(s => ({ ...s, x: s.x + dx })); o = naciskiOsi(osie, ul); }
+    }
+    const nadmiar = nadmiarOsi(o);
+    if (!best || nadmiar < best.nadmiar - EPS) best = { w: { ...k.w, ulozone: ul }, zmiana: k.wagowo !== 0 || zam.ile > 0, dx, nadmiar };
+    if (nadmiar <= EPS) break;
   }
-  return { ...a, tryb };
+  if (best.nadmiar >= nadmiarOsi(o0) - EPS) return { ...zwykly, osieAutomat: { poprawiono: false, wNormie: false, przed, przestawiono: false, odsuniecie: 0 } };
+  return { ...best.w, osieAutomat: { poprawiono: true, wNormie: best.nadmiar <= EPS, przed, przestawiono: best.zmiana, odsuniecie: best.dx } };
 }
 
 /**
@@ -248,15 +326,16 @@ export function uloz(paka, sztuki, { tryb = "podloga", stale = {}, kolejnosc = t
  * Sztuka z `gdzie` = indeks trafia tylko tam. Reszta wypełnia przestrzenie po kolei, zaczynając
  * od `najpierw`; czego pierwsza nie przyjmie (miejsce albo ładowność), próbuje następna.
  * Każda ułożona i nieułożona sztuka dostaje `p` = indeks przestrzeni (nieułożona: ostatniej próbowanej).
+ * `osie` (dane techniczne pojazdu) dotyczy tylko przestrzeni 0 — patrz `uloz`.
  */
-export function ulozZestaw(przestrzenie, sztuki, { tryb = "podloga", stale = {}, kolejnosc = true, najpierw = 0 } = {}) {
+export function ulozZestaw(przestrzenie, sztuki, { tryb = "podloga", stale = {}, kolejnosc = true, najpierw = 0, osie = null } = {}) {
   const n = przestrzenie.length;
   const kolej = przestrzenie.map((_, i) => i).sort((a, b) => (a === najpierw ? -1 : 0) - (b === najpierw ? -1 : 0) || a - b);
   // Sztuka ustawiona ręcznie należy do przestrzeni, w której ją postawiono.
   const cel = (s) => (s.gdzie != null && s.gdzie >= 0 && s.gdzie < n ? s.gdzie : (stale[s.id] && (stale[s.id].p ?? 0) < n ? (stale[s.id].p ?? 0) : null));
   let wolne = sztuki.filter(s => cel(s) == null);
   const ulozone = [], nieulozone = [];
-  let zmienionoTryb = false;
+  let zmienionoTryb = false, osieAutomat = null;
   kolej.forEach((pi, k) => {
     const pr = przestrzenie[pi];
     const przypisane = sztuki.filter(s => cel(s) === pi);
@@ -266,8 +345,10 @@ export function ulozZestaw(przestrzenie, sztuki, { tryb = "podloga", stale = {},
       tryb, stale: staleTu, kolejnosc,
       limitWagi: n > 1 && Number(pr.maxWaga) > 0 ? Number(pr.maxWaga) : null,
       dowolne: new Set(wolne.map(s => s.id)),
+      osie: pi === 0 ? osie : null, // osie liczymy tylko dla pojazdu (przestrzeń 0)
     });
     if (w.zmienionoTryb) zmienionoTryb = true;
+    if (pi === 0) osieAutomat = w.osieAutomat || null;
     const proba = wolne; wolne = [];
     ulozone.push(...w.ulozone.map(s => ({ ...s, p: pi })));
     const idWolnych = new Set(proba.map(s => s.id));
@@ -281,7 +362,7 @@ export function ulozZestaw(przestrzenie, sztuki, { tryb = "podloga", stale = {},
   });
   // Zostały tylko wtedy, gdy ostatnia przestrzeń nie ma wymiarów.
   nieulozone.push(...wolne.map(s => ({ ...s, p: kolej[kolej.length - 1], powod: "brak wymiarów paki" })));
-  return { ulozone, nieulozone, tryb, zmienionoTryb };
+  return { ulozone, nieulozone, tryb, zmienionoTryb, osieAutomat };
 }
 
 /** Ostrzeżenia dla całego układu (po ręcznych poprawkach automat ich nie pilnuje twardo). */
@@ -437,6 +518,54 @@ export function naciskiOsi(tech, ulozone) {
     // Odciążona oś przednia = gorsze kierowanie; sygnalizujemy, gdy ładunek ją odciąża.
     przodOdciazony: przodLad < -EPS,
   };
+}
+
+/**
+ * Gdy oś jest przeciążona: która JEDNA sztuka i dokąd przestawiona przywraca normę.
+ * Sprawdza prawdziwe miejsca (wolne, z podparciem i kolejnością rozładunku), nie samą arytmetykę.
+ * Zwraca null (osie w normie / brak danych) albo:
+ *   { typ: "przesun", id, nr, lp, waga, x, y, z, dx }  — dx < 0 = w stronę kabiny, > 0 = w stronę drzwi
+ *   { typ: "zdejmij", kg }  — auto z ładunkiem waży więcej niż suma dopuszczalnych nacisków
+ *   { typ: "brak" }         — przestawienie jednej sztuki nie wystarczy
+ * `ulozone` = sztuki jednej przestrzeni (pojazdu).
+ */
+export function podpowiedzOsi(paka, ulozone, tech, { kolejnosc = true } = {}) {
+  const o = naciskiOsi(tech, ulozone);
+  if (o.brak || !(o.przodPrzekroczony || o.tylPrzekroczony)) return null;
+  const ponad = o.przod + o.tyl - o.dopPrzod - o.dopTyl;
+  if (ponad > EPS) return { typ: "zdejmij", kg: ponad };
+  // Tylko sztuki, na których nic nie stoi — od najcięższych (ograniczamy liczbę prób).
+  const wolneZGory = ulozone.filter(s => s.waga && !ulozone.some(g => g.id !== s.id && Math.abs(g.z - (s.z + s.wys)) < 0.5 &&
+    nachodzi(s.x, s.x + s.dl, g.x, g.x + g.dl) && nachodzi(s.y, s.y + s.sz, g.y, g.y + g.sz)));
+  const kandydaci = wolneZGory.sort((a, b) => b.waga - a.waga).slice(0, 12);
+  let best = null;
+  for (const s of kandydaci) {
+    const inne = ulozone.filter(u => u.id !== s.id);
+    const xs = new Set([0, paka.dl - s.dl]), ys = new Set([s.y, 0, paka.sz - s.sz]);
+    for (const u of inne) { xs.add(u.x + u.dl); xs.add(u.x - s.dl); xs.add(u.x); ys.add(u.y + u.sz); ys.add(u.y - s.sz); ys.add(u.y); }
+    // Najmniejszy ruch, który wystarcza arytmetycznie (krawędzie sąsiadów to często za mało albo za dużo).
+    const WB = Number(tech.rozstawOsi);
+    if (o.przodPrzekroczony) xs.add(s.x + Math.ceil(((o.przod - o.dopPrzod) * WB) / s.waga));
+    if (o.tylPrzekroczony) xs.add(s.x - Math.ceil(((o.tyl - o.dopTyl) * WB) / s.waga));
+    for (const x of xs) {
+      if (x < -EPS || x + s.dl > paka.dl + EPS || Math.abs(x - s.x) < EPS) continue;
+      const koszt0 = Math.abs(x - s.x);
+      if (best && koszt0 >= best.koszt) continue;
+      for (const y of ys) {
+        if (y < -EPS || y + s.sz > paka.sz + EPS) continue;
+        const koszt = koszt0 + Math.abs(y - s.y);
+        if (best && koszt >= best.koszt) continue;
+        const r = sprawdzMiejsce(paka, inne, s, x, y, s.dl, s.sz, { twarde: true, kolejnosc });
+        if (!r.ok) continue;
+        const po = naciskiOsi(tech, [...inne, { ...s, x, y, z: r.z }]);
+        if (po.przodPrzekroczony || po.tylPrzekroczony) continue;
+        best = { typ: "przesun", id: s.id, nr: s.nr, lp: s.lp, waga: s.waga, x, y, z: r.z, dx: x - s.x, koszt };
+      }
+    }
+  }
+  if (!best) return { typ: "brak" };
+  const { koszt: _koszt, ...wynik } = best;
+  return wynik;
 }
 
 /** Przyciąganie ręcznie przesuwanej sztuki do ścian i krawędzi sąsiadów (w cm). */

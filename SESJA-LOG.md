@@ -9571,3 +9571,27 @@ User po obejrzeniu stanu dokumentów wybrał wariant A: „jeden ekran”.
 - Stan na 18.12 na danych z bazy (odczyt): 2 po terminie (przegląd WGM 5367K, dokument pobytowy Omelianiuka), 5 do 30 dni, 4 w 31–60 dni, 57 braków (z czego 24 to dwie puste kartoteki Liauchuków).
 - Sprawdzone: lint 0 błędów, testy 73/73, build, atrapa `podglad/terminy` (komputer + telefon, dane zmyślone; serwer zatrzymany). **NIE sprawdzone**: ekran po zalogowaniu na produkcji, widok dyspozytora na żywo, przejścia „otwórz”.
 - Nie zrobione: wejście z Przeglądu („Wymaga uwagi”), braki w mailu, przejście „otwórz” wprost do konkretnego auta / kierowcy.
+
+## 2026-12-29 — Planer załadunku: naciski na osie na widoku 3D, automat pilnuje osi
+
+User wrócił do planera (zaparkowany 17.11) i wybrał: **A** pasek osi nad 3D + **B** automat pilnuje nacisków.
+
+- `src/utils/planerZaladunku.js` — `uloz`/`ulozZestaw` biorą `osie` (dane techniczne auta). Gdy zwykły układ przeciąża oś,
+  automat próbuje po kolei: ciężkie sztuki bliżej drugiej osi (w ramach tego samego rozładunku) → zamiana miejscami sztuk
+  o identycznym gabarycie → odsunięcie całego ładunku od ściany przedniej. Nigdy kosztem liczby zmieszczonych sztuk ani
+  kolejności rozładunku; sztuk ustawionych ręcznie nie rusza. Wynik w `osieAutomat`. Nowe `podpowiedzOsi()` — która jedna
+  sztuka i dokąd przestawiona przywraca normę (sprawdza realne wolne miejsce), albo „zdejmij X kg”.
+- `src/components/PlanerZaladunku.jsx` — pasek „Naciski na osie” nad widokiem 3D (kg, %, zapas, czerwony przy przekroczeniu),
+  liczony także **w trakcie przeciągania** sztuki; blok z tym, co automat zrobił, i podpowiedzią z przyciskami
+  „Pokaż sztukę” / „Przestaw”. W PDF dopisek, gdy ładunek stoi odsunięty od ściany przedniej (trzeba go zabezpieczyć).
+- `tests/unit/planerOsie.test.mjs` — 12 testów. Stare `diagnose_planer_zaladunku.mjs` 861/861.
+- Atrapa `podglad/planer` (gitignored): dopisane zaślepki `firebase/firestore`. ⚠️ Atrapa jest pod adresem
+  `/podglad/planer/`, nie `/` — pod `/` Vite podaje prawdziwą aplikację.
+
+Sprawdzone na atrapie (dane osi WYMYŚLONE do testu, nic nie zapisane): pasek, odsunięcie ładunku przy przeciążonym
+przodzie, podgląd w trakcie przeciągania, podpowiedź i przycisk „Przestaw”.
+
+❌ Niezweryfikowane: produkcja (push robi user); prawdziwe dane osi — **nie wiem, czy którekolwiek auto ma wypełnione
+6 pól, bez nich pasek pokazuje „nie liczone” i automat osi nie pilnuje**; PDF z dopiskiem o odsunięciu; zestaw z przyczepą
+na ekranie (tylko test jednostkowy). Automat to heurystyka — „nie znalazł układu” nie znaczy, że układ nie istnieje.
+Nadal poza zakresem: osie przyczepy i nacisk dyszla (wariant C), łatwiejsze wpisywanie danych osi (wariant D).

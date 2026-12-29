@@ -15,7 +15,7 @@ import { db } from "../firebase";
 import { doc, getDoc, setDoc } from "firebase/firestore";
 import ZlecenieUploadBtn from "./ZlecenieUploadBtn";
 import {
-  parsujWymiaryPaki, parsujPalety, rozwinPozycje, ulozZestaw, sprawdzMiejsce, podsumowanie, naciskiOsi,
+  parsujWymiaryPaki, parsujPalety, rozwinPozycje, ulozZestaw, sprawdzMiejsce, podsumowanie, naciskiOsi, podpowiedzOsi,
   ostrzezeniaUkladu, przyciagnij, KOLORY_ROZL, TYPY_PALET, sposobZaladunku, parsujRodzajZaladunku,
 } from "../utils/planerZaladunku";
 
@@ -212,6 +212,7 @@ export default function PlanerZaladunku({ vehicles = [], canEdit = false, showTo
   const [naglowek, setNaglowek] = useState(start.naglowek || { nr: "", klient: "", uwagi: "" });
   const [kolorWg, setKolorWg] = useState(start.kolorWg || "pozycja");
   const [wybrana, setWybrana] = useState(null);
+  const [wRuchu, setWRuchu] = useState(null); // sztuka właśnie przeciągana: { id, x, y, z }
   const [widok, setWidok] = useState("3d");
   const [wklejka, setWklejka] = useState("");
   const [tech, setTech] = useState({});
@@ -301,11 +302,17 @@ export default function PlanerZaladunku({ vehicles = [], canEdit = false, showTo
   };
 
   const { sztuki, braki } = useMemo(() => rozwinPozycje(pozycje), [pozycje]);
-  const wynik = useMemo(() => ulozZestaw(przestrzenie, sztuki, { tryb, stale: reczne, kolejnosc, najpierw }), [przestrzenie, sztuki, tryb, reczne, kolejnosc, najpierw]);
+  // Automat pilnuje nacisków na osie pojazdu, gdy dane techniczne są kompletne (inaczej `tech` jest ignorowane).
+  const wynik = useMemo(() => ulozZestaw(przestrzenie, sztuki, { tryb, stale: reczne, kolejnosc, najpierw, osie: tech }), [przestrzenie, sztuki, tryb, reczne, kolejnosc, najpierw, tech]);
   const { ulozone, nieulozone } = wynik;
   const sumy = useMemo(() => przestrzenie.map(pr => (pr.paka ? podsumowanie(pr.paka, ulozone.filter(s => s.p === pr.i), [], pr.maxWaga) : null)), [przestrzenie, ulozone]);
   // Osie liczymy dla pojazdu (przestrzeń 0). Nacisku dyszla przyczepy na hak NIE uwzględniamy.
   const osie = useMemo(() => naciskiOsi(tech, ulozone.filter(s => s.p === 0)), [tech, ulozone]);
+  // Pasek nad widokiem 3D liczy osie także W TRAKCIE przeciągania sztuki (zanim zostanie upuszczona).
+  const osieWidok = useMemo(() => (wRuchu ? naciskiOsi(tech, ulozone.filter(s => s.p === 0).map(s => (s.id === wRuchu.id ? { ...s, x: wRuchu.x, y: wRuchu.y, z: wRuchu.z } : s))) : osie), [tech, ulozone, wRuchu, osie]);
+  // Gdy oś jest przeciążona mimo starań automatu: która jedna sztuka i dokąd przestawiona to naprawia.
+  const podpowiedz = useMemo(() => (!osie.brak && (osie.przodPrzekroczony || osie.tylPrzekroczony) && przestrzenie[0]?.paka
+    ? podpowiedzOsi(przestrzenie[0].paka, ulozone.filter(s => s.p === 0), tech, { kolejnosc }) : null), [osie, przestrzenie, ulozone, tech, kolejnosc]);
   const ostrzezenia = useMemo(() => przestrzenie.flatMap(pr => (pr.paka ? ostrzezeniaUkladu(pr.paka, ulozone.filter(s => s.p === pr.i), { kolejnosc }) : [])), [przestrzenie, ulozone, kolejnosc]);
   const indeksPozycji = useMemo(() => new Map(pozycje.map((p, i) => [p.id, i])), [pozycje]);
   const kolor = useCallback((s) => kolorSztuki(s, kolorWg, indeksPozycji), [kolorWg, indeksPozycji]);
@@ -449,12 +456,14 @@ export default function PlanerZaladunku({ vehicles = [], canEdit = false, showTo
         akcja.mesh.position.set((pr.x0 + p.x + s.dl / 2) * S, (z + s.wys / 2) * S, (p.y + s.sz / 2 - pk.sz / 2) * S);
         kazdyMat(akcja.mesh, mt => { mt.emissive.set(r.ok ? 0x000000 : 0xb91c1c); mt.opacity = r.ok ? 1 : 0.75; });
         akcja.wynik = r.ok ? { x: p.x, y: p.y, z, obr: !!s.obr, p: s.p } : null;
+        if (s.p === 0 && (akcja.ox !== p.x || akcja.oy !== p.y)) { akcja.ox = p.x; akcja.oy = p.y; setWRuchu({ id: s.id, x: p.x, y: p.y, z }); }
         rysuj();
       };
       const up = () => {
         const a = akcja; akcja = null;
         if (!a) return;
         if (a.typ === "orbita") { if (!a.ruch) setWybrana(null); return; }
+        setWRuchu(null);
         if (!a.ruch) return;
         if (a.wynik) danePrzeciagania.current.zamrozZ({ [a.id]: a.wynik });
         else { a.mesh.position.copy(a.start); kazdyMat(a.mesh, mt => { mt.emissive.set(a.id === g.current.wybrana ? 0x3f3f00 : 0x000000); mt.opacity = 1; }); rysuj(); }
@@ -869,6 +878,11 @@ export default function PlanerZaladunku({ vehicles = [], canEdit = false, showTo
             {przestrzenie.some(pr => sumy[pr.i]) && (
               <div className="grid gap-2 mb-2" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))" }}>
                 {przestrzenie.map(pr => sumy[pr.i] && <PasekWagi key={pr.i} nazwa={zestaw ? pr.nazwa : (auto?.przestrzenie[0]?.nazwa || "Auto")} suma={sumy[pr.i]} />)}
+                {przestrzenie[0]?.paka && <PasekOsi osie={osieWidok} nazwa={zestaw ? przestrzenie[0].nazwa : null} wRuchu={!!wRuchu} zestaw={zestaw} />}
+                {/* W trakcie przeciągania uwagi zostają na miejscu — znikający blok przesuwałby widok 3D pod myszką. */}
+                {<UwagiOsi automat={wynik.osieAutomat} podpowiedz={podpowiedz} osie={osie}
+                  onPokaz={podpowiedz?.typ === "przesun" ? () => setWybrana(podpowiedz.id) : null}
+                  onPrzestaw={podpowiedz?.typ === "przesun" ? () => { const s = ulozone.find(u => u.id === podpowiedz.id); if (s) { zamrozZ({ [s.id]: { x: podpowiedz.x, y: podpowiedz.y, z: podpowiedz.z, obr: !!s.obr, p: 0 } }); setWybrana(s.id); } } : null} />}
                 {przestrzenie.map(pr => pr.paka && <div key={"z" + pr.i} className="text-xs text-gray-700" data-zaladunek={pr.i} style={zestaw ? undefined : { gridColumn: "1 / -1" }}>{zestaw && <b>{pr.nazwa}: </b>}{zal[pr.i]?.opis}</div>)}
               </div>
             )}
@@ -971,7 +985,7 @@ export default function PlanerZaladunku({ vehicles = [], canEdit = false, showTo
                   {!zestaw && przestrzenie[0].paka && <RzutyPrzestrzeni pr={przestrzenie[0]} ulozone={ulozone} kolor={kolor} wolne={sumy[0]?.wolneMiejsca} />}
                   {zestaw && przestrzenie.map(pr => sumy[pr.i] && <TabelaSumy key={pr.i} tytul={`Podsumowanie — ${pr.nazwa}`} suma={sumy[pr.i]} />)}
                   {zestaw && sumy.every(Boolean) && <RazemZestaw sumy={sumy} />}
-                  {zestaw && <OsieWiersz osie={osie} zestaw />}
+                  {zestaw && <OsieWiersz osie={osie} zestaw odsuniecie={wynik.osieAutomat?.odsuniecie} />}
                 </div>
               </div>
               <div style={{ display: "grid", gridTemplateColumns: zestaw ? "1fr" : "1.25fr 1fr", gap: 12, marginTop: 8 }}>
@@ -996,7 +1010,7 @@ export default function PlanerZaladunku({ vehicles = [], canEdit = false, showTo
                 {!zestaw && (
                   <div>
                     {sumy[0] && <TabelaSumy tytul="Podsumowanie" suma={sumy[0]} />}
-                    <OsieWiersz osie={osie} />
+                    <OsieWiersz osie={osie} odsuniecie={wynik.osieAutomat?.odsuniecie} />
                     {naglowek.uwagi && <div style={{ marginTop: 6 }}><b>Uwagi:</b> {naglowek.uwagi}</div>}
                   </div>
                 )}
@@ -1086,12 +1100,76 @@ function TabelaSumy({ tytul, suma }) {
   );
 }
 
-function OsieWiersz({ osie, zestaw = false }) {
+function OsieWiersz({ osie, zestaw = false, odsuniecie = 0 }) {
   if (osie.brak) return null;
   return (
     <div style={{ marginTop: 4 }}>
       <b>Osie pojazdu (przód / tył):</b> {fmt(osie.przod)} / {fmt(osie.tyl)} kg, dopuszczalne {fmt(osie.dopPrzod)} / {fmt(osie.dopTyl)} kg
       {osie.przodPrzekroczony || osie.tylPrzekroczony ? " — PRZEKROCZONE" : ""}{zestaw ? " (bez nacisku dyszla przyczepy)" : ""}
+      {odsuniecie > 0 && <div><b>Uwaga:</b> ładunek stoi {fmt(odsuniecie)} cm od ściany przedniej (rozkład nacisków na osie) — zabezpieczyć przed przesunięciem do przodu.</div>}
+    </div>
+  );
+}
+
+/** Pasek nad widokiem 3D: naciski na oś przednią i tylną pojazdu, liczone na bieżąco (także w trakcie przeciągania). */
+function PasekOsi({ osie, nazwa, wRuchu, zestaw }) {
+  if (osie.brak) {
+    return <div className="p-2.5 rounded-xl text-xs text-gray-700" style={{ background: "#f9fafb", gridColumn: "1 / -1" }} data-osie="brak">
+      <b>Naciski na osie:</b> nie liczone — brakuje danych technicznych auta ({osie.brakuje.length} z 6 pól, „Dane do nacisków na osie" w kroku 1). Automat nie pilnuje wtedy osi.
+    </div>;
+  }
+  const zle = osie.przodPrzekroczony || osie.tylPrzekroczony;
+  const os = (t, kg, dop, pct, przekr, dopisek) => {
+    const kolor = przekr ? "#b91c1c" : pct >= 90 ? "#b45309" : "#15803d";
+    return (
+      <div style={{ flex: "1 1 180px", minWidth: 0 }}>
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="text-xs text-gray-700">{t}</span>
+          <span className="text-sm font-bold" style={{ color: kolor }}>{fmt(pct)}%</span>
+        </div>
+        <div className="h-2 rounded-full my-1" style={{ background: "#e5e7eb" }} role="img" aria-label={`${t}: ${fmt(pct)}% dopuszczalnego nacisku`}>
+          <div className="h-2 rounded-full" style={{ width: `${Math.max(0, Math.min(100, pct))}%`, background: kolor }} />
+        </div>
+        <div className="text-xs text-gray-700"><b>{fmt(kg)} kg</b> z {fmt(dop)} kg · {przekr ? <b style={{ color: "#991b1b" }}>przekroczone o {fmt(kg - dop)} kg</b> : <>zapas <b>{fmt(dop - kg)} kg</b></>}{dopisek}</div>
+      </div>
+    );
+  };
+  return (
+    <div className="p-2.5 rounded-xl" style={{ background: zle ? "#fee2e2" : "#f9fafb", gridColumn: "1 / -1" }} data-osie={zle ? "zle" : "ok"}>
+      <div className="flex items-baseline justify-between gap-2 mb-1">
+        <span className="text-xs font-bold text-gray-900">Naciski na osie{nazwa ? ` — ${nazwa}` : ""}</span>
+        <span className="text-xs text-gray-600">{wRuchu ? "podgląd w trakcie przesuwania" : zestaw ? "bez nacisku dyszla przyczepy" : ""}</span>
+      </div>
+      <div className="flex flex-wrap gap-4">
+        {os("Oś przednia", osie.przod, osie.dopPrzod, osie.przodPct, osie.przodPrzekroczony, osie.przodOdciazony ? " · ładunek odciąża przód" : "")}
+        {os("Oś tylna", osie.tyl, osie.dopTyl, osie.tylPct, osie.tylPrzekroczony, "")}
+      </div>
+      {osie.bezWagi > 0 && <div className="text-xs mt-1" style={{ color: "#b45309" }}>{osie.bezWagi} szt. bez wagi — naciski są zaniżone.</div>}
+    </div>
+  );
+}
+
+/** Co automat zrobił dla osi i — gdy nadal są przeciążone — co przestawić. */
+function UwagiOsi({ automat, podpowiedz, osie, onPokaz, onPrzestaw }) {
+  if (osie.brak || (!automat && !podpowiedz)) return null;
+  const zle = osie.przodPrzekroczony || osie.tylPrzekroczony;
+  const zrobil = automat?.poprawiono ? [automat.przestawiono ? "przestawił ciężkie sztuki" : null, automat.odsuniecie > 0 ? `odsunął ładunek o ${fmt(automat.odsuniecie)} cm od ściany przedniej` : null].filter(Boolean).join(" i ") : "";
+  return (
+    <div className="p-2.5 rounded-xl text-xs" style={{ gridColumn: "1 / -1", background: zle ? "#fee2e2" : "#fef3c7", color: zle ? "#7f1d1d" : "#78350f" }} data-osie-uwagi>
+      {automat?.poprawiono && (
+        <div>Zwykły układ przeciążał oś (przód {fmt(automat.przed.przod)} kg, tył {fmt(automat.przed.tyl)} kg) — automat {zrobil}{automat.wNormie ? "; naciski są w normie." : ", ale to nie wystarczyło."}
+          {automat.odsuniecie > 0 && <b> Ładunek nie opiera się o ścianę przednią — zabezpiecz go przed przesunięciem do przodu.</b>}</div>
+      )}
+      {automat && !automat.poprawiono && <div>Automat nie znalazł układu, który zmieściłby naciski w normie{podpowiedz?.typ === "przesun" ? " — zostawił sztuki ustawione ręcznie." : "."}</div>}
+      {podpowiedz?.typ === "zdejmij" && <div className="mt-1"><b>Auto z ładunkiem przekracza sumę dopuszczalnych nacisków o {fmt(podpowiedz.kg)} kg</b> — przestawianie nie pomoże, trzeba zdjąć część ładunku.</div>}
+      {podpowiedz?.typ === "brak" && <div className="mt-1"><b>Przestawienie jednej sztuki nie wystarczy</b> — przenieś ciężar ręcznie bliżej {osie.tylPrzekroczony ? "kabiny" : "drzwi"} albo zmniejsz ładunek.</div>}
+      {podpowiedz?.typ === "przesun" && (
+        <div className="mt-1 flex flex-wrap items-center gap-2">
+          <span><b>Podpowiedź:</b> przestaw poz. {podpowiedz.nr}, szt. {podpowiedz.lp} ({fmt(podpowiedz.waga)} kg) o {fmt(Math.abs(podpowiedz.dx))} cm w stronę {podpowiedz.dx < 0 ? "kabiny" : "drzwi"} — na {fmt(podpowiedz.x)} cm od ściany przedniej, {fmt(podpowiedz.y)} cm od prawej burty. Naciski wrócą do normy.</span>
+          {onPokaz && <button onClick={onPokaz} className="px-2 py-1 rounded-md font-semibold border" style={{ borderColor: "#991b1b" }}>Pokaż sztukę</button>}
+          {onPrzestaw && <button onClick={onPrzestaw} className="px-2 py-1 rounded-md font-semibold border" style={{ borderColor: "#991b1b" }}>Przestaw</button>}
+        </div>
+      )}
     </div>
   );
 }
