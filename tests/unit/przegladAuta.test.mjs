@@ -28,3 +28,12 @@ test("pasek + kafelki = wszystkie aktywne auta", () => {
   const kafelki = auta.filter(v => autoNaKafelku(v, pauzy, frachty, dzis) && !v.archived).length;
   assert.equal(kafelki + autaBezKafelka(auta, pauzy, frachty, dzis).length, auta.filter(v => !v.archived).length);
 });
+test("kafelek: nowy fracht w toku wygrywa ze starym, dawno rozładowanym (WGM 7652V, 29.12.2026)", () => {
+  const v = { id: "v7", plate: "WGM 7652V" };
+  const stare = [{ vehicleId: "v7", dataZaladunku: "2026-11-18", dataRozladunku: "2026-11-19" }];
+  assert.equal(autoNaKafelku(v, [], stare, "2026-12-29"), false);
+  assert.equal(autoNaKafelku(v, [], [...stare, { vehicleId: "v7", dataZaladunku: "2026-12-29", dataRozladunku: "2026-12-30" }], "2026-12-29"), true);
+  // zaplanowany na przyszły tydzień też; rozładunek dzisiaj też
+  assert.equal(autoNaKafelku(v, [], [...stare, { vehicleId: "v7", dataZaladunku: "2027-01-04", dataRozladunku: "2027-01-05" }], "2026-12-29"), true);
+  assert.equal(autoNaKafelku(v, [], [...stare, { vehicleId: "v7", dataZaladunku: "2026-12-28", dataRozladunku: "2026-12-29" }], "2026-12-29"), true);
+});

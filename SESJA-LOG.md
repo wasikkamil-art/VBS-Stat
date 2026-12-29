@@ -9640,3 +9640,13 @@ Nadal poza zakresem: osie przyczepy i nacisk dyszla (wariant C), łatwiejsze wpi
 **Skutek dla 7653V dziś**: z 6 pól planera świadectwo wypełnia 3; naciski zaczną się liczyć dopiero po ważeniu pustego auta i pomiarze paki. Świadectwo zabudowy Lamar (jest wgrane przy 7652V, nieodczytane) może dać nacisk pustego auta — niesprawdzone, czy Lamar podaje rozkład na osie.
 
 **NIE sprawdzone**: po zalogowaniu na produkcji (tylko atrapa `podglad/planer` + 3 testy).
+
+## 2026-12-29 cd. 4 — Przegląd: auto z nowym frachtem stało w „Pozostałe auta”
+
+**Zgłoszenie usera**: dwa auta w trasie (Frachty: WGM 0507M i WGM 7652V), a na Przeglądzie kafelek tylko jednego.
+
+**Przyczyna**: `autoNaKafelku` patrzyło na ostatni ZAKOŃCZONY fracht. 7652V miał trzy frachty z listopada (ostatni rozładunek 19.11, 40 dni temu) → „bez zleceń w ostatnich 30 dniach”, mimo frachtu 29.12 → 30.12. Błąd z 18.12 (wtedy doszedł pasek „Pozostałe auta”).
+
+**Poprawka**: fracht z rozładunkiem dziś lub później daje kafelek zawsze. Test w `przegladAuta.test.mjs`.
+
+**NIE sprawdzone**: po zalogowaniu na produkcji.

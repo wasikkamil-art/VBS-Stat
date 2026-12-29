@@ -15,6 +15,9 @@ export function autoNaKafelku(v, pauzy = [], frachty = [], dzis) {
   const vf = frachty.filter(r => r.vehicleId === v.id && (r.dataZaladunku || r.dataZlecenia))
     .sort((a, b) => (b.dataZaladunku || b.dataZlecenia || "").localeCompare(a.dataZaladunku || a.dataZlecenia || ""));
   if (vf.length === 0) return false;
+  // Fracht w toku albo zaplanowany (rozładunek dziś lub później) daje kafelek zawsze — wcześniej stary,
+  // dawno rozładowany fracht tego auta chował je do paska mimo nowego zlecenia (user, 29.12.2026).
+  if (vf.some(r => r.dataRozladunku && r.dataRozladunku >= dzis)) return true;
   const lastDone = vf.find(r => r.dataRozladunku && r.dataRozladunku < dzis);
   if (!lastDone) return true;
   const dni = Math.round((new Date(dzis + "T00:00:00") - new Date(lastDone.dataRozladunku + "T00:00:00")) / 86400000);
