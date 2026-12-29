@@ -4994,7 +4994,7 @@ Przepisz kwoty DOKŁADNIE z dokumentu. Nie przeliczaj walut i nie wyliczaj netto
           )}
           {tab === "planer" && canSeeTab("planer") && (
             <Suspense fallback={<div className="bg-white rounded-2xl border border-gray-100 p-8 text-center text-sm text-gray-500">📦 Ładowanie planera załadunku…</div>}>
-              <PlanerZaladunku vehicles={vehicles} canEdit={canEdit} showToast={showToast} />
+              <PlanerZaladunku vehicles={vehicles} vehicleDocs={vehicleDocs} canEdit={canEdit} showToast={showToast} />
             </Suspense>
           )}
           {tab === "kalkulator" && canSeeTab("kalkulator") && (

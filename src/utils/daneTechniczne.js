@@ -344,3 +344,41 @@ Na którym tekst jest ustawiony normalnie — poziomo, do czytania od lewej do p
 Odpowiedz TYLKO w formacie JSON: { "obraz": 1 | 2 | 3 | 4 }`;
 /** Numer wskazanego obrazu → kąt obrotu zgodnie z ruchem wskazówek zegara (obrazy idą: 0°, 90°, 180°, 270°). */
 export const katZOdpowiedzi = (odp) => ({ 1: 0, 2: 90, 3: 180, 4: 270 })[Number(odp?.obraz)] ?? 0;
+
+/**
+ * Dane do nacisków na osie w Planerze załadunku, wzięte ze świadectw zgodności auta (user, 29.12.2026).
+ * Zwraca { wartosci: { rozstawOsi (cm), dopPrzod, dopTyl, masaPrzod?, masaTyl? }, zrodla: { pole: opis dokumentu }, braki: [tekst] }
+ * albo null, gdy świadectwa nic nie dają. Zasady, żeby nie podstawić liczby, która nie opisuje TEGO auta:
+ *  • rozstaw osi i dopuszczalne naciski to cecha podwozia — bierzemy z każdego świadectwa (zabudowa ma pierwszeństwo),
+ *  • nacisk PUSTEGO auta na osie tylko ze świadectwa pojazdu kompletnego / skompletowanego; świadectwo samego
+ *    podwozia podaje masę bez zabudowy, więc byłaby zaniżona o całą skrzynię i windę,
+ *  • odległości osi przedniej od początku paki żadne świadectwo nie podaje,
+ *  • auta trzyosiowe pomijamy — planer liczy przód / tył.
+ */
+export function daneOsiZeSwiadectw(docs) {
+  const liczba = (x) => { const n = Number(String(x ?? "").replace(/\s/g, "").replace(",", ".")); return Number.isFinite(n) && n > 0 ? n : null; };
+  const { zDanymi } = cocPojazdu(docs);
+  if (!zDanymi.length || zDanymi.some(d => liczba(d.daneTechniczne.pola.naciskOs3))) return null;
+  // Zabudowa (pojazd kompletny) przed podwoziem.
+  const kolejno = [...zDanymi].sort((a, b) => Number(!!a.daneTechniczne.niekompletny) - Number(!!b.daneTechniczne.niekompletny));
+  const wartosci = {}, zrodla = {};
+  const wez = (pole, klucz, przelicz = (x) => x, tylkoKompletny = false) => {
+    for (const d of kolejno) {
+      if (tylkoKompletny && d.daneTechniczne.niekompletny) continue;
+      const n = liczba(d.daneTechniczne.pola[klucz]);
+      if (n) { wartosci[pole] = przelicz(n); zrodla[pole] = d.label || "świadectwo zgodności"; return; }
+    }
+  };
+  wez("rozstawOsi", "rozstawOsi", (mm) => Math.round(mm) / 10);
+  wez("dopPrzod", "naciskOs1");
+  wez("dopTyl", "naciskOs2");
+  wez("masaPrzod", "masaGotowegoOs1", (x) => x, true);
+  wez("masaTyl", "masaGotowegoOs2", (x) => x, true);
+  if (!Object.keys(wartosci).length) return null;
+  const braki = [];
+  if (wartosci.masaPrzod == null || wartosci.masaTyl == null) braki.push(kolejno.every(d => d.daneTechniczne.niekompletny)
+    ? "nacisk pustego auta na osie — jest tylko świadectwo samego podwozia (bez zabudowy); weź z ważenia albo wgraj świadectwo zabudowy"
+    : "nacisk pustego auta na osie — świadectwo go nie podaje; weź z ważenia");
+  braki.push("odległość osi przedniej od początku paki — do zmierzenia");
+  return { wartosci, zrodla, braki };
+}

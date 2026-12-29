@@ -18,6 +18,7 @@ import {
   parsujWymiaryPaki, parsujPalety, rozwinPozycje, ulozZestaw, sprawdzMiejsce, podsumowanie, naciskiOsi, podpowiedzOsi,
   ostrzezeniaUkladu, przyciagnij, KOLORY_ROZL, TYPY_PALET, sposobZaladunku, parsujRodzajZaladunku,
 } from "../utils/planerZaladunku";
+import { daneOsiZeSwiadectw } from "../utils/daneTechniczne";
 
 const THREE_URL = "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.min.js";
 let threePromise = null;
@@ -199,7 +200,7 @@ function Rzut({ paka, ulozone, kolor, os, wolne = [] }) {
   );
 }
 
-export default function PlanerZaladunku({ vehicles = [], canEdit = false, showToast = () => {} }) {
+export default function PlanerZaladunku({ vehicles = [], vehicleDocs = [], canEdit = false, showToast = () => {} }) {
   const [start] = useState(wczytajStan);
   const [autoKey, setAutoKey] = useState(start.autoKey || "");
   // Jedna pozycja na przestrzeń ładunkową: samo auto = 1, auto + przyczepa = 2.
@@ -285,6 +286,9 @@ export default function PlanerZaladunku({ vehicles = [], canEdit = false, showTo
     setTechZapis("");
     setTech(t => ({ ...t, zaladunek: przestrzenie.map((pr, j) => ({ ...zal[j], ...(j === i ? { [pole]: wartosc, ...(pole === "bokL" || pole === "bokP" ? { bok: false } : {}) } : {}) })) }));
   };
+
+  // Podpowiedź z danych technicznych auta (świadectwo zgodności) — nic nie wpisuje się samo, user klika „Podstaw”.
+  const zeSwiadectw = useMemo(() => (vehicleId ? daneOsiZeSwiadectw((vehicleDocs || []).filter(d => d.vehicleId === vehicleId)) : null), [vehicleDocs, vehicleId]);
 
   const zapiszTech = async () => {
     if (!auto?.vehicleId) return;
@@ -752,6 +756,18 @@ export default function PlanerZaladunku({ vehicles = [], canEdit = false, showTo
             {techOtwarte && (
               <div className="mt-3 p-3 rounded-xl bg-gray-50">
                 <p className="text-xs text-gray-600 mb-2">Z dowodu rejestracyjnego i ważenia pustego auta. Bez kompletu danych nacisków nie liczymy.</p>
+                {/* Świadectwo zgodności auta (Pojazdy → Dane techniczne) zna rozstaw osi i dopuszczalne naciski. */}
+                {zeSwiadectw && (
+                  <div className="mb-3 p-2.5 rounded-lg text-xs" style={{ background: "#eef0fb", border: "1px solid #d9dcf3", color: "#1f2937" }}>
+                    <div><b>Ze świadectwa zgodności:</b> {TECH_POLA.filter(([k]) => zeSwiadectw.wartosci[k] != null).map(([k, l]) => `${l.replace(/ \((cm|kg)\)$/, "").toLowerCase()}: ${String(zeSwiadectw.wartosci[k]).replace(".", ",")} ${k === "rozstawOsi" ? "cm" : "kg"}`).join(" · ")}</div>
+                    <div className="mt-1 text-gray-700">Nie ma w nim: {zeSwiadectw.braki.join("; ")}.</div>
+                    <button type="button" onClick={() => { setTech(t => ({ ...t, ...Object.fromEntries(Object.entries(zeSwiadectw.wartosci).map(([k, v]) => [k, String(v)])) })); setTechZapis(""); }}
+                      className="mt-2 px-2.5 py-1 rounded-md font-semibold text-white" style={{ background: "#2e3192" }}>
+                      Podstaw te wartości
+                    </button>
+                    {TECH_POLA.some(([k]) => zeSwiadectw.wartosci[k] != null && String(tech[k] ?? "") !== "" && Number(String(tech[k]).replace(",", ".")) !== zeSwiadectw.wartosci[k]) && <span className="ml-2" style={{ color: "#92400e" }}>zastąpi wpisane teraz inne wartości</span>}
+                  </div>
+                )}
                 <div className="grid grid-cols-2 gap-2">
                   {TECH_POLA.map(([k, l]) => (
                     <label key={k}><span className={lbl}>{l}</span>

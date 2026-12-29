@@ -9624,3 +9624,19 @@ Nadal poza zakresem: osie przyczepy i nacisk dyszla (wariant C), łatwiejsze wpi
 **Zrobione**: `pojazdPoVin` w `dowodRejestracyjny.js`. Dokument bez rejestracji idzie do auta o tym VIN-ie; różnica 1–2 znaków też się liczy, ale tylko gdy trafienie jest jednoznaczne (drugie najbliższe auto dalej o ≥2 znaki — bliźniacze Iveco różnią się 2 znakami). Okno: gdy VIN należy do innego auta — „Ten VIN należy do X” + przycisk „Przenieś do X”; gdy różni się 1–2 znakami od karty — żółta uwaga zamiast czerwonej. Testy `pojazdPoVin.test.mjs` (6).
 
 **NIE sprawdzone**: po zalogowaniu na produkcji; w atrapie tego okna nie otwierałem (sama logika w testach). Rejestracja nadal ma pierwszeństwo przed VIN-em.
+
+## 2026-12-29 cd. 3 — Planer załadunku: dane osi podpowiadane ze świadectwa zgodności
+
+**Sprawdzone w bazie (tylko odczyt)**: pierwszy prawdziwy odczyt COC na produkcji zadziałał — WGM 7653V, „Zeskanowany dokument 6.pdf”, zapis 29.12 13:18, 84 rubryki + 3 dodatkowe, VIN ze świadectwa = VIN w karcie. Dwa świadectwa WGM 7652V (Iveco podwozie, Lamar zabudowa) nadal bez odczytu.
+
+**Prośba usera**: skoro dane są, podstawić je w planerze pod naciski na osie.
+
+**Zrobione**: `daneOsiZeSwiadectw` w `daneTechniczne.js` + niebieska ramka w planerze („Dane do nacisków na osie”) z przyciskiem „Podstaw te wartości”. Nic nie wpisuje się samo i nic nie zapisuje — user klika „Podstaw”, potem „Zapisz dla …” jak dotąd (`planerAuta/{id}`).
+- Ze świadectwa idą: rozstaw osi (mm → cm), dopuszczalny nacisk przód / tył.
+- **Nacisk pustego auta NIE jest brany ze świadectwa samego podwozia** — to masa bez zabudowy (7653V: 1595 / 832 kg = 2427 kg, a z karty auta wychodzi ok. 3,7 t: DMC 7200 − ładowność z dowodu 3511 — wyliczenie moje, niepotwierdzone ważeniem). Podstawienie zaniżyłoby naciski i planer pokazywałby „w normie” przy przeciążeniu. Bierzemy je tylko ze świadectwa pojazdu skompletowanego (zabudowa), jeśli je podaje.
+- Odległości osi przedniej od początku paki nie ma w żadnym świadectwie — do zmierzenia.
+- Auto trzyosiowe: brak podpowiedzi (planer liczy przód / tył).
+
+**Skutek dla 7653V dziś**: z 6 pól planera świadectwo wypełnia 3; naciski zaczną się liczyć dopiero po ważeniu pustego auta i pomiarze paki. Świadectwo zabudowy Lamar (jest wgrane przy 7652V, nieodczytane) może dać nacisk pustego auta — niesprawdzone, czy Lamar podaje rozkład na osie.
+
+**NIE sprawdzone**: po zalogowaniu na produkcji (tylko atrapa `podglad/planer` + 3 testy).

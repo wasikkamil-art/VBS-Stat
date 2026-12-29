@@ -1,7 +1,7 @@
 // Dane techniczne ze świadectwa zgodności (COC): porównanie dwóch odczytów, zapis, tabela i skrót.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { RUBRYKI, promptCoc, wartoscPola, zestawOdczyty, polaczStrony, daneDoZapisu, polaZZapisu, tabelaDanych, skrotDanych, pokazWartosc, cocPojazdu, siatkaFragmentow, katZOdpowiedzi } from "../../src/utils/daneTechniczne.js";
+import { RUBRYKI, promptCoc, wartoscPola, zestawOdczyty, polaczStrony, daneDoZapisu, polaZZapisu, tabelaDanych, skrotDanych, pokazWartosc, cocPojazdu, siatkaFragmentow, katZOdpowiedzi, daneOsiZeSwiadectw } from "../../src/utils/daneTechniczne.js";
 
 const pole = (z, k) => z.pola.find(p => p.k === k);
 
@@ -126,4 +126,33 @@ test("COC: obrót — numer obrazu na kąt, śmieci to brak obrotu", () => {
   assert.equal(katZOdpowiedzi({ obraz: "2" }), 90);
   assert.equal(katZOdpowiedzi({}), 0);
   assert.equal(katZOdpowiedzi(null), 0);
+});
+
+// ── Planer załadunku: dane osi ze świadectw ──
+const coc = (label, niekompletny, pola) => ({ id: label, kind: "coc", label, fileUrl: "u", daneTechniczne: { niekompletny, pola } });
+
+test("planer: samo podwozie daje rozstaw i dopuszczalne naciski, ale NIE nacisk pustego auta", () => {
+  const w = daneOsiZeSwiadectw([coc("Iveco (podwozie)", true, { rozstawOsi: "5100", naciskOs1: "2500", naciskOs2: "5350", masaGotowegoOs1: "1595", masaGotowegoOs2: "832" })]);
+  assert.deepEqual(w.wartosci, { rozstawOsi: 510, dopPrzod: 2500, dopTyl: 5350 });
+  assert.equal(w.zrodla.dopTyl, "Iveco (podwozie)");
+  assert.equal(w.braki.length, 2);
+  assert.ok(w.braki[0].includes("samego podwozia"));
+});
+
+test("planer: świadectwo zabudowy (pojazd skompletowany) dokłada nacisk pustego auta i ma pierwszeństwo", () => {
+  const w = daneOsiZeSwiadectw([
+    coc("Iveco (podwozie)", true, { rozstawOsi: "5100", naciskOs1: "2500", naciskOs2: "5350", masaGotowegoOs1: "1595", masaGotowegoOs2: "832" }),
+    coc("Lamar (zabudowa)", false, { naciskOs1: "2500", naciskOs2: "5300", masaGotowegoOs1: "1820", masaGotowegoOs2: "1870" }),
+  ]);
+  assert.deepEqual(w.wartosci, { rozstawOsi: 510, dopPrzod: 2500, dopTyl: 5300, masaPrzod: 1820, masaTyl: 1870 });
+  assert.equal(w.zrodla.rozstawOsi, "Iveco (podwozie)");
+  assert.equal(w.zrodla.masaTyl, "Lamar (zabudowa)");
+  assert.deepEqual(w.braki, ["odległość osi przedniej od początku paki — do zmierzenia"]);
+});
+
+test("planer: brak świadectw z danymi, auto trzyosiowe albo puste rubryki → nic nie podpowiadamy", () => {
+  assert.equal(daneOsiZeSwiadectw([]), null);
+  assert.equal(daneOsiZeSwiadectw([{ id: "x", kind: "coc", fileUrl: "u" }]), null);
+  assert.equal(daneOsiZeSwiadectw([coc("3 osie", false, { rozstawOsi: "4500", naciskOs1: "7500", naciskOs2: "9500", naciskOs3: "9500" })]), null);
+  assert.equal(daneOsiZeSwiadectw([coc("bez osi", true, { marka: "IVECO" })]), null);
 });
