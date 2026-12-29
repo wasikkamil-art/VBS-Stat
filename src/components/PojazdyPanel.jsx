@@ -447,7 +447,7 @@ function OknoRozpoznania({ karta, pojazdy, pozycja, zostalo, onZapisz, onPonow, 
   const [f, setF] = useState(null);
   const opis = f ?? start;
   const ustaw = (k) => (e) => setF({ ...opis, [k]: e.target.value });
-  const czyj = useMemo(() => (stan === "gotowe" ? czyjDokument(v, daneDowodu || dane) : null), [v, stan, dane, daneDowodu]);
+  const czyj = useMemo(() => (stan === "gotowe" ? czyjDokument(v, daneDowodu || dane, aktywne) : null), [v, stan, dane, daneDowodu, aktywne]);
   const zDowodu = opis.kind === "dowod" && daneDowodu ? porownajZDowodem(v, daneDowodu) : null;
   const pola = zDowodu ? zDowodu.pola : polaKartyZDokumentu(v, opis, dane);
   const [wybrane, setWybrane] = useState({}); // klucz → true/false; brak wpisu = domyślne z propozycji
@@ -492,7 +492,17 @@ function OknoRozpoznania({ karta, pojazdy, pozycja, zostalo, onZapisz, onPonow, 
           )}
           {czyj && czyj.zDokumentu && !czyj.zgodna && (
             <p className="text-sm text-red-800 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-3">
-              Uwaga: dokument jest wystawiony na <b>{czyj.zDokumentu}</b>, a wybrane auto to <b>{v.plate}</b>. Sprawdź pole „Auto” poniżej, zanim cokolwiek zapiszesz.
+              Uwaga: dokument jest wystawiony na <b>{czyj.zDokumentu}</b>, a wybrane auto to <b>{v.plate}</b>.{" "}
+              {czyj.wlasciciel
+                ? <>Ten VIN należy do <b>{czyj.wlasciciel.plate}</b>. <button type="button" onClick={() => { setAutoId(czyj.wlasciciel.id); setWybrane({}); }} className="underline font-semibold">Przenieś do {czyj.wlasciciel.plate}</button></>
+                : <>Takiego VIN-u nie ma przy żadnym aucie we flocie. Sprawdź pole „Auto” poniżej, zanim cokolwiek zapiszesz.</>}
+            </p>
+          )}
+          {czyj?.vinPrawie && (
+            <p className="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mb-3">
+              Dokument przypisany do <b>{v.plate}</b> po numerze VIN. Odczyt różni się od karty {czyj.vinPrawie.roznica === 1 ? "1 znakiem" : `${czyj.vinPrawie.roznica} znakami`}{" "}
+              (<span style={{ fontFamily: "'DM Mono', monospace" }}>{czyj.vinPrawie.zDokumentu}</span> / w karcie <span style={{ fontFamily: "'DM Mono', monospace" }}>{czyj.vinPrawie.wKarcie}</span>) —
+              to najpewniej błąd odczytu drobnego druku. Rzuć okiem na skan, czy to to auto.
             </p>
           )}
           {stan !== "czytam" && v.id !== karta.id && (

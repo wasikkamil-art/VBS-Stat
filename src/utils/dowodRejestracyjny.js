@@ -215,16 +215,24 @@ export function opisZRozpoznania(d, dane, znane) {
   };
 }
 
-/** Czy dokument dotyczy tego auta: { zDokumentu, zgodna, przyczepa } + osobna uwaga o VIN-ie. */
-export function czyjDokument(v, dane) {
+/**
+ * Czy dokument dotyczy tego auta: { zDokumentu, zgodna, przyczepa } + osobne uwagi o VIN-ie.
+ * Z listą `pojazdy` dokument bez rejestracji rozpoznajemy po VIN-ie w całej flocie:
+ *  `wlasciciel` — auto, do którego ten VIN należy (do komunikatu „to dokument auta X”),
+ *  `vinPrawie` — VIN różni się od karty 1–2 znakami, czyli to najpewniej błąd odczytu, a nie inne auto.
+ */
+export function czyjDokument(v, dane, pojazdy) {
   const x = dane || {};
   const rej = czysty(x.rejestracja), vin = bezOdstepow(x.vin);
   const pasuje = (p) => !!p && !!rej && bezOdstepow(p) === bezOdstepow(rej);
   const rejOk = pasuje(v.plate) || pasuje(v.plate2);
-  const vinOk = !poprawnyVin(vin) || !v.vin || bezOdstepow(v.vin) === vin;
+  const trafienie = !rej && pojazdy ? pojazdPoVin(pojazdy, vin) : null;
+  const vinOk = !poprawnyVin(vin) || !v.vin || bezOdstepow(v.vin) === vin || trafienie?.pojazd.id === v.id;
   return {
     zDokumentu: rej || (poprawnyVin(vin) ? `VIN ${vin}` : ""),
     zgodna: rej ? rejOk : vinOk,
+    wlasciciel: trafienie && trafienie.pojazd.id !== v.id ? trafienie.pojazd : null,
+    vinPrawie: trafienie && trafienie.pojazd.id === v.id && trafienie.roznica > 0 ? { zDokumentu: vin, wKarcie: bezOdstepow(v.vin), roznica: trafienie.roznica } : null,
     przyczepa: pasuje(v.plate2) && !pasuje(v.plate),
     vinRozny: rej && rejOk && !vinOk ? { zDokumentu: vin, wKarcie: bezOdstepow(v.vin) } : null,
   };
@@ -329,11 +337,31 @@ export function planPodzialu(odp, liczbaStron) {
   return plan.sort((a, b) => a.strony[0] - b.strony[0]);
 }
 
-/** Auto, którego dotyczy dokument — po rejestracji (auto albo przyczepa), wśród aut spoza archiwum. */
+/**
+ * Auto z floty po numerze VIN (user, 29.12.2026: „mamy VIN-y aut — niech dokument sam trafia do właściwej rejestracji”).
+ * Zwraca { pojazd, roznica } albo null. `roznica` = ile znaków VIN-u z dokumentu różni się od VIN-u w karcie:
+ *  0 — pewne trafienie; 1–2 — prawie na pewno błąd odczytu drobnego druku (np. E→B, 5→S na świadectwie zgodności).
+ * Przybliżone trafienie uznajemy TYLKO, gdy jest jednoznaczne: drugie najbliższe auto musi być dalej o co najmniej
+ * 2 znaki. Bliźniacze auta z jednej dostawy różnią się w VIN-ie ledwie 2 znakami, więc bez tego warunku
+ * dokument mógłby trafić do sąsiada.
+ */
+export function pojazdPoVin(pojazdy, vinZDokumentu) {
+  const vin = bezOdstepow(vinZDokumentu);
+  if (vin.length !== 17) return null;
+  const odleglosci = (pojazdy || []).filter(v => v && !v.archived && bezOdstepow(v.vin).length === 17)
+    .map(v => { const w = bezOdstepow(v.vin); let r = 0; for (let i = 0; i < 17; i++) if (w[i] !== vin[i]) r++; return { pojazd: v, roznica: r }; })
+    .sort((a, b) => a.roznica - b.roznica);
+  const [pierwszy, drugi] = odleglosci;
+  if (!pierwszy || pierwszy.roznica > 2) return null;
+  if (pierwszy.roznica > 0 && drugi && drugi.roznica - pierwszy.roznica < 2) return null;
+  return pierwszy;
+}
+
+/** Auto, którego dotyczy dokument — po rejestracji (auto albo przyczepa), a gdy jej nie ma, po VIN-ie; bez archiwum. */
 export function pojazdZDokumentu(pojazdy, dane) {
   const rej = bezOdstepow(dane?.rejestracja);
-  if (!rej) return null;
-  return (pojazdy || []).find(v => v && !v.archived && [v.plate, v.plate2].some(p => p && bezOdstepow(p) === rej)) || null;
+  if (rej) return (pojazdy || []).find(v => v && !v.archived && [v.plate, v.plate2].some(p => p && bezOdstepow(p) === rej)) || null;
+  return pojazdPoVin(pojazdy, dane?.vin)?.pojazd || null;
 }
 
 /** Dokąd idzie rozpoznany dokument: "koszt" (faktura), "firma" (dokument firmowy) albo "pojazd" (karta auta). */

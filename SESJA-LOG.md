@@ -9616,3 +9616,11 @@ Nadal poza zakresem: osie przyczepy i nacisk dyszla (wariant C), łatwiejsze wpi
 **NIE sprawdzone**: całej ścieżki po zalogowaniu na produkcji — tryb `bajty` funkcji, odczyt przez `/api/claude` (4 obrazy + 2×7 obrazów na stronę, ok. 2 MB na zapytanie przy limicie Vercela 4,5 MB) i zapis do `vehicleDocs`. Tylko jeden wzór świadectwa (Iveco, podwozie N2); świadectwo zabudowy (Lamar) i zdjęcie zamiast PDF — nietestowane. Telefon — nie.
 
 **Otwarte**: skan od usera („Zeskanowany dokument 6.pdf”) ma VIN …5746534 — to nie WGM 7652V (…5746021); przy wgraniu trzeba wybrać właściwe auto. Druk/PDF samej tabeli — nie robione, user nie potwierdził potrzeby. W bazie są już 2 świadectwa WGM 7652V bez odczytanych danych.
+
+## 2026-12-29 cd. 2 — Pojazdy: dokument bez rejestracji trafia do auta po VIN
+
+**Zgłoszenie usera** (pierwsze wgranie świadectwa zgodności na produkcji, auto WGM 7653V): okno straszyło na czerwono „dokument wystawiony na VIN ZCFCB72C8TS746534”, choć to było właściwe auto — szybkie rozpoznanie przekręciło dwa znaki drobnego druku (E→B, 5→S). User: „mamy VIN-y aut — czemu nie napisać, do której rejestracji ten VIN należy, i tam go kierować”.
+
+**Zrobione**: `pojazdPoVin` w `dowodRejestracyjny.js`. Dokument bez rejestracji idzie do auta o tym VIN-ie; różnica 1–2 znaków też się liczy, ale tylko gdy trafienie jest jednoznaczne (drugie najbliższe auto dalej o ≥2 znaki — bliźniacze Iveco różnią się 2 znakami). Okno: gdy VIN należy do innego auta — „Ten VIN należy do X” + przycisk „Przenieś do X”; gdy różni się 1–2 znakami od karty — żółta uwaga zamiast czerwonej. Testy `pojazdPoVin.test.mjs` (6).
+
+**NIE sprawdzone**: po zalogowaniu na produkcji; w atrapie tego okna nie otwierałem (sama logika w testach). Rejestracja nadal ma pierwszeństwo przed VIN-em.
