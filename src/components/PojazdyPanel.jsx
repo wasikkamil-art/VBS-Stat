@@ -67,12 +67,17 @@ export function terminyPojazdu(v, docs, dzis) {
   ];
   const nastepnaRata = (v.leasing?.harmonogram || []).find(r => dniDo(r.data, dzis) >= 0);
   if (nastepnaRata) lista.push({ nazwa: `Rata leasingu nr ${nastepnaRata.lp}`, data: nastepnaRata.data, kwota: nastepnaRata.rata, waluta: v.leasing?.waluta, rata: true });
+  // Tachograf: liczy się NAJPÓŹNIEJSZA kalibracja — nowsza zastępuje starszą (tak samo jak w „Terminy i braki”).
+  // Stary skan zostaje w dokumentach jako historia, ale nie straszy już terminem.
+  const ostatniaKalibracja = docs.filter(d => d.kind === "tachograf" && d.expiryDate).map(d => d.expiryDate).sort().pop();
   for (const d of docs) {
     if (!d.expiryDate) continue;
     // Polisa, UDT, badanie i gaśnica mają już swój termin w polach karty — nie dublujemy.
     if (RODZAJE_Z_POLEM_KARTY.includes(d.kind)) continue;
+    if (d.kind === "tachograf") continue;
     lista.push({ nazwa: RODZAJ[d.kind]?.label || d.label, data: d.expiryDate });
   }
+  if (ostatniaKalibracja) lista.push({ nazwa: RODZAJ.tachograf.label, data: ostatniaKalibracja });
   return lista
     .filter(t => t.data)
     .map(t => ({ ...t, dni: dniDo(t.data, dzis) }))
