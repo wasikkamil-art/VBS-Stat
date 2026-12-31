@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useCallback, useRef, Fragment, lazy, Susp
 // v2025.03.31 — YoY Scorecard rebuild
 
 // Helpery formatowania zlecenia (wydzielone z monolitu 2026-04-28, TODO #5c)
+import { lataZDanych, lataPrzyszle } from "./utils/lata.js";
 import { allDokody, przytnijGleboko } from "./utils/orderFormatters";
 // Helpery statusu frachtu (single source of truth, wydzielone 2026-04-28 #5c krok 2)
 import { computeFrachtStatus, isFrachtRozladowany, isStaleUnfinished, hasZaladunekActive, getMaxRouteIndex } from "./utils/frachtStatus";
@@ -14657,6 +14658,9 @@ function FrachtyTab({ frachtyList, vehicles, driverEvents = [], fuelEntries = []
   }).sort((a,b) => (a.dataZaladunku||a.dataZlecenia||"").localeCompare(b.dataZaladunku||b.dataZlecenia||""));
   const editRecord = editId ? frachtyList.find(r => r.id === editId) : prefillRecord;
 
+  // Daty do listy lat: fracht na przyszły rok (np. załadunek 04.01.2027 dodany w grudniu) musi dać się wybrać.
+  const datyFrachtow = useMemo(() => frachtyList.map(r => r.dataZaladunku || r.dataZlecenia), [frachtyList]);
+
   // Filtruje frachty po roku na overview
   const filterByYear = (list, year) => year === "all" ? list : list.filter(r => (r.dataZaladunku||r.dataZlecenia)?.startsWith(year));
   const visibleList = filterByYear(frachtyList, overviewYear).filter(r => {
@@ -14690,7 +14694,7 @@ function FrachtyTab({ frachtyList, vehicles, driverEvents = [], fuelEntries = []
           {/* Lata + miesiące w jednym rzędzie */}
           <div className="flex items-center gap-2 flex-wrap mb-3">
             <div className="flex gap-1.5 flex-shrink-0">
-              {przyciskiLat().map(([key, label, color, bg, border]) => {
+              {[...lataPrzyszle(datyFrachtow).map(y => [String(y), String(y), "#047857", "#ecfdf5", "#a7f3d0"]), ...przyciskiLat()].map(([key, label, color, bg, border]) => {
                 const active = overviewYear === key;
                 return (
                   <button key={key} onClick={() => { setOverviewYear(key); setOverviewMonth("all"); }}
@@ -14811,7 +14815,7 @@ function FrachtyTab({ frachtyList, vehicles, driverEvents = [], fuelEntries = []
       </div>
       <div className="flex flex-wrap gap-2 mb-4">
         <div className="flex gap-1.5">
-          {[2026,2025,2024].map(y => (
+          {lataZDanych(datyFrachtow).map(y => (
             <button key={y} onClick={() => setFilterYear(y)}
               className="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all"
               style={{ background: filterYear===y ? "#111827" : "#f3f4f6", color: filterYear===y ? "#fff" : "#4b5563" }}>
